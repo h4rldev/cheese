@@ -12,6 +12,7 @@
 #include <cheese/types.h>
 
 #include <cheese/core/semantics.h>
+#include <cheese/core/transform.h>
 
 /***********************************/
 
@@ -30,6 +31,16 @@ static u64 cheese_semantics_hash(const cstr *str) {
 //
 //
 
+/**
+ * @brief Resolve a node's stable id from its key, name and role, or order.
+ *
+ * @param semantics The node descriptor.
+ * @param role The node's role, mixed in when no key is set.
+ * @param order The node's emission order, used as the last resort.
+ *
+ * @return The node id.
+ */
+
 static u64 cheese_semantics_resolve_id(const cheese_semantics_t *semantics,
                                        cheese_role_t role, u64 order) {
   if (semantics->key)
@@ -44,6 +55,15 @@ static u64 cheese_semantics_resolve_id(const cheese_semantics_t *semantics,
 //
 //
 //
+
+/**
+ * @brief Append a node to the frame's tree under the current parent.
+ *
+ * @param cheese The cheese context.
+ * @param node The node to append.
+ *
+ * @return The new node's index.
+ */
 
 static i32 cheese_semantics_link(cheese_t *cheese,
                                  cheese_semantics_node_t node) {
@@ -72,6 +92,15 @@ static i32 cheese_semantics_link(cheese_t *cheese,
 //
 //
 //
+
+/**
+ * @brief Copy a C string into the arena.
+ *
+ * @param arena The destination arena.
+ * @param src The string to copy, or null.
+ *
+ * @return The copy, or null when @p src is null.
+ */
 
 static const cstr *cheese_semantics_strdup(arena_t *arena, const cstr *src) {
   if (!src)
@@ -133,6 +162,10 @@ i32 cheese_semantics_emit(cheese_t *cheese, cheese_semantics_t semantics,
   cheese_role_t role = semantics.role ? semantics.role : fallback_role;
   const cstr *name = semantics.name ? semantics.name : fallback_name;
 
+  f32 bx, by, bw, bh;
+  cheese_transform_aabb(cheese->transform, (f32)bounds.x, (f32)bounds.y,
+                        (f32)bounds.w, (f32)bounds.h, &bx, &by, &bw, &bh);
+
   u64 id =
       cheese_semantics_resolve_id(&semantics, role, cheese->semantics_order++);
 
@@ -151,7 +184,7 @@ i32 cheese_semantics_emit(cheese_t *cheese, cheese_semantics_t semantics,
       .first_child = -1,
       .last_child = -1,
       .next_sibling = -1,
-      .bounds = bounds,
+      .bounds = {(i32)bx, (i32)by, (u32)bw, (u32)bh},
       .key = semantics.key,
       .name = name,
       .value = value,
@@ -295,7 +328,7 @@ void cheese_semantics_snapshot_enable(cheese_t *cheese, arena_t *arena) {
     return;
 
   if (!cheese->semantics_snapshot_init) {
-    mtx_init(&cheese->semantics_snapshot_mtx, mtx_plain);
+    pthread_mutex_init(&cheese->semantics_snapshot_mtx, null);
     cheese->semantics_snapshot_init = true;
   }
 
@@ -314,7 +347,7 @@ void cheese_semantics_snapshot_capture(cheese_t *cheese) {
   u64 count = da_len(cheese->semantics_nodes);
   cheese_semantics_node_t *source = cheese->semantics_nodes;
 
-  mtx_lock(&cheese->semantics_snapshot_mtx);
+  pthread_mutex_lock(&cheese->semantics_snapshot_mtx);
   arena_clear(arena);
 
   cheese_semantics_node_t *copy = null;
@@ -332,7 +365,7 @@ void cheese_semantics_snapshot_capture(cheese_t *cheese) {
 
   cheese->semantics_snapshot = copy;
   cheese->semantics_snapshot_count = count;
-  mtx_unlock(&cheese->semantics_snapshot_mtx);
+  pthread_mutex_unlock(&cheese->semantics_snapshot_mtx);
 }
 
 void cheese_semantics_snapshot_begin(cheese_t *cheese,
@@ -346,7 +379,7 @@ void cheese_semantics_snapshot_begin(cheese_t *cheese,
   if (!cheese || !cheese->semantics_snapshot_init)
     return;
 
-  mtx_lock(&cheese->semantics_snapshot_mtx);
+  pthread_mutex_lock(&cheese->semantics_snapshot_mtx);
   cheese->semantics_snapshot_held = true;
   out->nodes = cheese->semantics_snapshot;
   out->count = cheese->semantics_snapshot_count;
@@ -357,5 +390,5 @@ void cheese_semantics_snapshot_end(cheese_t *cheese) {
     return;
 
   cheese->semantics_snapshot_held = false;
-  mtx_unlock(&cheese->semantics_snapshot_mtx);
+  pthread_mutex_unlock(&cheese->semantics_snapshot_mtx);
 }

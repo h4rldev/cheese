@@ -13,7 +13,7 @@
  * @param cheese The cheese context.
  * @param key The key to test.
  *
- * @return true if @c key was pressed this frame.
+ * @return True if @c key was pressed this frame.
  */
 b32 cheese_key_pressed(const cheese_t *cheese, cheese_key_t key);
 
@@ -70,6 +70,9 @@ void cheese_focus_move(cheese_t *cheese, i32 dir);
  * @details Scores candidates by bounds centre: axis distance + twice the
  * off-axis distance. Nothing focused → first focusable. Call directly from a
  * custom widget that wants its own arrow keys.
+ *
+ * @param cheese The cheese context.
+ * @param dir The focus direction (see @ref cheese_focus_dir_t).
  */
 void cheese_focus_move_dir(cheese_t *cheese, cheese_focus_dir_t dir);
 
@@ -80,6 +83,9 @@ void cheese_focus_move_dir(cheese_t *cheese, cheese_focus_dir_t dir);
 /**
  * @brief Enable/disable automatic spatial arrow-key focus movement (default
  * on).
+ *
+ * @param cheese The cheese context.
+ * @param enabled Whether @ref cheese_focus_arrows moves focus on arrow keys.
  */
 void cheese_set_arrow_nav(cheese_t *cheese, b32 enabled);
 
@@ -90,6 +96,8 @@ void cheese_set_arrow_nav(cheese_t *cheese, b32 enabled);
 /**
  * @brief Apply this frame's arrow keys to spatial focus movement.
  * @internal Called from @ref cheese_end; not for consumer use.
+ *
+ * @param cheese The cheese context.
  */
 void cheese_focus_arrows(cheese_t *cheese);
 

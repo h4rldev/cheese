@@ -8,6 +8,8 @@
 #include <cheese/types.h>
 
 #include <cheese/core/input.h>
+#include <cheese/core/shortcut.h>
+#include <cheese/core/transform.h>
 
 /***********************************/
 
@@ -189,13 +191,17 @@ void cheese_focus_arrows(cheese_t *cheese) {
   if (!cheese || !cheese->arrow_nav || cheese->edit_id)
     return;
 
-  if (cheese_key_pressed(cheese, CHEESE_KEY_LEFT))
+  if (!cheese_shortcut_claimed_key(cheese, CHEESE_KEY_LEFT) &&
+      cheese_key_pressed(cheese, CHEESE_KEY_LEFT))
     cheese_focus_move_dir(cheese, CHEESE_FOCUS_LEFT);
-  else if (cheese_key_pressed(cheese, CHEESE_KEY_RIGHT))
+  else if (!cheese_shortcut_claimed_key(cheese, CHEESE_KEY_RIGHT) &&
+           cheese_key_pressed(cheese, CHEESE_KEY_RIGHT))
     cheese_focus_move_dir(cheese, CHEESE_FOCUS_RIGHT);
-  else if (cheese_key_pressed(cheese, CHEESE_KEY_UP))
+  else if (!cheese_shortcut_claimed_key(cheese, CHEESE_KEY_UP) &&
+           cheese_key_pressed(cheese, CHEESE_KEY_UP))
     cheese_focus_move_dir(cheese, CHEESE_FOCUS_UP);
-  else if (cheese_key_pressed(cheese, CHEESE_KEY_DOWN))
+  else if (!cheese_shortcut_claimed_key(cheese, CHEESE_KEY_DOWN) &&
+           cheese_key_pressed(cheese, CHEESE_KEY_DOWN))
     cheese_focus_move_dir(cheese, CHEESE_FOCUS_DOWN);
 }
 
@@ -204,8 +210,7 @@ void cheese_capture(cheese_t *cheese, u64 id) {
     return;
 
   cheese->active_id = id;
-  cheese->press_x = cheese->mouse_x;
-  cheese->press_y = cheese->mouse_y;
+  cheese_mouse_local(cheese, &cheese->press_x, &cheese->press_y);
 }
 
 b32 cheese_captured(const cheese_t *cheese, u64 id) {

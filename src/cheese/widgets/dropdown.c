@@ -11,13 +11,16 @@
 #include <cheese/core/overlay.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 
+#include <cheese/style/align.h>
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
 #include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
+#include <cheese/render/text.h>
 
 #include <cheese/widgets/button.h>
 #include <cheese/widgets/dropdown.h>
@@ -36,56 +39,98 @@ typedef struct {
   cheese_value_t selected_value;
 } cheese_dropdown_menu_t;
 
+static u32 dropdown_prop_panel_pad;
+static u32 dropdown_prop_row_pad;
+
+/**
+ * @brief Register the dropdown's widget-owned style props once.
+ *
+ * @param cheese The cheese context.
+ */
+
+static void cheese_dropdown_props(cheese_t *cheese) {
+  if (dropdown_prop_panel_pad)
+    return;
+
+  dropdown_prop_panel_pad =
+      cheese_style_prop_register(cheese, "dropdown/panel/pad", CHEESE_PROP_F32);
+  dropdown_prop_row_pad =
+      cheese_style_prop_register(cheese, "dropdown/row/pad_y", CHEESE_PROP_F32);
+}
+
 //
 //
 //
 
+/**
+ * @brief Draw the open dropdown panel and its rows as overlay content.
+ *
+ * @param cheese The cheese context.
+ * @param userdata The captured `cheese_dropdown_menu_t`.
+ */
+
 static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
   cheese_dropdown_menu_t *menu = userdata;
+  cheese_push_style(cheese, menu->style);
 
   f32 panel_h = menu->pad * 2.0f + (f32)menu->count * menu->row_h;
 
   cheese_color_t bg = menu->style.bg_color ? menu->style.bg_color : 0xFFFFFFFF;
-  cheese_color_t edge = cheese_style_prop_get_color(
-      &menu->style, cheese->core_props.border_color, 0x000000FF);
   cheese_color_t text =
-      menu->style.text_color ? menu->style.text_color : 0x000000FF;
+      menu->style.text_color ? menu->style.text_color : 0xFF000000;
   cheese_color_t hover =
-      menu->style.hover_color ? menu->style.hover_color : 0x3B82F640;
+      menu->style.hover_color ? menu->style.hover_color : 0x403B82F6;
+
+  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
+      &menu->style, cheese->core_props.text_align, CHEESE_ALIGN_START);
+  f32 line_height = cheese_text_line_height(cheese, &menu->style, menu->font);
+
+  f32 border_w = cheese_style_prop_get_f32(
+      &menu->style, cheese->core_props.border_width, -1.0f);
+  if (border_w < 0.0f) {
+    border_w = 1.0f;
+    cheese_style_prop_set_f32(cheese, &menu->style,
+                              cheese->core_props.border_width, border_w);
+  }
+
+  cheese_prop_t border_color;
+  if (!cheese_style_prop_get(&menu->style, cheese->core_props.border_color,
+                             &border_color))
+    cheese_style_prop_set_color(cheese, &menu->style,
+                                cheese->core_props.border_color, 0xFF000000);
 
   f32 panel_alpha =
       cheese_style_prop_get_f32(&menu->style, cheese->core_props.opacity, 1.0f);
   cheese_draw_bg(cheese, &menu->style, menu->x, menu->y, menu->w, panel_h, bg,
                  0, panel_alpha);
 
-  cheese_draw_line(cheese, menu->x, menu->y, menu->x + menu->w, menu->y, 1.0f,
-                   edge);
-  cheese_draw_line(cheese, menu->x, menu->y + panel_h, menu->x + menu->w,
-                   menu->y + panel_h, 1.0f, edge);
-  cheese_draw_line(cheese, menu->x, menu->y, menu->x, menu->y + panel_h, 1.0f,
-                   edge);
-  cheese_draw_line(cheese, menu->x + menu->w, menu->y, menu->x + menu->w,
-                   menu->y + panel_h, 1.0f, edge);
+  cheese_draw_border(cheese, &menu->style, menu->x, menu->y, menu->w, panel_h);
 
-  f32 mx = cheese->mouse_x;
-  f32 my = cheese->mouse_y;
+  f32 mx, my;
+  cheese_mouse_local(cheese, &mx, &my);
 
   b32 clicked =
       (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
   b32 inside = mx >= menu->x && mx <= menu->x + menu->w && my >= menu->y &&
                my <= menu->y + panel_h;
 
-  if (inside)
-    cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
+  if (inside) {
+    i32 cursor = cheese_style_get_cursor(cheese, &menu->style);
+    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
+                                              : CHEESE_CURSOR_POINTER);
+  }
 
   for (u32 i = 0; i < menu->count; i++) {
     f32 ry = menu->y + menu->pad + (f32)i * menu->row_h;
     b32 row_hovered = mx >= menu->x && mx <= menu->x + menu->w && my >= ry &&
                       my <= ry + menu->row_h;
 
-    if (row_hovered)
-      cheese_draw_rect(cheese, menu->style.corner_radius, menu->x + 1.0f, ry,
-                       menu->w - 2.0f, menu->row_h, hover);
+    if (row_hovered) {
+      f32 inset = border_w > 0.0f ? border_w : 1.0f;
+      cheese_draw_rect(cheese, menu->style.corner_radius, menu->x + inset, ry,
+                       menu->w - inset * 2.0f, menu->row_h,
+                       cheese_gradient_solid(hover));
+    }
 
     cheese_semantics_emit(
         cheese, (cheese_semantics_t){.name = menu->items[i]}, CHEESE_ROLE_LABEL,
@@ -94,10 +139,14 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
 
     if (menu->font && menu->items[i][0]) {
       string *label = string_from_cstr(cheese->frame_arena, menu->items[i]);
-      f32 ty = ry + menu->row_h * 0.5f +
-               menu->font->active_variant->line_height * 0.25f;
-      cheese_draw_text(cheese, menu->x + menu->pad, ty, label, menu->font, text,
-                       1.0f);
+      f32 text_w = cheese_text_measure(cheese, &menu->style, menu->font, label);
+      f32 ty = ry + menu->row_h * 0.5f + line_height * 0.25f;
+      f32 text_x = cheese_text_align_x_dir(
+          align,
+          cheese_text_direction(cheese, &menu->style,
+                                CHEESE_TEXT_DIRECTION_AUTO),
+          menu->x + menu->pad, menu->w - menu->pad * 2.0f, text_w);
+      cheese_draw_text(cheese, text_x, ty, label, menu->font, text, 1.0f);
     }
 
     if (row_hovered && clicked) {
@@ -109,6 +158,7 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
   cheese_popup_dismissed(
       cheese, menu->state,
       (cheese_rect_t){(i32)menu->x, (i32)menu->y, (u32)menu->w, (u32)panel_h});
+  cheese_pop_style(cheese);
 }
 
 //
@@ -121,6 +171,8 @@ i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
                     u32 count, cheese_popup_t *state, cheese_font_t *font) {
   if (!cheese || !cheese->renderer || !state)
     return 0;
+
+  cheese_dropdown_props(cheese);
 
   i32 sel = cheese_value_i32(selected);
   if (count == 0)
@@ -138,10 +190,11 @@ i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
   cheese_pop_scope(cheese);
 
   if (clicks & CHEESE_BUTTON_CLICK_LEFT) {
-    if (state->open)
+    if (state->open) {
       cheese_popup_close(state);
-    else
+    } else {
       cheese_popup_open(cheese, state);
+    }
   }
 
   if (state->open) {
@@ -150,14 +203,19 @@ i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
                                 null);
 
     f32 line_height = 16.0f;
-    if (font) {
-      u32 target_size = style.font_size ? style.font_size : font->default_size;
-      cheese_font_set_size(font, target_size);
-      line_height = font->active_variant->line_height;
-    }
+    if (font)
+      line_height = cheese_text_line_height(cheese, &style, font);
 
-    f32 pad = 4.0f;
-    f32 row_h = line_height + 8.0f;
+    f32 pad = cheese_style_prop_get_f32(&style, dropdown_prop_panel_pad, 4.0f);
+    if (pad < 0.0f)
+      pad = 0.0f;
+
+    f32 row_pad =
+        cheese_style_prop_get_f32(&style, dropdown_prop_row_pad, 4.0f);
+    if (row_pad < 0.0f)
+      row_pad = 0.0f;
+
+    f32 row_h = line_height + row_pad * 2.0f;
 
     cheese_dropdown_menu_t *menu =
         arena_alloc_zeroed(cheese->frame_arena, cheese_dropdown_menu_t, 1);
@@ -191,11 +249,8 @@ i32 cheese_dropdown_auto(cheese_t *cheese, const cstr *classes,
                               null);
 
   f32 line_height = 16.0f;
-  if (font) {
-    u32 target_size = style.font_size ? style.font_size : font->default_size;
-    cheese_font_set_size(font, target_size);
-    line_height = font->active_variant->line_height;
-  }
+  if (font)
+    line_height = cheese_text_line_height(cheese, &style, font);
 
   f32 pad_y = cheese_style_get_pad_top(&style) >= 0.0f
                   ? cheese_style_get_pad_top(&style)
@@ -210,4 +265,22 @@ i32 cheese_dropdown_auto(cheese_t *cheese, const cstr *classes,
 
   return cheese_dropdown(cheese, classes, semantics, x, y, w, h, selected,
                          items, count, state, font);
+}
+
+void cheese_dropdown_set_panel_pad(cheese_t *cheese, cheese_style_t *style,
+                                   f32 pad) {
+  if (!cheese || !style)
+    return;
+
+  cheese_dropdown_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, dropdown_prop_panel_pad, pad);
+}
+
+void cheese_dropdown_set_row_pad(cheese_t *cheese, cheese_style_t *style,
+                                 f32 pad) {
+  if (!cheese || !style)
+    return;
+
+  cheese_dropdown_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, dropdown_prop_row_pad, pad);
 }

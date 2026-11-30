@@ -7,9 +7,12 @@
 
 #include <cheese/core/input.h>
 #include <cheese/core/layout.h>
+#include <cheese/core/scroll.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 
+#include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
 
 #include <cheese/render/draw.h>
@@ -19,68 +22,142 @@
 
 /***********************************/
 
-i32 cheese_list(cheese_t *cheese, const cstr *classes,
-                cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
-                cheese_value_t scroll_y, u32 count, f32 row_height,
-                cheese_list_item_fn draw_item, void *userdata) {
-  if (!cheese || !cheese->renderer || row_height <= 0.0f)
+/**
+ * @brief Finds the first row that can intersect a viewport at @p scroll.
+ *
+ * @details Binary-searches the largest index whose top edge is at or above
+ * @p scroll; prefix offsets are non-decreasing, so that row is the first one
+ * that can be visible.
+ *
+ * @param offsets The row prefix offsets, `count + 1` entries.
+ * @param count The number of rows; must be greater than zero.
+ * @param scroll The clamped vertical scroll offset in pixels.
+ *
+ * @pre @p count > 0 and @p offsets is non-decreasing with `offsets[0] == 0`.
+ *
+ * @return The first visible row index, in `[0, count)`.
+ */
+static i32 list_first_variable(const f32 *offsets, i32 count, f32 scroll) {
+  i32 lo = 0;
+  i32 hi = count - 1;
+  while (lo < hi) {
+    i32 mid = lo + (hi - lo + 1) / 2;
+    if (offsets[mid] <= scroll)
+      lo = mid;
+    else
+      hi = mid - 1;
+  }
+  return lo;
+}
+
+//
+//
+//
+
+/**
+ * @brief Draws a virtualized list with uniform or caller-supplied row heights.
+ *
+ * @details With @p offsets null every row is @p row_height tall and the visible
+ * range comes from division. With @p offsets set the visible range is a binary
+ * search plus a forward walk over the prefix table, so uneven rows (headers,
+ * dividers, wrapped text) work with no per-frame pass over the data.
+ *
+ * @param cheese The cheese context.
+ * @param classes Extra style classes, or null.
+ * @param semantics The list's semantics descriptor.
+ * @param x,y The viewport's top-left position.
+ * @param w,h The viewport's size.
+ * @param scroll_y Bound vertical scroll offset in pixels.
+ * @param count Number of items.
+ * @param row_height The uniform row height, ignored when @p offsets is set.
+ * @param offsets Row prefix offsets (`count + 1` entries), or null for uniform
+ * rows.
+ * @param draw_item Draws one visible row, or null to skip drawing.
+ * @param userdata Passed through to @p draw_item.
+ *
+ * @return The clicked row index, or -1.
+ */
+static i32 list_impl(cheese_t *cheese, const cstr *classes,
+                     cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
+                     cheese_value_t scroll_y, u32 count, f32 row_height,
+                     const f32 *offsets, cheese_list_item_fn draw_item,
+                     void *userdata) {
+  if (!cheese || !cheese->renderer)
+    return -1;
+  if (offsets ? count == 0 : row_height <= 0.0f)
     return -1;
 
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_LIST, classes, null);
 
-  f32 content_h = (f32)count * row_height;
+  f32 content_h = offsets ? offsets[count] : (f32)count * row_height;
   f32 max_scroll = max(0.0f, content_h - h);
   if (max_scroll > 0.0f && !scroll_y.state)
     cheese_log_warn_once("cheese_list: %.0fpx of content in a %.0fpx viewport "
                          "with no bound scroll value; the list can not scroll",
                          content_h, h);
 
-  f32 scroll = cheese_value_f32(scroll_y);
-  if (scroll < 0.0f)
-    scroll = 0.0f;
-  if (scroll > max_scroll)
-    scroll = max_scroll;
+  f32 scroll = cheese_scroll_offset(scroll_y, max_scroll);
 
-  b32 over = cheese->mouse_x >= x && cheese->mouse_x <= x + w &&
-             cheese->mouse_y >= y && cheese->mouse_y <= y + h;
+  f32 mouse_x, mouse_y;
+  cheese_mouse_local(cheese, &mouse_x, &mouse_y);
+  b32 over =
+      mouse_x >= x && mouse_x <= x + w && mouse_y >= y && mouse_y <= y + h;
 
-  if (over && scroll_y.state && cheese->scroll_y != 0.0f) {
-    f32 step = max(row_height * 3.0f, h * 0.25f);
-    scroll -= cheese->scroll_y * step;
-    if (scroll < 0.0f)
-      scroll = 0.0f;
-    if (scroll > max_scroll)
-      scroll = max_scroll;
-    cheese_value_set_f32(scroll_y, scroll);
+  if (over) {
+    f32 step = offsets ? h * 0.25f : max(row_height * 3.0f, h * 0.25f);
+    cheese_scroll_wheel(cheese, cheese_val_f32(0.0f), scroll_y, 0.0f,
+                        max_scroll, step);
+    scroll = cheese_scroll_offset(scroll_y, max_scroll);
   }
 
   cheese_semantics_begin_node(cheese, semantics, CHEESE_ROLE_CONTAINER, null,
                               (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
 
+  f32 alpha =
+      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, 0, alpha);
+  cheese_draw_border(cheese, &style, x, y, w, h);
+
   b32 clip = cheese->renderer->push_clip != null;
   if (clip)
     cheese_push_clip(cheese, x, y, w, h);
 
-  i32 first = (i32)(scroll / row_height);
-  f32 range = scroll + h;
-  i32 last = (i32)(range / row_height);
-  if (range - (f32)last * row_height > 0.0f)
-    last++;
-  if (first < 0)
-    first = 0;
-  if (last > (i32)count)
-    last = (i32)count;
+  i32 first;
+  i32 last;
+  if (offsets) {
+    first = list_first_variable(offsets, (i32)count, scroll);
+    last = first;
+    while (last < (i32)count && offsets[last] < scroll + h)
+      last++;
+  } else {
+    first = (i32)(scroll / row_height);
+    f32 range = scroll + h;
+    last = (i32)(range / row_height);
+    if (range - (f32)last * row_height > 0.0f)
+      last++;
+    if (first < 0)
+      first = 0;
+    if (last > (i32)count)
+      last = (i32)count;
+  }
 
   b32 clicked =
       (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
   i32 result = -1;
 
   for (i32 i = first; i < last; i++) {
-    f32 ry = y - scroll + (f32)i * row_height;
-    b32 row_hovered =
-        over && cheese->mouse_y >= ry && cheese->mouse_y <= ry + row_height;
-    cheese_rect_t row = {(i32)x, (i32)ry, (u32)w, (u32)row_height};
+    f32 ry;
+    f32 rh;
+    if (offsets) {
+      ry = y - scroll + offsets[i];
+      rh = offsets[i + 1] - offsets[i];
+    } else {
+      ry = y - scroll + (f32)i * row_height;
+      rh = row_height;
+    }
+    b32 row_hovered = over && mouse_y >= ry && mouse_y <= ry + rh;
+    cheese_rect_t row = {(i32)x, (i32)ry, (u32)w, (u32)rh};
 
     if (draw_item)
       draw_item(cheese, i, row, row_hovered, userdata);
@@ -97,6 +174,30 @@ i32 cheese_list(cheese_t *cheese, const cstr *classes,
   return result;
 }
 
+//
+//
+//
+
+i32 cheese_list(cheese_t *cheese, const cstr *classes,
+                cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
+                cheese_value_t scroll_y, u32 count, f32 row_height,
+                cheese_list_item_fn draw_item, void *userdata) {
+  return list_impl(cheese, classes, semantics, x, y, w, h, scroll_y, count,
+                   row_height, null, draw_item, userdata);
+}
+
+i32 cheese_list_variable(cheese_t *cheese, const cstr *classes,
+                         cheese_semantics_t semantics, f32 x, f32 y, f32 w,
+                         f32 h, cheese_value_t scroll_y, u32 count,
+                         const f32 *offsets, cheese_list_item_fn draw_item,
+                         void *userdata) {
+  if (!offsets || count == 0)
+    return -1;
+
+  return list_impl(cheese, classes, semantics, x, y, w, h, scroll_y, count,
+                   0.0f, offsets, draw_item, userdata);
+}
+
 i32 cheese_list_auto(cheese_t *cheese, const cstr *classes,
                      cheese_semantics_t semantics, cheese_value_t scroll_y,
                      u32 count, f32 row_height, cheese_list_item_fn draw_item,
@@ -109,6 +210,26 @@ i32 cheese_list_auto(cheese_t *cheese, const cstr *classes,
   f32 x, y;
   cheese_layout_place(cheese, &w, &h, &x, &y);
 
-  return cheese_list(cheese, classes, semantics, x, y, w, h, scroll_y, count,
-                     row_height, draw_item, userdata);
+  return list_impl(cheese, classes, semantics, x, y, w, h, scroll_y, count,
+                   row_height, null, draw_item, userdata);
+}
+
+i32 cheese_list_variable_auto(cheese_t *cheese, const cstr *classes,
+                              cheese_semantics_t semantics,
+                              cheese_value_t scroll_y, u32 count,
+                              const f32 *offsets, cheese_list_item_fn draw_item,
+                              void *userdata) {
+  if (!offsets || count == 0)
+    return -1;
+
+  cheese_layout_t *layout = cheese_current_layout(cheese);
+
+  f32 w = layout->width > 0.0f ? layout->width : 200.0f;
+  f32 h = layout->height > 0.0f ? layout->height : 200.0f;
+
+  f32 x, y;
+  cheese_layout_place(cheese, &w, &h, &x, &y);
+
+  return list_impl(cheese, classes, semantics, x, y, w, h, scroll_y, count,
+                   0.0f, offsets, draw_item, userdata);
 }

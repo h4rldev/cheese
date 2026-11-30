@@ -6,6 +6,7 @@
 #include <cheese/types.h>
 
 #include <cheese/style/internal.h>
+#include <cheese/style/prop.h>
 #include <cheese/style/value.h>
 
 /***********************************/
@@ -19,9 +20,65 @@ static inline void warn_if_color_will_get_inherited(const cstr *scope) {
 //
 //
 
+/**
+ * @brief Warn when a negative float would silently inherit.
+ *
+ * @param scope The calling function's name, for the message.
+ */
+
 static inline void warn_if_float_will_get_inherited(const cstr *scope) {
   cheese_log_warning("%s: Negative floats will be overwritten by inheritance",
                      scope);
+}
+
+//
+//
+//
+
+/**
+ * @brief The core property holding @c state's overlay alpha.
+ * @details Priority disabled > pressed > hover > focus, matching
+ * @ref cheese_style_apply_state. @c fallback receives that state's built-in
+ * alpha, so a caller can read the property with the default in one step.
+ *
+ * @param cheese The cheese context (for the core property ids).
+ * @param state The interaction-state bits.
+ * @param fallback Optional out-param for the built-in alpha.
+ *
+ * @return The property id, or `0` for no state or an unusable context.
+ */
+static u32 cheese_style_state_alpha_prop(const cheese_t *cheese, u32 state,
+                                         f32 *fallback) {
+  if (fallback)
+    *fallback = 0.0f;
+  if (!cheese)
+    return 0;
+
+  if (state & CHEESE_STATE_DISABLED) {
+    if (fallback)
+      *fallback = 0.12f;
+    return cheese->core_props.state_disabled_alpha;
+  }
+
+  if (state & CHEESE_STATE_PRESSED) {
+    if (fallback)
+      *fallback = 0.12f;
+    return cheese->core_props.state_pressed_alpha;
+  }
+
+  if (state & CHEESE_STATE_HOVERED) {
+    if (fallback)
+      *fallback = 0.08f;
+    return cheese->core_props.state_hover_alpha;
+  }
+
+  if (state & CHEESE_STATE_FOCUSED) {
+    if (fallback)
+      *fallback = 0.10f;
+    return cheese->core_props.state_focus_alpha;
+  }
+
+  return 0;
 }
 
 //
@@ -74,10 +131,6 @@ void cheese_style_merge(arena_t *arena, cheese_style_t *dest,
 
   if (dest->font_size == 0)
     dest->font_size = src->font_size;
-  if (dest->cursor < 0)
-    dest->cursor = src->cursor;
-  if (dest->selectable < 0)
-    dest->selectable = src->selectable;
 
   for (u32 i = 0; i < src->prop_count; i++) {
     const cheese_prop_t *prop = &src->props[i];
@@ -135,12 +188,6 @@ void cheese_style_override(arena_t *arena, cheese_style_t *dest,
   if (src->font_size)
     dest->font_size = src->font_size;
 
-  if (src->cursor >= 0)
-    dest->cursor = src->cursor;
-
-  if (src->selectable >= 0)
-    dest->selectable = src->selectable;
-
   for (u32 i = 0; i < src->prop_count; i++)
     cheese_style_prop_put(arena, dest, src->props[i]);
 }
@@ -161,9 +208,6 @@ cheese_style_t cheese_style_new(void) {
 
       .font_size = 0,
 
-      .cursor = -1,
-      .selectable = -1,
-
       .props = null,
       .prop_count = 0,
   };
@@ -183,17 +227,14 @@ cheese_style_t *cheese_current_style(cheese_t *cheese) {
   return &cheese->resolved_style;
 }
 
-f32 cheese_style_state_layer_alpha(u32 state) {
-  if (state & CHEESE_STATE_DISABLED)
-    return 0.12f;
-  if (state & CHEESE_STATE_PRESSED)
-    return 0.12f;
-  if (state & CHEESE_STATE_HOVERED)
-    return 0.08f;
-  if (state & CHEESE_STATE_FOCUSED)
-    return 0.10f;
+f32 cheese_style_state_layer_alpha(cheese_t *cheese,
+                                   const cheese_style_t *style, u32 state) {
+  f32 fallback = 0.0f;
+  u32 prop = cheese_style_state_alpha_prop(cheese, state, &fallback);
+  if (!style || !prop)
+    return 0.0f;
 
-  return 0.0f;
+  return cheese_style_prop_get_f32(style, prop, fallback);
 }
 
 void cheese_style_set_bg_color(cheese_style_t *style, cheese_color_t color) {
@@ -281,6 +322,29 @@ void cheese_style_set_state_layer_color(cheese_style_t *style,
     warn_if_color_will_get_inherited("cheese_style_set_state_layer_color");
 
   style->state_layer_color = color;
+}
+
+void cheese_style_set_state_alpha(cheese_t *cheese, cheese_style_t *style,
+                                  u32 state, f32 alpha) {
+  u32 prop = cheese_style_state_alpha_prop(cheese, state, null);
+  if (!cheese || !style || !prop) {
+    cheese_log_error("cheese_style_set_state_alpha: Invalid parameters");
+    return;
+  }
+
+  cheese_style_prop_set_f32(cheese, style, prop, alpha);
+}
+
+void cheese_style_set_state_alpha_inherit(cheese_t *cheese,
+                                          cheese_style_t *style, u32 state) {
+  u32 prop = cheese_style_state_alpha_prop(cheese, state, null);
+  if (!cheese || !style || !prop) {
+    cheese_log_error("cheese_style_set_state_alpha_inherit: Invalid "
+                     "parameters");
+    return;
+  }
+
+  cheese_style_prop_remove(style, prop);
 }
 
 void cheese_style_set_corner_radius_inherit(cheese_style_t *style) {
@@ -409,35 +473,273 @@ void cheese_style_set_margin(cheese_style_t *style, f32 margin_left,
   style->margin.right = margin_right;
 }
 
-void cheese_style_set_cursor(cheese_style_t *style, cheese_cursor_t cursor) {
-  if (!style)
+void cheese_style_set_cursor(cheese_t *cheese, cheese_style_t *style,
+                             cheese_cursor_t cursor) {
+  if (!cheese || !style)
     return;
 
-  if (cursor < CHEESE_CURSOR_DEFAULT || cursor >= CHEESE_CURSOR_MAX)
+  if ((i32)cursor < CHEESE_CURSOR_DEFAULT) {
+    cheese_style_prop_remove(style, cheese->core_props.cursor);
+    return;
+  }
+
+  if (cursor >= CHEESE_CURSOR_MAX) {
     cheese_log_warning("cheese_style_set_cursor: Invalid cursor");
+    return;
+  }
 
-  style->cursor = (i32)cursor;
+  cheese_style_prop_set_i32(cheese, style, cheese->core_props.cursor,
+                            (i32)cursor);
 }
 
-void cheese_style_set_cursor_inherit(cheese_style_t *style) {
-  if (!style)
+void cheese_style_set_cursor_inherit(cheese_t *cheese, cheese_style_t *style) {
+  if (!cheese || !style)
     return;
 
-  style->cursor = -1;
+  cheese_style_prop_remove(style, cheese->core_props.cursor);
 }
 
-void cheese_style_set_selectable(cheese_style_t *style, b32 selectable) {
-  if (!style)
+void cheese_style_set_selectable(cheese_t *cheese, cheese_style_t *style,
+                                 b32 selectable) {
+  if (!cheese || !style)
     return;
 
-  style->selectable = selectable ? 1 : 0;
+  cheese_style_prop_set_u32(cheese, style, cheese->core_props.selectable,
+                            selectable ? 1u : 0u);
 }
 
-void cheese_style_set_selectable_inherit(cheese_style_t *style) {
-  if (!style)
+void cheese_style_set_selectable_inherit(cheese_t *cheese,
+                                         cheese_style_t *style) {
+  if (!cheese || !style)
     return;
 
-  style->selectable = -1;
+  cheese_style_prop_remove(style, cheese->core_props.selectable);
+}
+
+b32 cheese_style_get_selectable(const cheese_t *cheese,
+                                const cheese_style_t *style) {
+  if (!cheese || !style)
+    return false;
+
+  return cheese_style_prop_get_u32(style, cheese->core_props.selectable, 0) !=
+         0;
+}
+
+i32 cheese_style_get_cursor(const cheese_t *cheese,
+                            const cheese_style_t *style) {
+  if (!cheese || !style)
+    return -1;
+
+  return cheese_style_prop_get_i32(style, cheese->core_props.cursor, -1);
+}
+
+void cheese_style_set_text_decoration(cheese_t *cheese, cheese_style_t *style,
+                                      cheese_text_decoration_t decoration) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_u32(cheese, style, cheese->core_props.text_decoration,
+                            (u32)decoration);
+}
+
+void cheese_style_set_text_line_height(cheese_t *cheese, cheese_style_t *style,
+                                       f32 multiplier) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.text_line_height,
+                            multiplier);
+}
+
+void cheese_style_set_text_line_height_inherit(cheese_t *cheese,
+                                               cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.text_line_height);
+}
+
+void cheese_style_set_text_letter_spacing(cheese_t *cheese,
+                                          cheese_style_t *style, f32 spacing) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style,
+                            cheese->core_props.text_letter_spacing, spacing);
+}
+
+void cheese_style_set_text_letter_spacing_inherit(cheese_t *cheese,
+                                                  cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.text_letter_spacing);
+}
+
+void cheese_style_set_text_direction(cheese_t *cheese, cheese_style_t *style,
+                                     cheese_text_direction_t direction) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_i32(cheese, style, cheese->core_props.text_direction,
+                            (i32)direction);
+}
+
+void cheese_style_set_text_direction_inherit(cheese_t *cheese,
+                                             cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.text_direction);
+}
+
+void cheese_style_set_text_weight(cheese_t *cheese, cheese_style_t *style,
+                                  f32 weight) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.text_weight,
+                            weight);
+}
+
+void cheese_style_set_text_weight_inherit(cheese_t *cheese,
+                                          cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.text_weight);
+}
+
+void cheese_style_set_text_style(cheese_t *cheese, cheese_style_t *style,
+                                 cheese_text_style_t text_style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_i32(cheese, style, cheese->core_props.text_style,
+                            (i32)text_style);
+}
+
+void cheese_style_set_text_style_inherit(cheese_t *cheese,
+                                         cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.text_style);
+}
+
+void cheese_style_set_text_glyph(cheese_t *cheese, cheese_style_t *style,
+                                 cheese_glyph_filter_fn fn, void *userdata) {
+  if (!cheese || !style)
+    return;
+
+  if (!fn) {
+    cheese_style_set_text_glyph_inherit(cheese, style);
+    return;
+  }
+
+  cheese_style_prop_set_glyph(
+      cheese, style, cheese->core_props.text_glyph,
+      (cheese_glyph_filter_t){.fn = fn, .userdata = userdata});
+}
+
+void cheese_style_set_text_glyph_inherit(cheese_t *cheese,
+                                         cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.text_glyph);
+}
+
+void cheese_style_set_draw_filter(cheese_t *cheese, cheese_style_t *style,
+                                  cheese_primitive_filter_fn fn,
+                                  void *userdata) {
+  if (!cheese || !style)
+    return;
+
+  if (!fn) {
+    cheese_style_set_draw_filter_inherit(cheese, style);
+    return;
+  }
+
+  cheese_style_prop_set_draw_filter(
+      cheese, style, cheese->core_props.draw_filter,
+      (cheese_primitive_filter_t){.fn = fn, .userdata = userdata});
+}
+
+void cheese_style_set_draw_filter_inherit(cheese_t *cheese,
+                                          cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.draw_filter);
+}
+
+void cheese_style_set_shadow_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_color(cheese, style, cheese->core_props.shadow_color,
+                              color);
+}
+
+void cheese_style_set_shadow_blur(cheese_t *cheese, cheese_style_t *style,
+                                  f32 blur) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.shadow_blur,
+                            blur);
+}
+
+void cheese_style_set_shadow_offset(cheese_t *cheese, cheese_style_t *style,
+                                    f32 x, f32 y) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.shadow_offset_x,
+                            x);
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.shadow_offset_y,
+                            y);
+}
+
+void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.shadow_color);
+  cheese_style_prop_remove(style, cheese->core_props.shadow_blur);
+  cheese_style_prop_remove(style, cheese->core_props.shadow_offset_x);
+  cheese_style_prop_remove(style, cheese->core_props.shadow_offset_y);
+}
+
+cheese_paint_t cheese_paint_solid(cheese_color_t color) {
+  return (cheese_paint_t){.kind = CHEESE_PAINT_SOLID, .solid = color};
+}
+
+cheese_paint_t cheese_paint_gradient(cheese_gradient_t gradient) {
+  return (cheese_paint_t){.kind = CHEESE_PAINT_GRADIENT, .gradient = gradient};
+}
+
+cheese_paint_t cheese_paint_custom(cheese_paint_fn custom, void *userdata) {
+  return (cheese_paint_t){
+      .kind = CHEESE_PAINT_CUSTOM, .custom = custom, .userdata = userdata};
+}
+
+void cheese_style_set_paint(cheese_t *cheese, cheese_style_t *style,
+                            cheese_paint_t paint) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_paint(cheese, style, cheese->core_props.bg_paint,
+                              paint);
+}
+
+void cheese_style_set_paint_inherit(cheese_t *cheese, cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(style, cheese->core_props.bg_paint);
 }
 
 void cheese_style_set_font_size(cheese_style_t *style, u32 font_size) {

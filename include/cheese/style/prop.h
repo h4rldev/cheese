@@ -12,11 +12,48 @@
 #define CHEESE_PROP_BORDER_COLOR "border/color"
 #define CHEESE_PROP_BORDER_WIDTH "border/width"
 #define CHEESE_PROP_BORDER_SIDES "border/sides"
+#define CHEESE_PROP_BORDER_LEFT_WIDTH "border/left/width"
+#define CHEESE_PROP_BORDER_TOP_WIDTH "border/top/width"
+#define CHEESE_PROP_BORDER_RIGHT_WIDTH "border/right/width"
+#define CHEESE_PROP_BORDER_BOTTOM_WIDTH "border/bottom/width"
+#define CHEESE_PROP_BORDER_LEFT_COLOR "border/left/color"
+#define CHEESE_PROP_BORDER_TOP_COLOR "border/top/color"
+#define CHEESE_PROP_BORDER_RIGHT_COLOR "border/right/color"
+#define CHEESE_PROP_BORDER_BOTTOM_COLOR "border/bottom/color"
+#define CHEESE_PROP_BORDER_TOP_LEFT_COLOR "border/top_left/color"
+#define CHEESE_PROP_BORDER_TOP_RIGHT_COLOR "border/top_right/color"
+#define CHEESE_PROP_BORDER_BOTTOM_RIGHT_COLOR "border/bottom_right/color"
+#define CHEESE_PROP_BORDER_BOTTOM_LEFT_COLOR "border/bottom_left/color"
+#define CHEESE_PROP_BORDER_DASH "border/dash"
+#define CHEESE_PROP_BORDER_GAP "border/gap"
+#define CHEESE_PROP_BORDER_DASH_OFFSET "border/dash_offset"
+#define CHEESE_PROP_BORDER_PAINTER "border/painter"
 #define CHEESE_PROP_FOCUS_RING_COLOR "focus_ring/color"
 #define CHEESE_PROP_FOCUS_RING_WIDTH "focus_ring/width"
 #define CHEESE_PROP_FOCUS_RING_OFFSET "focus_ring/offset"
 #define CHEESE_PROP_BG_GRADIENT "bg/gradient"
+#define CHEESE_PROP_BG_PAINT "bg/paint"
+#define CHEESE_PROP_BG_BLUR "bg/blur"
 #define CHEESE_PROP_OPACITY "opacity"
+#define CHEESE_PROP_TEXT_ALIGN "text/align"
+#define CHEESE_PROP_TEXT_DECORATION "text/decoration"
+#define CHEESE_PROP_TEXT_LINE_HEIGHT "text/line_height"
+#define CHEESE_PROP_TEXT_LETTER_SPACING "text/letter_spacing"
+#define CHEESE_PROP_TEXT_WEIGHT "text/weight"
+#define CHEESE_PROP_TEXT_STYLE "text/style"
+#define CHEESE_PROP_TEXT_DIRECTION "text/direction"
+#define CHEESE_PROP_TEXT_GLYPH "text/glyph"
+#define CHEESE_PROP_DRAW_FILTER "draw/filter"
+#define CHEESE_PROP_CURSOR "cursor"
+#define CHEESE_PROP_SELECTABLE "selectable"
+#define CHEESE_PROP_STATE_HOVER_ALPHA "state/hover_alpha"
+#define CHEESE_PROP_STATE_FOCUS_ALPHA "state/focus_alpha"
+#define CHEESE_PROP_STATE_PRESSED_ALPHA "state/pressed_alpha"
+#define CHEESE_PROP_STATE_DISABLED_ALPHA "state/disabled_alpha"
+#define CHEESE_PROP_SHADOW_COLOR "shadow/color"
+#define CHEESE_PROP_SHADOW_BLUR "shadow/blur"
+#define CHEESE_PROP_SHADOW_OFFSET_X "shadow/offset_x"
+#define CHEESE_PROP_SHADOW_OFFSET_Y "shadow/offset_y"
 
 //
 //
@@ -74,14 +111,14 @@ void cheese_style_prop_set(cheese_t *cheese, cheese_style_t *style, u32 prop,
 //
 
 /**
- * @brief Write a colour property by interned id.
+ * @brief Write a color property by interned id.
  * @details Replaces any existing value; see @ref cheese_style_set_prop for
  * allocation and kind semantics.
  *
  * @param cheese The cheese context (for the arena).
  * @param style The style to write.
  * @param prop The interned property id.
- * @param color The colour to store.
+ * @param color The color to store.
  */
 void cheese_style_prop_set_color(cheese_t *cheese, cheese_style_t *style,
                                  u32 prop, cheese_color_t color);
@@ -124,6 +161,23 @@ void cheese_style_prop_set_u32(cheese_t *cheese, cheese_style_t *style,
 //
 //
 
+/**
+ * @brief Write an i32 property by interned id.
+ * @details Replaces any existing value; see @ref cheese_style_set_prop for
+ * allocation and kind semantics.
+ *
+ * @param cheese The cheese context (for the arena).
+ * @param style The style to write.
+ * @param prop The interned property id.
+ * @param value The i32 to store.
+ */
+void cheese_style_prop_set_i32(cheese_t *cheese, cheese_style_t *style,
+                               u32 prop, i32 value);
+
+//
+//
+//
+
 /** @brief Write a gradient property by interned id.
  * @details The @ref cheese_gradient_t is copied into the frame arena, so the
  * caller may pass a stack value that goes out of scope; replaces any existing
@@ -142,13 +196,87 @@ void cheese_style_prop_set_gradient(cheese_t *cheese, cheese_style_t *style,
 //
 
 /**
+ * @brief Write a paint property by interned id.
+ * @details The @ref cheese_paint_t is copied into the frame arena, so the
+ * caller may pass a stack value that goes out of scope; replaces any existing
+ * value. Stored as a @c CHEESE_PROP_PTR payload.
+ *
+ * @param cheese The cheese context (for the arena).
+ * @param style The style to write.
+ * @param prop The interned property id.
+ * @param paint The fill recipe to copy.
+ */
+void cheese_style_prop_set_paint(cheese_t *cheese, cheese_style_t *style,
+                                 u32 prop, cheese_paint_t paint);
+
+//
+//
+//
+
+/**
+ * @brief Write a per-glyph filter property by interned id.
+ * @details The @ref cheese_glyph_filter_t is copied into the frame arena, so
+ * the caller may pass a stack value that goes out of scope; replaces any
+ * existing value. Stored as a @c CHEESE_PROP_PTR payload.
+ *
+ * @param cheese The cheese context (for the arena).
+ * @param style The style to write.
+ * @param prop The interned property id.
+ * @param filter The hook and userdata to copy.
+ */
+void cheese_style_prop_set_glyph(cheese_t *cheese, cheese_style_t *style,
+                                 u32 prop, cheese_glyph_filter_t filter);
+
+//
+//
+//
+
+/**
+ * @brief Write a non-text draw filter property by interned id.
+ * @details The @ref cheese_primitive_filter_t is copied into the frame arena,
+ * so the caller may pass a stack value that goes out of scope; replaces any
+ * existing value. Stored as a @c CHEESE_PROP_PTR payload.
+ *
+ * @param cheese The cheese context (for the arena).
+ * @param style The style to write.
+ * @param prop The interned property id.
+ * @param filter The hook and userdata to copy.
+ */
+void cheese_style_prop_set_draw_filter(cheese_t *cheese, cheese_style_t *style,
+                                       u32 prop,
+                                       cheese_primitive_filter_t filter);
+
+//
+//
+//
+
+/**
+ * @brief Write a border painter property.
+ * @details The @ref cheese_border_painter_t is copied into the frame arena, so
+ * the caller may pass a stack value; replaces any existing value. Stored as a
+ * @c CHEESE_PROP_PTR payload under @ref CHEESE_PROP_BORDER_PAINTER, which
+ * @ref cheese_draw_border honours instead of its default ring stroke.
+ *
+ * @param cheese The cheese context (for the arena).
+ * @param style The style to write.
+ * @param painter The painter callback and its userdata.
+ */
+void cheese_style_prop_set_border_painter(cheese_t *cheese,
+                                          cheese_style_t *style,
+                                          cheese_border_painter_t painter);
+
+//
+//
+//
+
+/**
  * @brief Read a property from a resolved style.
  *
  * @param style The resolved style.
  * @param prop The property id.
  * @param out Filled with the value when present.
  *
- * @return true when the style carries @c prop.
+ * @return True when the style carries @c prop.
  */
 b32 cheese_style_prop_get(const cheese_style_t *style, u32 prop,
                           cheese_prop_t *out);
@@ -158,13 +286,13 @@ b32 cheese_style_prop_get(const cheese_style_t *style, u32 prop,
 //
 
 /**
- * @brief Read a colour property, or @c fallback when absent.
+ * @brief Read a color property, or @c fallback when absent.
  *
  * @param style The resolved style.
  * @param prop The interned property id.
  * @param fallback The value to return when @c prop is absent or mistyped.
  *
- * @return The colour, or @c fallback.
+ * @return The color, or @c fallback.
  */
 cheese_color_t cheese_style_prop_get_color(const cheese_style_t *style,
                                            u32 prop, cheese_color_t fallback);
@@ -206,6 +334,36 @@ u32 cheese_style_prop_get_u32(const cheese_style_t *style, u32 prop,
 //
 
 /**
+ * @brief Read an i32 property, or @c fallback when absent.
+ *
+ * @param style The resolved style.
+ * @param prop The interned property id.
+ * @param fallback The value to return when @c prop is absent or mistyped.
+ *
+ * @return The i32, or @c fallback.
+ */
+i32 cheese_style_prop_get_i32(const cheese_style_t *style, u32 prop,
+                              i32 fallback);
+
+//
+//
+//
+
+/**
+ * @brief Remove a property from a style's bag.
+ * @details The property becomes absent, so the next resolve inherits the value
+ * from an outer scope. A no-op when @p prop is absent or zero.
+ *
+ * @param style The style to edit.
+ * @param prop The property id.
+ */
+void cheese_style_prop_remove(cheese_style_t *style, u32 prop);
+
+//
+//
+//
+
+/**
  * @brief Read a gradient property, or @c fallback when absent.
  *
  * @param style The resolved style.
@@ -217,5 +375,20 @@ u32 cheese_style_prop_get_u32(const cheese_style_t *style, u32 prop,
 cheese_gradient_t cheese_style_prop_get_gradient(const cheese_style_t *style,
                                                  u32 prop,
                                                  cheese_gradient_t fallback);
+//
+//
+//
+
+/**
+ * @brief Read a paint property, or @c fallback when absent.
+ *
+ * @param style The resolved style.
+ * @param prop The property id.
+ * @param fallback The value to return when @c prop is absent or mistyped.
+ *
+ * @return The paint, or @c fallback.
+ */
+cheese_paint_t cheese_style_prop_get_paint(const cheese_style_t *style,
+                                           u32 prop, cheese_paint_t fallback);
 
 #endif // !CHEESE_STYLE_PROP_H

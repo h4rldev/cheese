@@ -27,9 +27,18 @@ typedef struct {
   u32 width, height;
 } sdl2_texture_t;
 
+typedef struct sdl2_pending_upload {
+  struct sdl2_pending_upload *next;
+  u32 texture_id;
+  i32 x, y;
+  u32 w, h;
+  u8 *data;
+} sdl2_pending_upload_t;
+
 typedef struct {
   SDL_Renderer *renderer;
   arena_t *arena;
+  cheese_transform_t transform;
 
   sdl2_texture_t *textures; // Dynamic array.
   u32 texture_count, texture_cap;
@@ -38,9 +47,22 @@ typedef struct {
   SDL_Rect clip_stack[32];
   u32 clip_depth;
 
+  b32 clip_rounded[32];
+  SDL_Texture *clip_targets[32];
+  SDL_Texture *clip_parent_targets[32];
+  SDL_FRect clip_rounded_rects[32];
+  cheese_corners_t clip_rounded_radii[32];
+  u32 clip_target_w, clip_target_h;
+
   SDL_Vertex *verts;
   u32 vert_count, vert_cap;
   SDL_Texture *pending_texture;
+  SDL_Texture *blur_texture;
+  u32 blur_width, blur_height;
+
+  arena_t *upload_arena;
+  arena_t *blur_scratch;
+  sdl2_pending_upload_t *pending_uploads;
 } sdl2_renderer_t;
 
 static f32 sdl2_min(f32 a, f32 b) { return a < b ? a : b; }
@@ -101,10 +123,74 @@ static sdl2_texture_t *sdl2_find_texture(sdl2_renderer_t *renderer,
 //
 //
 
+static void sdl2_transform_point(const sdl2_renderer_t *renderer, f32 *x,
+                                 f32 *y) {
+  f32 px = *x, py = *y;
+  cheese_transform_t t = renderer->transform;
+  *x = t.a * px + t.c * py + t.e;
+  *y = t.b * px + t.d * py + t.f;
+}
+
+//
+//
+//
+
+static f32 sdl2_transform_scale(const sdl2_renderer_t *renderer) {
+  cheese_transform_t t = renderer->transform;
+  f32 sx = sqrtf(t.a * t.a + t.b * t.b);
+  f32 sy = sqrtf(t.c * t.c + t.d * t.d);
+  return sx < sy ? sx : sy;
+}
+
+//
+//
+//
+
+static void sdl2_transform_aabb(const sdl2_renderer_t *renderer, f32 x, f32 y,
+                                f32 w, f32 h, f32 *ox, f32 *oy, f32 *ow,
+                                f32 *oh) {
+  cheese_transform_t t = renderer->transform;
+  if (t.a == 1.0f && t.b == 0.0f && t.c == 0.0f && t.d == 1.0f && t.e == 0.0f &&
+      t.f == 0.0f) {
+    *ox = x;
+    *oy = y;
+    *ow = w;
+    *oh = h;
+    return;
+  }
+
+  f32 xs[4] = {x, x + w, x + w, x};
+  f32 ys[4] = {y, y, y + h, y + h};
+  f32 min_x = 0.0f, min_y = 0.0f, max_x = 0.0f, max_y = 0.0f;
+  for (u32 i = 0; i < 4; i++) {
+    f32 px = xs[i], py = ys[i];
+    sdl2_transform_point(renderer, &px, &py);
+    if (i == 0 || px < min_x)
+      min_x = px;
+    if (i == 0 || px > max_x)
+      max_x = px;
+    if (i == 0 || py < min_y)
+      min_y = py;
+    if (i == 0 || py > max_y)
+      max_y = py;
+  }
+
+  *ox = floorf(min_x);
+  *oy = floorf(min_y);
+  *ow = ceilf(max_x) - *ox;
+  *oh = ceilf(max_y) - *oy;
+}
+
+//
+//
+//
+
 static void vert_push(sdl2_renderer_t *renderer, f32 x, f32 y, f32 u, f32 v,
                       SDL_Color color) {
   if (renderer->vert_count >= renderer->vert_cap)
     return;
+
+  sdl2_transform_point(renderer, &x, &y);
 
   renderer->verts[renderer->vert_count++] = (SDL_Vertex){
       .position = {x, y},
@@ -220,7 +306,7 @@ static void sdl2_draw_rect_gradient(void *userdata, cheese_corners_t radius,
   vert_flush(renderer, null);
 }
 
-// Flat-colour rect: delegates with four equal corner colours.
+// Flat-color rect: delegates with four equal corner colors.
 static void sdl2_draw_rect(void *userdata, cheese_corners_t radius, f32 x,
                            f32 y, f32 w, f32 h, cheese_color_t color) {
   sdl2_draw_rect_gradient(userdata, radius, x, y, w, h,
@@ -231,87 +317,236 @@ static void sdl2_draw_rect(void *userdata, cheese_corners_t radius, f32 x,
 //
 //
 
-static void sdl2_border_edge(sdl2_renderer_t *renderer, SDL_Color c, f32 ox0,
-                             f32 oy0, f32 ox1, f32 oy1, f32 ix0, f32 iy0,
-                             f32 ix1, f32 iy1) {
-  quad(renderer, c, ox0, oy0, ox1, oy1, ix1, iy1, ix0, iy0);
+static f32 srgb_to_linear(u8 c) {
+  f32 s = (f32)c / 255.0f;
+  return s <= 0.04045f ? s / 12.92f : powf((s + 0.055f) / 1.055f, 2.4f);
 }
 
-static void sdl2_border_arc(sdl2_renderer_t *renderer, SDL_Color c, f32 ocx,
-                            f32 ocy, f32 ro, f32 icx, f32 icy, f32 ri, f32 a0,
-                            f32 a1) {
-  if (ro <= 0.0f)
-    return;
+//
+//
+//
 
-  f32 pox = 0, poy = 0, pix = 0, piy = 0;
-  for (u32 i = 0; i <= sdl2_RECT_SEG; i++) {
-    f32 t = a0 + (f32)i / (f32)sdl2_RECT_SEG * (a1 - a0);
-    f32 ox = ocx + ro * cosf(t);
-    f32 oy = ocy + ro * sinf(t);
-    f32 ix = icx + ri * cosf(t);
-    f32 iy = icy + ri * sinf(t);
-    if (i > 0)
-      quad(renderer, c, pox, poy, ox, oy, ix, iy, pix, piy);
-    pox = ox;
-    poy = oy;
-    pix = ix;
-    piy = iy;
+static u8 linear_to_srgb(f32 c) {
+  if (c <= 0.0f)
+    return 0;
+  if (c >= 1.0f)
+    return 255;
+  f32 s = c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
+  return (u8)(s * 255.0f + 0.5f);
+}
+
+//
+//
+//
+
+static void sdl2_downsample(const u8 *src, u32 sw, u32 sh, u32 factor, u8 *dst,
+                            u32 dw, u32 dh) {
+  f32 lut[256];
+  for (u32 i = 0; i < 256; i++)
+    lut[i] = srgb_to_linear((u8)i);
+
+  for (u32 y = 0; y < dh; y++) {
+    for (u32 x = 0; x < dw; x++) {
+      f32 sr = 0.0f, sg = 0.0f, sb = 0.0f;
+      u32 sa = 0, n = 0;
+      u32 x0 = x * factor, y0 = y * factor;
+
+      for (u32 yy = y0; yy < y0 + factor && yy < sh; yy++) {
+        for (u32 xx = x0; xx < x0 + factor && xx < sw; xx++) {
+          const u8 *p = src + (yy * sw + xx) * 4;
+          sr += lut[p[0]];
+          sg += lut[p[1]];
+          sb += lut[p[2]];
+          sa += p[3];
+          n++;
+        }
+      }
+
+      if (n == 0)
+        n = 1;
+
+      f32 inv = 1.0f / (f32)n;
+      u8 *d = dst + (y * dw + x) * 4;
+      d[0] = linear_to_srgb(sr * inv);
+      d[1] = linear_to_srgb(sg * inv);
+      d[2] = linear_to_srgb(sb * inv);
+      d[3] = (u8)(sa / n);
+    }
   }
 }
 
-static void sdl2_draw_border(void *userdata, cheese_corners_t radius, f32 x,
-                             f32 y, f32 w, f32 h, f32 thickness, u32 sides,
-                             cheese_color_t color) {
+//
+//
+//
+
+static b32 sdl2_in_clip_target(sdl2_renderer_t *renderer) {
+  SDL_Texture *target = SDL_GetRenderTarget(renderer->renderer);
+  if (!target)
+    return false;
+
+  for (u32 i = 0; i < renderer->clip_depth; i++)
+    if (renderer->clip_targets[i] == target)
+      return true;
+
+  return false;
+}
+
+//
+//
+//
+
+static void sdl2_draw_backdrop_blur(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                                    cheese_corners_t radius, f32 blur) {
   sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
-  if (thickness <= 0.0f || w <= 0.0f || h <= 0.0f)
+  if (w <= 0.0f || h <= 0.0f || blur <= 0.0f)
     return;
 
-  if (sides == 0)
-    sides = CHEESE_SIDE_ALL;
-  SDL_Color c = sdl2_color(color);
+  if (sdl2_in_clip_target(renderer))
+    return;
+
+  i32 out_w = 0, out_h = 0;
+  SDL_GetRendererOutputSize(renderer->renderer, &out_w, &out_h);
+  if (out_w <= 0 || out_h <= 0)
+    return;
+
+  i32 rx = (i32)x, ry = (i32)y;
+  i32 rw = (i32)w, rh = (i32)h;
+
+  if (rx < 0) {
+    rw += rx;
+    rx = 0;
+  }
+
+  if (ry < 0) {
+    rh += ry;
+    ry = 0;
+  }
+
+  if (rx + rw > out_w)
+    rw = out_w - rx;
+  if (ry + rh > out_h)
+    rh = out_h - ry;
+  if (rw <= 0 || rh <= 0)
+    return;
+
+  u32 factor = (u32)(blur + 0.5f);
+  if (factor < 1)
+    factor = 1;
+  if (factor > 16)
+    factor = 16;
+
+  u32 dw = ((u32)rw + factor - 1) / factor;
+  u32 dh = ((u32)rh + factor - 1) / factor;
+
+  if (dw == 0)
+    dw = 1;
+  if (dh == 0)
+    dh = 1;
+
+  SDL_Rect rect = {rx, ry, rw, rh};
+  arena_clear(renderer->blur_scratch);
+  u8 *pixels = arena_alloc(renderer->blur_scratch, u8, (u64)rw * rh * 4);
+  if (SDL_RenderReadPixels(renderer->renderer, &rect, SDL_PIXELFORMAT_RGBA32,
+                           pixels, rw * 4) != 0)
+    return;
+
+  u8 *small = arena_alloc(renderer->blur_scratch, u8, (u64)dw * dh * 4);
+  sdl2_downsample(pixels, (u32)rw, (u32)rh, factor, small, dw, dh);
+
+  if (!renderer->blur_texture || renderer->blur_width != dw ||
+      renderer->blur_height != dh) {
+    if (renderer->blur_texture)
+      SDL_DestroyTexture(renderer->blur_texture);
+
+    renderer->blur_texture =
+        SDL_CreateTexture(renderer->renderer, SDL_PIXELFORMAT_RGBA32,
+                          SDL_TEXTUREACCESS_STATIC, (i32)dw, (i32)dh);
+    renderer->blur_width = dw;
+    renderer->blur_height = dh;
+  }
+
+  if (!renderer->blur_texture)
+    return;
+
+  SDL_SetTextureBlendMode(renderer->blur_texture, SDL_BLENDMODE_BLEND);
+  SDL_SetTextureScaleMode(renderer->blur_texture, SDL_ScaleModeLinear);
+  SDL_UpdateTexture(renderer->blur_texture, null, small, (i32)(dw * 4));
+
+  cheese_transform_t saved = renderer->transform;
+  renderer->transform = (cheese_transform_t){.a = 1.0f, .d = 1.0f};
 
   cheese_corners_t r = sdl2_scale_radii(radius, w, h);
   f32 tl = r.top_left, tr = r.top_right, br = r.bottom_right,
       bl = r.bottom_left;
+  f32 cx = x + w * 0.5f, cy = y + h * 0.5f;
+  SDL_Color white = {255, 255, 255, 255};
 
-  f32 t = thickness;
-  if (t > w * 0.5f)
-    t = w * 0.5f;
-  if (t > h * 0.5f)
-    t = h * 0.5f;
+  if (tl <= 0 && tr <= 0 && br <= 0 && bl <= 0) {
+    vert_push(renderer, x, y, 0.0f, 0.0f, white);
+    vert_push(renderer, x + w, y, 1.0f, 0.0f, white);
+    vert_push(renderer, x + w, y + h, 1.0f, 1.0f, white);
+    vert_push(renderer, x, y, 0.0f, 0.0f, white);
+    vert_push(renderer, x + w, y + h, 1.0f, 1.0f, white);
+    vert_push(renderer, x, y + h, 0.0f, 1.0f, white);
+    vert_flush(renderer, renderer->blur_texture);
+    renderer->transform = saved;
+    return;
+  }
 
-  f32 itl = tl > t ? tl - t : 0.0f;
-  f32 itr = tr > t ? tr - t : 0.0f;
-  f32 ibr = br > t ? br - t : 0.0f;
-  f32 ibl = bl > t ? bl - t : 0.0f;
+  SDL_FPoint pts[4 * (sdl2_RECT_SEG + 1) + 1];
+  u32 n = 0;
 
-  f32 ix = x + t, iy = y + t, iw = w - 2.0f * t, ih = h - 2.0f * t;
+  struct {
+    f32 cx, cy, cr, a0, a1;
+  } corners[4] = {
+      {x + tl, y + tl, tl, (f32)M_PI, 1.5f * (f32)M_PI},
+      {x + w - tr, y + tr, tr, 1.5f * (f32)M_PI, 2.0f * (f32)M_PI},
+      {x + w - br, y + h - br, br, 0.0f, 0.5f * (f32)M_PI},
+      {x + bl, y + h - bl, bl, 0.5f * (f32)M_PI, (f32)M_PI},
+  };
 
-  if (sides & CHEESE_SIDE_TOP)
-    sdl2_border_edge(renderer, c, x + tl, y, x + w - tr, y, ix + itl, iy,
-                     ix + iw - itr, iy);
-  if (sides & (CHEESE_SIDE_TOP | CHEESE_SIDE_RIGHT))
-    sdl2_border_arc(renderer, c, x + w - tr, y + tr, tr, ix + iw - itr,
-                    iy + itr, itr, -0.5f * (f32)M_PI, 0.0f);
-  if (sides & CHEESE_SIDE_RIGHT)
-    sdl2_border_edge(renderer, c, x + w, y + tr, x + w, y + h - br, ix + iw,
-                     iy + itr, ix + iw, iy + ih - ibr);
-  if (sides & (CHEESE_SIDE_BOTTOM | CHEESE_SIDE_RIGHT))
-    sdl2_border_arc(renderer, c, x + w - br, y + h - br, br, ix + iw - ibr,
-                    iy + ih - ibr, ibr, 0.0f, 0.5f * (f32)M_PI);
-  if (sides & CHEESE_SIDE_BOTTOM)
-    sdl2_border_edge(renderer, c, x + w - br, y + h, x + bl, y + h,
-                     ix + iw - ibr, iy + ih, ix + ibl, iy + ih);
-  if (sides & (CHEESE_SIDE_BOTTOM | CHEESE_SIDE_LEFT))
-    sdl2_border_arc(renderer, c, x + bl, y + h - bl, bl, ix + ibl,
-                    iy + ih - ibl, ibl, 0.5f * (f32)M_PI, (f32)M_PI);
-  if (sides & CHEESE_SIDE_LEFT)
-    sdl2_border_edge(renderer, c, x, y + h - bl, x, y + tl, ix, iy + ih - ibl,
-                     ix, iy + itl);
-  if (sides & (CHEESE_SIDE_LEFT | CHEESE_SIDE_TOP))
-    sdl2_border_arc(renderer, c, x + tl, y + tl, tl, ix + itl, iy + itl, itl,
-                    (f32)M_PI, 1.5f * (f32)M_PI);
+  for (u32 k = 0; k < 4; k++) {
+    if (corners[k].cr <= 0.0f) {
+      pts[n++] = (SDL_FPoint){corners[k].cx, corners[k].cy};
+      continue;
+    }
 
+    for (u32 i = 0; i <= sdl2_RECT_SEG; i++) {
+      f32 t = corners[k].a0 +
+              (f32)i / (f32)sdl2_RECT_SEG * (corners[k].a1 - corners[k].a0);
+      pts[n++] = (SDL_FPoint){
+          corners[k].cx + corners[k].cr * cosf(t),
+          corners[k].cy + corners[k].cr * sinf(t),
+      };
+    }
+  }
+
+  for (u32 i = 0; i < n; i++) {
+    SDL_FPoint a = pts[i];
+    SDL_FPoint b = pts[(i + 1) % n];
+
+    vert_push(renderer, cx, cy, (cx - x) / w, (cy - y) / h, white);
+    vert_push(renderer, a.x, a.y, (a.x - x) / w, (a.y - y) / h, white);
+    vert_push(renderer, b.x, b.y, (b.x - x) / w, (b.y - y) / h, white);
+  }
+
+  vert_flush(renderer, renderer->blur_texture);
+  renderer->transform = saved;
+}
+
+//
+//
+//
+
+static void sdl2_draw_triangles(void *userdata, const cheese_vertex_t *vertices,
+                                u32 count) {
+  sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
+  if (!renderer || !vertices)
+    return;
+
+  for (u32 i = 0; i < count; i++)
+    vert_push(renderer, vertices[i].x, vertices[i].y, 0, 0,
+              sdl2_color(vertices[i].color));
   vert_flush(renderer, null);
 }
 
@@ -326,13 +561,33 @@ static void sdl2_draw_texture(void *userdata, f32 x, f32 y, f32 w, f32 h,
   if (!entry)
     return;
 
-  SDL_Color c = sdl2_color(color);
-  SDL_SetTextureColorMod(entry->texture, c.r, c.g, c.b);
-  SDL_SetTextureAlphaMod(entry->texture, c.a);
+  cheese_transform_t t = renderer->transform;
+  if (t.a == 1.0f && t.b == 0.0f && t.c == 0.0f && t.d == 1.0f && t.e == 0.0f &&
+      t.f == 0.0f) {
+    SDL_Color c = sdl2_color(color);
+    SDL_SetTextureColorMod(entry->texture, c.r, c.g, c.b);
+    SDL_SetTextureAlphaMod(entry->texture, c.a);
 
-  SDL_Rect src = {0, 0, (i32)entry->width, (i32)entry->height};
-  SDL_FRect dst = {x, y, w, h};
-  SDL_RenderCopyF(renderer->renderer, entry->texture, &src, &dst);
+    SDL_Rect src = {0, 0, (i32)entry->width, (i32)entry->height};
+    SDL_FRect dst = {x, y, w, h};
+    SDL_RenderCopyF(renderer->renderer, entry->texture, &src, &dst);
+    return;
+  }
+
+  if (renderer->vert_count)
+    vert_flush(renderer, renderer->pending_texture);
+
+  SDL_SetTextureColorMod(entry->texture, 255, 255, 255);
+  SDL_SetTextureAlphaMod(entry->texture, 255);
+
+  SDL_Color c = sdl2_color(color);
+  vert_push(renderer, x, y, 0.0f, 0.0f, c);
+  vert_push(renderer, x + w, y, 1.0f, 0.0f, c);
+  vert_push(renderer, x + w, y + h, 1.0f, 1.0f, c);
+  vert_push(renderer, x, y, 0.0f, 0.0f, c);
+  vert_push(renderer, x + w, y + h, 1.0f, 1.0f, c);
+  vert_push(renderer, x, y + h, 0.0f, 1.0f, c);
+  vert_flush(renderer, entry->texture);
 }
 
 //
@@ -455,11 +710,8 @@ static void sdl2_draw_text(void *userdata, f32 x, f32 y, const string *text,
 //
 //
 
-static void sdl2_push_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
-  sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
-  if (renderer->clip_depth >= 32)
-    return;
-
+static void sdl2_clip_intersect(sdl2_renderer_t *renderer, f32 x, f32 y, f32 w,
+                                f32 h, SDL_Rect *out) {
   SDL_Rect rect = {(i32)x, (i32)y, (i32)w, (i32)h};
   if (renderer->clip_depth > 0) {
     SDL_Rect parent = renderer->clip_stack[renderer->clip_depth - 1];
@@ -478,15 +730,225 @@ static void sdl2_push_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
     else
       rect = (SDL_Rect){x1, y1, x2 - x1, y2 - y1};
   }
+  *out = rect;
+}
 
-  renderer->clip_stack[renderer->clip_depth++] = rect;
+//
+//
+//
+
+static void sdl2_clip_cutout(sdl2_renderer_t *renderer, SDL_FRect rect,
+                             cheese_corners_t radius) {
+  SDL_Color clear = {0, 0, 0, 0};
+  f32 x = rect.x, y = rect.y, w = rect.w, h = rect.h;
+
+  cheese_transform_t saved = renderer->transform;
+  renderer->transform = (cheese_transform_t){.a = 1.0f, .d = 1.0f};
+
+  struct {
+    f32 cx, cy, cr, a0, a1, ax, ay;
+  } corners[4] = {
+      {x + radius.top_left, y + radius.top_left, radius.top_left, (f32)M_PI,
+       1.5f * (f32)M_PI, x, y},
+      {x + w - radius.top_right, y + radius.top_right, radius.top_right,
+       1.5f * (f32)M_PI, 2.0f * (f32)M_PI, x + w, y},
+      {x + w - radius.bottom_right, y + h - radius.bottom_right,
+       radius.bottom_right, 0.0f, 0.5f * (f32)M_PI, x + w, y + h},
+      {x + radius.bottom_left, y + h - radius.bottom_left, radius.bottom_left,
+       0.5f * (f32)M_PI, (f32)M_PI, x, y + h},
+  };
+
+  for (u32 k = 0; k < 4; k++) {
+    f32 cr = corners[k].cr;
+    if (cr <= 0.0f)
+      continue;
+
+    f32 px = corners[k].cx + cr * cosf(corners[k].a0);
+    f32 py = corners[k].cy + cr * sinf(corners[k].a0);
+    for (u32 i = 1; i <= sdl2_RECT_SEG; i++) {
+      f32 t = corners[k].a0 +
+              (corners[k].a1 - corners[k].a0) * (f32)i / (f32)sdl2_RECT_SEG;
+      f32 qx = corners[k].cx + cr * cosf(t);
+      f32 qy = corners[k].cy + cr * sinf(t);
+      tri(renderer, clear, clear, clear, corners[k].ax, corners[k].ay, px, py,
+          qx, qy);
+      px = qx;
+      py = qy;
+    }
+  }
+
+  vert_flush(renderer, null);
+  renderer->transform = saved;
+}
+
+//
+//
+//
+
+static void sdl2_set_target_blend(SDL_Texture *target) {
+  SDL_BlendMode blend = SDL_ComposeCustomBlendMode(
+      SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+      SDL_BLENDOPERATION_ADD, SDL_BLENDFACTOR_ONE,
+      SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
+  if (blend == SDL_BLENDMODE_INVALID ||
+      SDL_SetTextureBlendMode(target, blend) != 0)
+    SDL_SetTextureBlendMode(target, SDL_BLENDMODE_BLEND);
+}
+
+//
+//
+//
+
+static void sdl2_push_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
+  sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
+  if (renderer->clip_depth >= 32)
+    return;
+
+  f32 tx, ty, tw, th;
+  sdl2_transform_aabb(renderer, x, y, w, h, &tx, &ty, &tw, &th);
+
+  SDL_Rect rect;
+  sdl2_clip_intersect(renderer, tx, ty, tw, th, &rect);
+
+  u32 depth = renderer->clip_depth;
+  renderer->clip_stack[depth] = rect;
+  renderer->clip_rounded[depth] = false;
+  renderer->clip_parent_targets[depth] = null;
+  renderer->clip_depth++;
   SDL_RenderSetClipRect(renderer->renderer, &rect);
 }
+
+//
+//
+//
+
+static void sdl2_push_clip_rounded(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                                   cheese_corners_t radius) {
+  sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
+  if (renderer->clip_depth >= 32)
+    return;
+
+  f32 tx, ty, tw, th;
+  sdl2_transform_aabb(renderer, x, y, w, h, &tx, &ty, &tw, &th);
+
+  f32 scale = sdl2_transform_scale(renderer);
+  cheese_corners_t scaled = {
+      .top_left = radius.top_left * scale,
+      .top_right = radius.top_right * scale,
+      .bottom_left = radius.bottom_left * scale,
+      .bottom_right = radius.bottom_right * scale,
+  };
+
+  cheese_corners_t r = sdl2_scale_radii(scaled, tw, th);
+  if (r.top_left <= 0.0f && r.top_right <= 0.0f && r.bottom_right <= 0.0f &&
+      r.bottom_left <= 0.0f) {
+    sdl2_push_clip(userdata, x, y, w, h);
+    return;
+  }
+
+  i32 out_w = 0, out_h = 0;
+  SDL_GetRendererOutputSize(renderer->renderer, &out_w, &out_h);
+  if (out_w <= 0 || out_h <= 0) {
+    sdl2_push_clip(userdata, x, y, w, h);
+    return;
+  }
+
+  if ((u32)out_w != renderer->clip_target_w ||
+      (u32)out_h != renderer->clip_target_h) {
+    for (u32 i = 0; i < 32; i++) {
+      if (!renderer->clip_targets[i])
+        continue;
+      SDL_DestroyTexture(renderer->clip_targets[i]);
+      renderer->clip_targets[i] = null;
+    }
+    renderer->clip_target_w = (u32)out_w;
+    renderer->clip_target_h = (u32)out_h;
+  }
+
+  u32 depth = renderer->clip_depth;
+  SDL_Texture *target = renderer->clip_targets[depth];
+  if (!target) {
+    target = SDL_CreateTexture(renderer->renderer, SDL_PIXELFORMAT_RGBA32,
+                               SDL_TEXTUREACCESS_TARGET, out_w, out_h);
+    if (!target) {
+      cheese_log_error("sdl2: cannot create rounded-clip target: %s",
+                       SDL_GetError());
+      sdl2_push_clip(userdata, x, y, w, h);
+      return;
+    }
+    sdl2_set_target_blend(target);
+    SDL_SetTextureScaleMode(target, SDL_ScaleModeNearest);
+    renderer->clip_targets[depth] = target;
+  }
+
+  SDL_Texture *parent = SDL_GetRenderTarget(renderer->renderer);
+
+  if (SDL_SetRenderTarget(renderer->renderer, target) != 0) {
+    cheese_log_error("sdl2: cannot set rounded-clip target: %s",
+                     SDL_GetError());
+    sdl2_push_clip(userdata, x, y, w, h);
+    return;
+  }
+
+  SDL_Rect rect;
+  sdl2_clip_intersect(renderer, tx, ty, tw, th, &rect);
+
+  u8 cr, cg, cb, ca;
+  SDL_GetRenderDrawColor(renderer->renderer, &cr, &cg, &cb, &ca);
+  SDL_RenderSetClipRect(renderer->renderer, null);
+  SDL_SetRenderDrawColor(renderer->renderer, 0, 0, 0, 0);
+  SDL_RenderClear(renderer->renderer);
+  SDL_SetRenderDrawColor(renderer->renderer, cr, cg, cb, ca);
+  SDL_RenderSetClipRect(renderer->renderer, &rect);
+
+  renderer->clip_stack[depth] = rect;
+  renderer->clip_rounded[depth] = true;
+  renderer->clip_parent_targets[depth] = parent;
+  renderer->clip_rounded_rects[depth] = (SDL_FRect){tx, ty, tw, th};
+  renderer->clip_rounded_radii[depth] = r;
+  renderer->clip_depth++;
+}
+
+//
+//
+//
 
 static void sdl2_pop_clip(void *userdata) {
   sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
   if (renderer->clip_depth == 0)
     return;
+
+  u32 depth = renderer->clip_depth - 1;
+  if (renderer->clip_rounded[depth]) {
+    SDL_Texture *target = renderer->clip_targets[depth];
+    SDL_Texture *parent = renderer->clip_parent_targets[depth];
+
+    SDL_BlendMode old_blend;
+    SDL_GetRenderDrawBlendMode(renderer->renderer, &old_blend);
+    SDL_SetRenderDrawBlendMode(renderer->renderer, SDL_BLENDMODE_NONE);
+    SDL_RenderSetClipRect(renderer->renderer, null);
+    sdl2_clip_cutout(renderer, renderer->clip_rounded_rects[depth],
+                     renderer->clip_rounded_radii[depth]);
+    SDL_SetRenderDrawBlendMode(renderer->renderer, old_blend);
+
+    SDL_SetRenderTarget(renderer->renderer, parent);
+    renderer->clip_depth = depth;
+
+    if (renderer->clip_depth > 0) {
+      SDL_Rect parent_rect = renderer->clip_stack[renderer->clip_depth - 1];
+      SDL_RenderSetClipRect(renderer->renderer, &parent_rect);
+    } else {
+      SDL_RenderSetClipRect(renderer->renderer, null);
+    }
+
+    if (target) {
+      SDL_SetTextureColorMod(target, 255, 255, 255);
+      SDL_SetTextureAlphaMod(target, 255);
+      sdl2_set_target_blend(target);
+      SDL_RenderCopy(renderer->renderer, target, null, null);
+    }
+    return;
+  }
 
   renderer->clip_depth--;
   if (renderer->clip_depth > 0) {
@@ -553,19 +1015,48 @@ static void sdl2_update_texture_region(void *userdata, u32 texture_id, i32 x,
                                        u64 data_size) {
   (void)data_size;
   sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
-  sdl2_texture_t *entry = sdl2_find_texture(renderer, texture_id);
-  if (!entry)
+  if (!data || w == 0 || h == 0)
     return;
 
-  SDL_Rect rect = {x, y, (i32)w, (i32)h};
-  SDL_UpdateTexture(entry->texture, &rect, data, (i32)(w * 4));
+  u64 bytes = (u64)w * h * 4;
+  u8 *copy = arena_alloc(renderer->upload_arena, u8, bytes);
+  memcpy(copy, data, bytes);
+
+  sdl2_pending_upload_t *upload =
+      arena_alloc_zeroed(renderer->upload_arena, sdl2_pending_upload_t, 1);
+  upload->texture_id = texture_id;
+  upload->x = x;
+  upload->y = y;
+  upload->w = w;
+  upload->h = h;
+  upload->data = copy;
+  upload->next = renderer->pending_uploads;
+  renderer->pending_uploads = upload;
 }
 
 //
 //
 //
 
-static void sdl2_flush_deferred(void *userdata) { (void)userdata; }
+static void sdl2_flush_deferred(void *userdata) {
+  sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
+  if (!renderer->pending_texture)
+    return;
+
+  for (sdl2_pending_upload_t *upload = renderer->pending_uploads; upload;
+       upload = upload->next) {
+    sdl2_texture_t *entry = sdl2_find_texture(renderer, upload->texture_id);
+    if (!entry)
+      continue;
+
+    SDL_Rect rect = {upload->x, upload->y, (i32)upload->w, (i32)upload->h};
+    SDL_UpdateTexture(entry->texture, &rect, upload->data,
+                      (i32)(upload->w * 4));
+  }
+
+  renderer->pending_uploads = null;
+  arena_clear(renderer->upload_arena);
+}
 
 //
 //
@@ -577,14 +1068,26 @@ static void sdl2_flush_draws(void *userdata) { (void)userdata; }
 //
 //
 
+static void sdl2_set_transform(void *userdata, cheese_transform_t transform) {
+  sdl2_renderer_t *renderer = (sdl2_renderer_t *)userdata;
+  renderer->transform = transform;
+}
+
+//
+//
+//
+
 cheese_renderer_t cheese_create_sdl2_renderer(SDL_Renderer *renderer,
                                               arena_t *arena) {
   sdl2_renderer_t *r = arena_alloc_zeroed(arena, sdl2_renderer_t, 1);
   r->renderer = renderer;
   r->arena = arena;
+  r->transform = (cheese_transform_t){.a = 1.0f, .d = 1.0f};
   r->next_texture_id = 1;
   r->vert_cap = sdl2_MAX_VERTS;
   r->verts = arena_alloc(arena, SDL_Vertex, r->vert_cap);
+  r->upload_arena = arena_new(MiB(2), MiB(1));
+  r->blur_scratch = arena_new(MiB(2), MiB(1));
 
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
@@ -594,18 +1097,23 @@ cheese_renderer_t cheese_create_sdl2_renderer(SDL_Renderer *renderer,
 
   result.draw_rect = sdl2_draw_rect;
   result.draw_rect_gradient = sdl2_draw_rect_gradient;
-  result.draw_border = sdl2_draw_border;
+  result.draw_triangles = sdl2_draw_triangles;
   result.draw_texture = sdl2_draw_texture;
   result.draw_line = sdl2_draw_line;
   result.draw_arc = sdl2_draw_arc;
   result.draw_text = sdl2_draw_text;
+  result.set_transform = sdl2_set_transform;
   result.push_clip = sdl2_push_clip;
+  result.push_clip_rounded = sdl2_push_clip_rounded;
   result.pop_clip = sdl2_pop_clip;
   result.create_texture = sdl2_create_texture;
   result.delete_texture = sdl2_delete_texture;
   result.update_texture_region = sdl2_update_texture_region;
+
   result.flush_deferred = sdl2_flush_deferred;
   result.flush_draws = sdl2_flush_draws;
+
+  result.effects.backdrop_blur = sdl2_draw_backdrop_blur;
 
   return result;
 }

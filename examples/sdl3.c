@@ -1,8 +1,11 @@
 /***********************************/
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
+#include <stdio.h>
+#include <unistd.h>
 
+#include <SDL3/SDL.h>
+
+#include <SDL3/SDL_video.h>
 #include <htils/arena.h>
 #include <htils/basictypes.h>
 #include <htils/string.h>
@@ -22,6 +25,19 @@ typedef struct {
 
   SDL_Cursor *cursors[CHEESE_CURSOR_MAX];
   b32 cursor_owned[CHEESE_CURSOR_MAX];
+  b32 redraw;
+
+  b32 text_input_on;
+  SDL_Rect text_input_rect;
+  b32 text_input_rect_valid;
+
+  cstr preedit[256];
+  u32 preedit_len;
+  u32 preedit_cursor_begin;
+  u32 preedit_cursor_end;
+
+  cstr commit[1024];
+  u32 commit_len;
 } example_t;
 
 //
@@ -98,30 +114,59 @@ static void example_push_key(example_t *example, cheese_key_t key,
       (cheese_key_event_t){key, codepoint, mods, false};
 }
 
-// Decodes the UTF-8 text SDL hands us into cheese codepoint events.
-static void example_push_text(example_t *example, const char *text, u32 mods) {
-  const unsigned char *p = (const unsigned char *)text;
-  while (*p) {
-    u32 cp = *p;
-    u32 extra = 0;
-    if (cp >= 0xF0) {
-      cp &= 0x07;
-      extra = 3;
-    } else if (cp >= 0xE0) {
-      cp &= 0x0F;
-      extra = 2;
-    } else if (cp >= 0xC0) {
-      cp &= 0x1F;
-      extra = 1;
-    }
-    p++;
-    for (u32 i = 0; i < extra && (*p & 0xC0) == 0x80; i++, p++)
-      cp = (cp << 6) | (*p & 0x3F);
+// Copies SDL text into a fixed IME buffer, truncating if necessary and
+// folding fullwidth ASCII (U+FF01..U+FF5E) to its plain ASCII form.
+static void example_set_ime_text(char *dst, u32 cap, u32 *len,
+                                 const char *text) {
+  u32 n = 0;
+  u32 text_len = text ? (u32)strlen(text) : 0;
 
-    if (cp == ' ' || cp < 32 || cp == 127)
-      continue; // space is handled by the key-down path
-    example_push_key(example, CHEESE_KEY_UNKNOWN, cp, mods);
+  for (u32 i = 0; i < text_len && n + 4 < cap;) {
+    u32 next = cheese_utf8_next(text, text_len, i);
+    u32 bytes = next - i;
+    u32 cp = (u8)text[i];
+
+    if (bytes == 2) {
+      cp = ((u32)((u8)text[i] & 0x1F) << 6) | ((u8)text[i + 1] & 0x3F);
+    } else if (bytes == 3) {
+      cp = ((u32)((u8)text[i] & 0x0F) << 12) |
+           ((u32)((u8)text[i + 1] & 0x3F) << 6) | ((u8)text[i + 2] & 0x3F);
+    } else if (bytes == 4) {
+      cp = ((u32)((u8)text[i] & 0x07) << 18) |
+           ((u32)((u8)text[i + 1] & 0x3F) << 12) |
+           ((u32)((u8)text[i + 2] & 0x3F) << 6) | ((u8)text[i + 3] & 0x3F);
+    }
+
+    if (cp >= 0xFF01 && cp <= 0xFF5E)
+      cp -= 0xFEE0;
+
+    char enc[4];
+    u32 en = cheese_utf8_encode(cp, enc);
+    if (n + en >= cap)
+      break;
+
+    memcpy(dst + n, enc, en);
+    n += en;
+    i = next;
   }
+
+  dst[n] = '\0';
+  *len = n;
+}
+
+//
+//
+//
+
+static f32 example_content_scale(SDL_Window *window) {
+  i32 w = 0, h = 0, lw = 0, lh = 0;
+  SDL_GetWindowSizeInPixels(window, &w, &h);
+  SDL_GetWindowSize(window, &lw, &lh);
+  f32 ratio = lw > 0 ? (f32)w / (f32)lw : 1.0f;
+  f32 scale = SDL_GetWindowDisplayScale(window);
+  if (scale < ratio)
+    scale = ratio;
+  return scale < 1.0f ? 1.0f : scale;
 }
 
 //
@@ -140,10 +185,26 @@ static cheese_input_t example_input(example_t *example, SDL_Window *window) {
   if (buttons & SDL_BUTTON_MMASK)
     input.mouse_buttons |= CHEESE_MOUSE_MIDDLE;
 
-  i32 w = 0, h = 0;
+  i32 w = 0, h = 0, lw = 0, lh = 0;
   SDL_GetWindowSizeInPixels(window, &w, &h);
+  SDL_GetWindowSize(window, &lw, &lh);
   input.window_w = (f32)w;
   input.window_h = (f32)h;
+  input.content_scale = example_content_scale(window);
+
+  f32 ratio = lw > 0 ? (f32)w / (f32)lw : 1.0f;
+  f32 to_logical = ratio / input.content_scale;
+  input.mouse_x *= to_logical;
+  input.mouse_y *= to_logical;
+
+  input.preedit = example->preedit;
+  input.preedit_len = example->preedit_len;
+  input.preedit_cursor_begin = example->preedit_cursor_begin;
+  input.preedit_cursor_end = example->preedit_cursor_end;
+
+  input.commit = example->commit;
+  input.commit_len = example->commit_len;
+  example->commit_len = 0;
 
   input.scroll_x = example->wheel_x;
   input.scroll_y = example->wheel_y;
@@ -158,6 +219,102 @@ static cheese_input_t example_input(example_t *example, SDL_Window *window) {
   example->key_event_count = 0;
 
   return input;
+}
+
+//
+//
+//
+
+// Keeps SDL's text input (and thus the IME candidate window) in sync with the
+// field cheese edited this frame: SDL places the candidate popup at the last
+// text input area, so it must follow the caret.
+static void example_sync_text_input(example_t *example, SDL_Window *window,
+                                    cheese_t *cheese) {
+  if (!cheese_ime_active(cheese)) {
+    if (example->text_input_on) {
+      SDL_StopTextInput(window);
+      example->text_input_on = false;
+      example->text_input_rect_valid = false;
+    }
+    return;
+  }
+
+  if (!example->text_input_on) {
+    SDL_StartTextInput(window);
+    example->text_input_on = true;
+    example->text_input_rect_valid = false;
+  }
+
+  cheese_rect_t r = cheese_ime_rect(cheese);
+  i32 w = 0, h = 0, lw = 0, lh = 0;
+  SDL_GetWindowSizeInPixels(window, &w, &h);
+  SDL_GetWindowSize(window, &lw, &lh);
+  f32 ratio = lw > 0 ? (f32)w / (f32)lw : 1.0f;
+  f32 to_window = ratio > 0 ? example_content_scale(window) / ratio : 1.0f;
+  SDL_Rect rect = {(int)(r.x * to_window), (int)(r.y * to_window),
+                   (int)(r.w * to_window), (int)(r.h * to_window)};
+
+  SDL_SetTextInputArea(window, &rect, 0);
+  example->text_input_rect = rect;
+  example->text_input_rect_valid = true;
+}
+
+//
+//
+//
+
+static void example_handle_event(example_t *example, const SDL_Event *event,
+                                 b32 *running) {
+  switch (event->type) {
+  case SDL_EVENT_QUIT:
+    *running = false;
+    break;
+
+  case SDL_EVENT_KEY_DOWN: {
+    if (example->preedit_len > 0)
+      break;
+    u32 mods = cheese_mods(event->key.mod);
+    example_push_key(example, cheese_key_from_sdl(event->key.key), 0, mods);
+  } break;
+
+  case SDL_EVENT_TEXT_EDITING: {
+    example_set_ime_text(example->preedit, sizeof example->preedit,
+                         &example->preedit_len, event->edit.text);
+    fprintf(stderr, "EDITING '%s' start=%d len=%d\n", event->edit.text,
+            event->edit.start, event->edit.length);
+    u32 start = event->edit.start > 0 ? (u32)event->edit.start : 0;
+    u32 end = start + (event->edit.length > 0 ? (u32)event->edit.length : 0);
+
+    example->preedit_cursor_begin =
+        cheese_utf8_offset(example->preedit, example->preedit_len, start);
+    example->preedit_cursor_end =
+        cheese_utf8_offset(example->preedit, example->preedit_len, end);
+    example->redraw = true;
+  } break;
+
+  case SDL_EVENT_TEXT_INPUT:
+    example_set_ime_text(example->commit, sizeof example->commit,
+                         &example->commit_len, event->text.text);
+    example->preedit[0] = '\0';
+    example->preedit_len = 0;
+    example->preedit_cursor_begin = 0;
+    example->preedit_cursor_end = 0;
+    example->redraw = true;
+    break;
+
+  case SDL_EVENT_MOUSE_WHEEL:
+    example->wheel_x += event->wheel.x;
+    example->wheel_y += event->wheel.y;
+    break;
+
+  case SDL_EVENT_WINDOW_EXPOSED:
+  case SDL_EVENT_WINDOW_RESIZED:
+  case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    example->redraw = true;
+    break;
+  default:
+    break;
+  }
 }
 
 //
@@ -226,6 +383,8 @@ int main(int argc, char **argv) {
   // pointer event, so SDL_SetCursor appears to lag.
   if (!SDL_getenv("SDL_VIDEODRIVER"))
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
+  SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+  SDL_Log("IME hint: %s", SDL_GetHint(SDL_HINT_IME_IMPLEMENTED_UI));
 
   if (!SDL_Init(SDL_INIT_VIDEO))
     return 1;
@@ -241,12 +400,13 @@ int main(int argc, char **argv) {
 
   SDL_Window *window = null;
   SDL_Renderer *sdl = null;
-  if (!SDL_CreateWindowAndRenderer("cheese + SDL3", 800, 600,
-                                   SDL_WINDOW_RESIZABLE, &window, &sdl))
+  if (!SDL_CreateWindowAndRenderer(
+          "cheese + SDL3", 800, 600,
+          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window, &sdl))
     return 1;
 
   SDL_SetWindowMinimumSize(window, 400, 300);
-  SDL_StartTextInput(window);
+  SDL_StopTextInput(window);
 
   {
     int samples = 0;
@@ -272,7 +432,7 @@ int main(int argc, char **argv) {
 
   const cstr *font_path = argc > 1 ? argv[1]
                                    : "/run/current-system/sw/share/X11/fonts/"
-                                     "MapleMono-Regular.ttf";
+                                     "MapleMono-CN-Regular.ttf";
   cheese_font_t *font = cheese_load_font(
       &renderer, font_arena, string_from_cstr(font_arena, font_path), 20);
   if (!font) {
@@ -297,48 +457,45 @@ int main(int argc, char **argv) {
 
   while (running) {
     SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      switch (event.type) {
-      case SDL_EVENT_QUIT:
-        running = false;
-        break;
-      case SDL_EVENT_KEY_DOWN: {
-        u32 mods = cheese_mods(event.key.mod);
-        if (event.key.key == SDLK_SPACE)
-          example_push_key(&example, CHEESE_KEY_SPACE, ' ', mods);
-        else
-          example_push_key(&example, cheese_key_from_sdl(event.key.key), 0,
-                           mods);
-      } break;
-      case SDL_EVENT_TEXT_INPUT:
-        example_push_text(&example, event.text.text,
-                          cheese_mods(SDL_GetModState()));
-        break;
-      case SDL_EVENT_MOUSE_WHEEL:
-        example.wheel_x += event.wheel.x;
-        example.wheel_y += event.wheel.y;
-        break;
-      default:
-        break;
-      }
-    }
+    while (SDL_PollEvent(&event))
+      example_handle_event(&example, &event, &running);
 
     u64 now = SDL_GetTicks();
     f32 dt = (f32)(now - last) / 1000.0f;
     last = now;
+    if (dt > 0.1f)
+      dt = 0.1f;
 
-    gallery_tick(&gallery, dt);
-
-    SDL_SetRenderDrawColor(sdl, 24, 24, 37, 255);
-    SDL_RenderClear(sdl);
+    f32 content_scale = example_content_scale(window);
+    if (example.preedit_len > 0)
+      cheese_font_prepare_text(font, example.preedit, example.preedit_len,
+                               content_scale);
+    if (example.commit_len > 0)
+      cheese_font_prepare_text(font, example.commit, example.commit_len,
+                               content_scale);
 
     cheese_input_t input = example_input(&example, window);
-    cheese_begin(&cheese, frame_arena, font, &renderer, input, dt);
-    gallery_draw(&cheese, &gallery);
-    cheese_end(&cheese);
+    cheese_input(&cheese, input);
 
-    SDL_RenderPresent(sdl);
-    arena_clear(frame_arena);
+    if (cheese_needs_frame(&cheese) || example.redraw) {
+      example.redraw = false;
+      cheese_clear_frame_needed(&cheese);
+
+      gallery_tick(&gallery, dt);
+
+      SDL_SetRenderDrawColor(sdl, 24, 24, 37, 255);
+      SDL_RenderClear(sdl);
+
+      cheese_begin(&cheese, frame_arena, font, &renderer, input, dt);
+      gallery_draw(&cheese, &gallery);
+      cheese_end(&cheese);
+
+      example_sync_text_input(&example, window, &cheese);
+
+      SDL_RenderPresent(sdl);
+      arena_clear(frame_arena);
+    } else if (SDL_WaitEventTimeout(&event, 16))
+      example_handle_event(&example, &event, &running);
   }
 
   cheese_font_destroy(&renderer, font);

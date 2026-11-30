@@ -9,6 +9,7 @@
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+#include <cheese/core/selection.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
 
@@ -135,6 +136,30 @@ int main(void) {
   assert(strcmp(cheese_state_get_str(text), "XZc") == 0 &&
          "typing replaces the selection");
 
+  cheese_state_t *ctext = cheese_state_str(cheese.store, "ctext", "ab");
+  cheese_text_input_t cst = {0};
+  edit_key(&cheese, frame, ctext, &cst, CHEESE_TEXT_INPUT_LINE, click, "c");
+
+  cheese_input_t commit_in = {0};
+  commit_in.commit = "XY";
+  commit_in.commit_len = 2;
+  edit_key(&cheese, frame, ctext, &cst, CHEESE_TEXT_INPUT_LINE, commit_in, "c");
+  assert(cheese.edit_active && "editing publishes the IME context");
+  assert(cheese.edit_text_len == 4 &&
+         memcmp(cheese.edit_text, "XYab", 4) == 0 &&
+         "the IME context is the editing buffer");
+  assert(cheese.edit_cursor == 2 && cheese.edit_anchor == 2 &&
+         "the IME cursor and anchor are byte offsets");
+
+  cheese_input_t preedit_in = {0};
+  preedit_in.preedit = "ka";
+  preedit_in.preedit_len = 2;
+  edit_key(&cheese, frame, ctext, &cst, CHEESE_TEXT_INPUT_LINE, preedit_in,
+           "c");
+  assert(cheese.edit_text_len == 4 &&
+         memcmp(cheese.edit_text, "XYab", 4) == 0 &&
+         "the IME preedit is excluded from the surrounding text");
+
   cheese_state_t *mtext = cheese_state_str(cheese.store, "mtext", "a\nb");
   cheese_text_input_t mst = {0};
   edit(&cheese, frame, mtext, &mst, CHEESE_TEXT_INPUT_MULTILINE, click);
@@ -256,8 +281,18 @@ int main(void) {
 
   edit(&cheese, frame, rtext, &rst, CHEESE_TEXT_INPUT_LINE,
        key_event(CHEESE_KEY_A, 'a', CHEESE_MOD_CTRL));
-  assert(rst.anchor == 0 && rst.caret == 3 &&
+  assert(cheese_text_select_start(&rst.select) == 0 &&
+         cheese_text_select_end(&rst.select) == 3 && rst.caret == 3 &&
          "a read-only field still allows select-all");
+
+  const cstr *samples[] = {"a", "word", "a longer value", "x"};
+  u64 store_pos = cheese.store->arena->pos;
+  for (u32 i = 0; i < 100; i++)
+    cheese_state_set_str(wtext, samples[i & 3]);
+  assert(cheese.store->arena->pos == store_pos &&
+         "replacing a string value does not grow the store arena");
+  assert(strcmp(cheese_state_get_str(wtext), samples[99 & 3]) == 0 &&
+         "the last string write is readable");
 
   arena_free(frame);
   return 0;

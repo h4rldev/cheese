@@ -1,0 +1,345 @@
+/***********************************/
+
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/string.h>
+
+#include <cheese/types.h>
+
+#include <cheese/core/init.h>
+#include <cheese/core/overlay.h>
+#include <cheese/core/semantics.h>
+#include <cheese/core/state.h>
+#include <cheese/core/transform.h>
+
+#include <cheese/style/align.h>
+#include <cheese/style/prop.h>
+#include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
+
+#include <cheese/render/draw.h>
+#include <cheese/render/font.h>
+#include <cheese/render/text.h>
+
+#include <cheese/patterns/context_menu.h>
+
+/***********************************/
+
+/**
+ * @brief Private per-overlay context for one context-menu panel.
+ */
+typedef struct {
+  const cstr *const *items; /**< Item labels. */
+  u32 count;                /**< Item count. */
+  f32 x, y, w, row_h, pad;  /**< Panel rect, row height and padding. */
+  u32 size;                 /**< Font size to draw at. */
+  u32 prev_size;            /**< Active font size to restore after drawing. */
+  cheese_font_t *font;      /**< Font, or null for the panel only. */
+  cheese_style_t style;     /**< Resolved panel style. */
+  cheese_context_menu_t *state; /**< Caller state, written on a pick. */
+} cheese_context_menu_ctx_t;
+
+static u32 context_menu_prop_pad;
+static u32 context_menu_prop_row_pad;
+static u32 context_menu_prop_min_width;
+
+/**
+ * @brief Register the context menu's widget-owned properties once.
+ * @details Idempotent; the ids are cached for the process.
+ *
+ * @param cheese The cheese context.
+ */
+static void cheese_context_menu_props(cheese_t *cheese) {
+  if (context_menu_prop_pad)
+    return;
+
+  context_menu_prop_pad =
+      cheese_style_prop_register(cheese, "context_menu/pad", CHEESE_PROP_F32);
+  context_menu_prop_row_pad = cheese_style_prop_register(
+      cheese, "context_menu/row_pad_y", CHEESE_PROP_F32);
+  context_menu_prop_min_width = cheese_style_prop_register(
+      cheese, "context_menu/min_width", CHEESE_PROP_F32);
+}
+
+//
+//
+//
+
+/**
+ * @brief Test whether a point lies inside a rect.
+ * @details Edge-inclusive, so a pointer exactly on the border still counts.
+ *
+ * @param x,y The point.
+ * @param rx,ry,rw,rh The rect.
+ *
+ * @return True when the point is inside.
+ */
+static b32 context_menu_inside(f32 x, f32 y, f32 rx, f32 ry, f32 rw, f32 rh) {
+  return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
+}
+
+//
+//
+//
+
+/**
+ * @brief Draw one queued context-menu panel and record a pick.
+ * @details Draws the panel fill and border, then each row's hover fill,
+ * semantic node and label, and writes the chosen index and closes the popup
+ * when a row is clicked. Ends by asking @ref cheese_popup_dismissed whether
+ * the panel should close this frame.
+ *
+ * @param cheese The cheese context.
+ * @param userdata The queued @ref cheese_context_menu_ctx_t.
+ */
+static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
+  cheese_context_menu_ctx_t *ctx = userdata;
+  cheese_style_t style = ctx->style;
+  cheese_push_style(cheese, style);
+
+  f32 panel_h = ctx->pad * 2.0f + (f32)ctx->count * ctx->row_h;
+
+  cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
+  cheese_color_t text_color = style.text_color ? style.text_color : 0xFF000000;
+  cheese_color_t hover = style.hover_color ? style.hover_color : 0x403B82F6;
+
+  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
+      &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
+  f32 line_height = cheese_text_line_height(cheese, &style, ctx->font);
+
+  f32 border_w =
+      cheese_style_prop_get_f32(&style, cheese->core_props.border_width, -1.0f);
+  if (border_w < 0.0f) {
+    border_w = 1.0f;
+    cheese_style_prop_set_f32(cheese, &style, cheese->core_props.border_width,
+                              border_w);
+  }
+
+  cheese_prop_t border_color;
+  if (!cheese_style_prop_get(&style, cheese->core_props.border_color,
+                             &border_color))
+    cheese_style_prop_set_color(cheese, &style, cheese->core_props.border_color,
+                                0xFF000000);
+
+  f32 alpha =
+      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h, bg, 0, alpha);
+  cheese_draw_border(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h);
+
+  f32 mx, my;
+  cheese_mouse_local(cheese, &mx, &my);
+
+  b32 clicked =
+      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
+
+  if (context_menu_inside(mx, my, ctx->x, ctx->y, ctx->w, panel_h)) {
+    i32 cursor = cheese_style_get_cursor(cheese, &style);
+    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
+                                              : CHEESE_CURSOR_POINTER);
+  }
+
+  if (ctx->font)
+    cheese_font_set_size(ctx->font, ctx->size);
+
+  for (u32 i = 0; i < ctx->count; i++) {
+    f32 ry = ctx->y + ctx->pad + (f32)i * ctx->row_h;
+    b32 row_hovered =
+        context_menu_inside(mx, my, ctx->x, ry, ctx->w, ctx->row_h);
+
+    if (row_hovered) {
+      f32 inset = border_w > 0.0f ? border_w : 1.0f;
+      cheese_draw_rect(cheese, style.corner_radius, ctx->x + inset, ry,
+                       ctx->w - inset * 2.0f, ctx->row_h,
+                       cheese_gradient_solid(hover));
+    }
+
+    cheese_semantics_emit(
+        cheese, (cheese_semantics_t){.name = ctx->items[i]}, CHEESE_ROLE_LABEL,
+        ctx->items[i], null, 0,
+        (cheese_rect_t){(i32)ctx->x, (i32)ry, (u32)ctx->w, (u32)ctx->row_h});
+
+    if (ctx->font && ctx->items[i][0]) {
+      const string *label =
+          string_from_cstr(cheese->frame_arena, ctx->items[i]);
+      f32 text_w = cheese_text_measure(cheese, &style, ctx->font, label);
+      f32 tx = cheese_text_align_x_dir(
+          align,
+          cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO),
+          ctx->x + ctx->pad, ctx->w - ctx->pad * 2.0f, text_w);
+      f32 ty = ry + ctx->row_h * 0.5f + line_height * 0.25f;
+      cheese_draw_text(cheese, tx, ty, label, ctx->font, text_color, 1.0f);
+    }
+
+    if (row_hovered && clicked) {
+      ctx->state->picked = i + 1;
+      cheese_popup_close(&ctx->state->popup);
+    }
+  }
+
+  if (ctx->font)
+    cheese_font_set_size(ctx->font, ctx->prev_size);
+
+  cheese_popup_dismissed(
+      cheese, &ctx->state->popup,
+      (cheese_rect_t){(i32)ctx->x, (i32)ctx->y, (u32)ctx->w, (u32)panel_h});
+
+  cheese_pop_style(cheese);
+}
+
+//
+//
+//
+
+i32 cheese_context_menu(cheese_t *cheese, const cstr *classes,
+                        cheese_context_menu_t *state, cheese_rect_t anchor,
+                        const cstr *const *items, u32 count,
+                        cheese_font_t *font) {
+  if (!state)
+    return -1;
+
+  i32 picked = (i32)state->picked - 1;
+  state->picked = 0;
+
+  if (!cheese || !cheese->renderer || !items || count == 0) {
+    cheese_popup_close(&state->popup);
+    return picked;
+  }
+
+  f32 mx, my;
+  cheese_mouse_local(cheese, &mx, &my);
+
+  u32 pressed = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
+  if (pressed & CHEESE_MOUSE_RIGHT) {
+    b32 inside_anchor = context_menu_inside(
+        mx, my, (f32)anchor.x, (f32)anchor.y, (f32)anchor.w, (f32)anchor.h);
+    if (inside_anchor) {
+      cheese_popup_close(&state->popup);
+      state->x = mx;
+      state->y = my;
+      cheese_popup_open(cheese, &state->popup);
+    } else if (state->popup.open) {
+      cheese_popup_close(&state->popup);
+    }
+  }
+
+  if (!state->popup.open)
+    return picked;
+
+  cheese_context_menu_props(cheese);
+
+  cheese_style_t style;
+  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_DROPDOWN, classes,
+                              null);
+
+  f32 line_height = 16.0f;
+  if (font)
+    line_height = cheese_text_line_height(cheese, &style, font);
+
+  f32 pad = cheese_style_prop_get_f32(&style, context_menu_prop_pad, 4.0f);
+  f32 row_pad =
+      cheese_style_prop_get_f32(&style, context_menu_prop_row_pad, 4.0f);
+  f32 min_width =
+      cheese_style_prop_get_f32(&style, context_menu_prop_min_width, 120.0f);
+  if (pad < 0.0f)
+    pad = 0.0f;
+  if (row_pad < 0.0f)
+    row_pad = 0.0f;
+  if (min_width < 0.0f)
+    min_width = 0.0f;
+
+  u32 prev_size = 0;
+  f32 max_text_w = 0.0f;
+  if (font) {
+    prev_size =
+        font->sdf
+            ? (font->logical_size ? font->logical_size : font->default_size)
+            : (font->active_variant ? font->active_variant->font_size
+                                    : font->default_size);
+    cheese_font_set_size(font, style.font_size ? style.font_size
+                                               : font->default_size);
+    for (u32 i = 0; i < count; i++) {
+      const string *label = string_from_cstr(cheese->frame_arena, items[i]);
+      f32 text_w = cheese_text_measure(cheese, &style, font, label);
+      if (text_w > max_text_w)
+        max_text_w = text_w;
+    }
+    cheese_font_set_size(font, prev_size);
+  }
+
+  f32 w = max_text_w + pad * 2.0f;
+  if (w < min_width)
+    w = min_width;
+
+  f32 row_h = line_height + row_pad * 2.0f;
+  f32 h = pad * 2.0f + (f32)count * row_h;
+
+  f32 win_w = cheese->layout_stack[0].width;
+  f32 win_h = cheese->layout_stack[0].height;
+  f32 margin = cheese_style_get_margin_left(&style);
+  if (cheese_style_get_margin_top(&style) > margin)
+    margin = cheese_style_get_margin_top(&style);
+  if (cheese_style_get_margin_right(&style) > margin)
+    margin = cheese_style_get_margin_right(&style);
+  if (cheese_style_get_margin_bottom(&style) > margin)
+    margin = cheese_style_get_margin_bottom(&style);
+  if (margin < 0.0f)
+    margin = 0.0f;
+
+  f32 x = state->x;
+  f32 y = state->y;
+  if (x + w > win_w - margin)
+    x = win_w - margin - w;
+  if (x < margin)
+    x = margin;
+  if (y + h > win_h - margin)
+    y = win_h - margin - h;
+  if (y < margin)
+    y = margin;
+
+  cheese_context_menu_ctx_t *ctx =
+      arena_alloc_zeroed(cheese->frame_arena, cheese_context_menu_ctx_t, 1);
+  ctx->items = items;
+  ctx->count = count;
+  ctx->x = x;
+  ctx->y = y;
+  ctx->w = w;
+  ctx->row_h = row_h;
+  ctx->pad = pad;
+  ctx->size =
+      style.font_size ? style.font_size : (font ? font->default_size : 0);
+  ctx->prev_size = prev_size;
+  ctx->font = font;
+  ctx->style = style;
+  ctx->state = state;
+
+  cheese_overlay(cheese, x, y, w, h, cheese_context_menu_overlay, ctx);
+
+  return picked;
+}
+
+void cheese_context_menu_set_pad(cheese_t *cheese, cheese_style_t *style,
+                                 f32 pad) {
+  if (!cheese || !style)
+    return;
+
+  cheese_context_menu_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, context_menu_prop_pad, pad);
+}
+
+void cheese_context_menu_set_row_pad(cheese_t *cheese, cheese_style_t *style,
+                                     f32 pad) {
+  if (!cheese || !style)
+    return;
+
+  cheese_context_menu_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, context_menu_prop_row_pad, pad);
+}
+
+void cheese_context_menu_set_min_width(cheese_t *cheese, cheese_style_t *style,
+                                       f32 width) {
+  if (!cheese || !style)
+    return;
+
+  cheese_context_menu_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, context_menu_prop_min_width, width);
+}

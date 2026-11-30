@@ -41,7 +41,7 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
  * @details Drag (pointer capture), a click anywhere on the track, and
  * arrow/Page keys when focused all write the bound state, clamped to
  * `0..content - viewport`. The thumb is sized from the viewport/content ratio
- * (never smaller than 24px). Draws no scrollbar when `content <= viewport` is
+ * (never smaller than 24 px). Draws no scrollbar when `content <= viewport` is
  * the caller's choice: just skip the call.
  *
  * @param cheese The cheese context.
@@ -67,14 +67,105 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
 
 /**
  * @brief A scrollbar placed by the current layout.
- * @details Vertical places a 12px-wide track filling the layout height;
- * horizontal fills the width at 12px tall.
+ * @details Vertical places a 12 px-wide track filling the layout height;
+ * horizontal fills the width at 12 px tall.
+ *
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit.
+ * @param scroll The scroll binding, in pixels.
+ * @param viewport The visible extent, in pixels.
+ * @param content The total scrollable extent, in pixels.
+ * @param axis The scrollbar's orientation.
  *
  * @return The (possibly changed) scroll offset.
+ *
+ * @see cheese_scrollbar
  */
 f32 cheese_scrollbar_auto(cheese_t *cheese, const cstr *classes,
                           cheese_semantics_t semantics, cheese_value_t scroll,
                           f32 viewport, f32 content,
                           cheese_scrollbar_axis_t axis);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar track's color.
+ * @details Sets the widget-owned `"scrollbar/track/color"` property on
+ * @p style; absent, it falls back to the style background.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The track color.
+ */
+void cheese_scrollbar_set_track_color(cheese_t *cheese, cheese_style_t *style,
+                                      cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar thumb's color.
+ * @details Sets the widget-owned `"scrollbar/thumb/color"` property on
+ * @p style; absent, it falls back to the style text color.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The thumb color.
+ */
+void cheese_scrollbar_set_thumb_color(cheese_t *cheese, cheese_style_t *style,
+                                      cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar track's opacity multiplier.
+ * @details Sets the widget-owned `"scrollbar/track/opacity"` property on
+ * @p style; absent, it falls back to the core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_scrollbar_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                        f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar thumb's opacity multiplier.
+ * @details Sets the widget-owned `"scrollbar/thumb/opacity"` property on
+ * @p style; absent, it falls back to the core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_scrollbar_set_thumb_opacity(cheese_t *cheese, cheese_style_t *style,
+                                        f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar's cross-axis thickness.
+ * @details Sets the widget-owned `"scrollbar/thickness"` property on @p style;
+ * absent, it is 12 px. `cheese_scrollbar_auto` uses it for the track's
+ * cross-axis size.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param thickness The track thickness in pixels.
+ */
+void cheese_scrollbar_set_thickness(cheese_t *cheese, cheese_style_t *style,
+                                    f32 thickness);
 
 #endif // !CHEESE_WIDGETS_SCROLLBAR_H

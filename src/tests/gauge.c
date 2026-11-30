@@ -11,7 +11,7 @@
 /***********************************/
 
 // A third-party widget: it lives entirely against the public umbrella header
-// and adds two styling fields of its own (an f32 angle and a colour) with no
+// and adds two styling fields of its own (an f32 angle and a color) with no
 // edit to cheese's core. That is the point of the test.
 
 static u32 gauge_needle_angle;
@@ -123,7 +123,7 @@ int main(void) {
   cheese_end(&cheese);
 
   assert(g_color == cheese_color_rgb(1, 2, 3) &&
-         "a third-party property colours the needle");
+         "a third-party property colors the needle");
   assert(fabsf(g_x2 - 100.0f) < 0.01f && fabsf(g_y2 - 50.0f) < 0.01f &&
          "a third-party property drives the needle geometry");
 

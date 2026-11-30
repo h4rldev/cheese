@@ -90,7 +90,7 @@ int main(void) {
       "l0\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\nl13\nl14\nl15");
   cheese_state_t *scroll = cheese_state_f32(cheese.store, "s", 0.0f);
   cheese_text_input_t st = {0};
-  st.caret = st.anchor = (i32)strlen(cheese_state_get_str(text));
+  st.caret = (i32)strlen(cheese_state_get_str(text));
 
   cheese_input_t away = {.mouse_x = 1000.0f, .mouse_y = 1000.0f};
 

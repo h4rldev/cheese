@@ -173,7 +173,7 @@ int main(void) {
   cheese_end(&cheese);
 
   assert(g_last_rect_color == cheese_color_rgb(1, 2, 3) &&
-         "the thumb property colours the nipple");
+         "the thumb property colors the nipple");
   assert(g_last_rect_radius.top_left == 7.0f &&
          "the thumb property sets the nipple radius");
 

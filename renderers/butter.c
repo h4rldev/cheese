@@ -1,5 +1,6 @@
 /***********************************/
 
+#include <butter/graphics/draw.h>
 #include <math.h>
 
 #include <htils/arena.h>
@@ -39,6 +40,11 @@ typedef struct {
 typedef struct {
   butter_renderer_t *renderer;
   butter_pipeline_t *pipe;
+  vertex_t *batch; /**< Contiguous strip while emitting, null while counting. */
+  u32 write;       /**< Vertex write cursor into batch. */
+  u32 glyphs;      /**< Quads counted or written so far. */
+  vertex_t last;   /**< Last vertex written, for the strip join. */
+  u32 texture_id;  /**< Atlas texture of the run's first quad. */
 } butter_text_emit_t;
 
 //
@@ -69,6 +75,18 @@ static inline void unpack_color(u32 color, f32 *r, f32 *g, f32 *b, f32 *a) {
 typedef struct {
   f32 r, g, b, a;
 } butter_rgba_t;
+
+//
+//
+//
+
+typedef struct {
+  f32 region[4];
+  f32 extent[2];
+  f32 dir[2];
+  f32 blur;
+  f32 radius[4];
+} blur_push_t;
 
 //
 //
@@ -113,6 +131,9 @@ static void butter_renderer_queue(butter_renderer_t *renderer,
   } else {
     cmd->scissor_enabled = false;
   }
+
+  cmd->push_constants = &renderer->active_push;
+  cmd->push_constant_size = sizeof(renderer->active_push);
 
   if (renderer->draw_cmd_count >= renderer->draw_cmd_cap) {
     u64 new_cap = renderer->draw_cmd_cap * 2;
@@ -287,137 +308,33 @@ static void butter_draw_rect(void *userdata, cheese_corners_t radius, f32 x,
                             (cheese_gradient_t){color, color, color, color});
 }
 
-typedef struct {
-  f32 ox, oy;
-  f32 ix, iy;
-} butter_border_pt_t;
-
-static void butter_emit_border_seg(butter_renderer_t *renderer, f32 r, f32 g,
-                                   f32 b, f32 a, const butter_border_pt_t *pts,
-                                   u32 count) {
-  if (count < 2)
+static void butter_draw_triangles(void *userdata,
+                                  const cheese_vertex_t *vertices, u32 count) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  if (!renderer || !vertices || count == 0)
     return;
 
   butter_allocation_t alloc =
-      butter_alloc_vertices(renderer->butter, count * 2, sizeof(vertex_t));
+      butter_alloc_vertices(renderer->butter, count, sizeof(vertex_t));
   if (!alloc.mapped) {
-    cheese_log_error("Failed to allocate vertices for border ring");
+    cheese_log_error("Failed to allocate vertices for triangle batch");
     return;
   }
 
   vertex_t *v = alloc.mapped;
-  u32 n = 0;
   for (u32 i = 0; i < count; i++) {
-    f32 nx, ny;
-    point_to_ndc(renderer->butter, pts[i].ox, pts[i].oy, &nx, &ny);
-    v[n++] = (vertex_t){nx, ny, 0, 0, r, g, b, a};
-    point_to_ndc(renderer->butter, pts[i].ix, pts[i].iy, &nx, &ny);
-    v[n++] = (vertex_t){nx, ny, 0, 0, r, g, b, a};
+    f32 nx, ny, r, g, b, a;
+    point_to_ndc(renderer->butter, vertices[i].x, vertices[i].y, &nx, &ny);
+    unpack_color(vertices[i].color, &r, &g, &b, &a);
+    v[i] = (vertex_t){nx, ny, 0, 0, r, g, b, a};
   }
 
   butter_draw_cmd_t cmd = {0};
-  cmd.pipeline = renderer->solid_pipeline;
-  cmd.vertex_count = n;
+  cmd.pipeline = renderer->triangle_pipeline;
+  cmd.vertex_count = count;
   cmd.vertex_buffer = alloc.buffer;
   cmd.vertex_offset = alloc.offset;
   butter_renderer_queue(renderer, &cmd);
-}
-
-static void butter_border_edge(butter_renderer_t *renderer, f32 r, f32 g, f32 b,
-                               f32 a, f32 ox0, f32 oy0, f32 ox1, f32 oy1,
-                               f32 ix0, f32 iy0, f32 ix1, f32 iy1) {
-  butter_border_pt_t pts[2] = {
-      {ox0, oy0, ix0, iy0},
-      {ox1, oy1, ix1, iy1},
-  };
-  butter_emit_border_seg(renderer, r, g, b, a, pts, 2);
-}
-
-static void butter_border_arc(butter_renderer_t *renderer, f32 r, f32 g, f32 b,
-                              f32 a, f32 ocx, f32 ocy, f32 ro, f32 icx, f32 icy,
-                              f32 ri, f32 a0, f32 a1) {
-  if (ro <= 0.0f)
-    return;
-
-  const u32 SEG = 8;
-  butter_border_pt_t pts[SEG + 1];
-  for (u32 i = 0; i <= SEG; i++) {
-    f32 t = a0 + (f32)i / (f32)SEG * (a1 - a0);
-    pts[i] = (butter_border_pt_t){ocx + ro * cosf(t), ocy + ro * sinf(t),
-                                  icx + ri * cosf(t), icy + ri * sinf(t)};
-  }
-  butter_emit_border_seg(renderer, r, g, b, a, pts, SEG + 1);
-}
-
-static void butter_draw_border(void *userdata, cheese_corners_t radius, f32 x,
-                               f32 y, f32 w, f32 h, f32 thickness, u32 sides,
-                               cheese_color_t color) {
-  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
-  if (!renderer || thickness <= 0.0f || w <= 0.0f || h <= 0.0f)
-    return;
-
-  if (sides == 0)
-    sides = CHEESE_SIDE_ALL;
-
-  f32 r, g, b, a;
-  unpack_color(color, &r, &g, &b, &a);
-
-  f32 tl = radius.top_left > 0 ? radius.top_left : 0.0f;
-  f32 tr = radius.top_right > 0 ? radius.top_right : 0.0f;
-  f32 br = radius.bottom_right > 0 ? radius.bottom_right : 0.0f;
-  f32 bl = radius.bottom_left > 0 ? radius.bottom_left : 0.0f;
-
-  f32 sc = 1.0f;
-  if (tl + tr > w && tl + tr > 0)
-    sc = min(sc, w / (tl + tr));
-  if (bl + br > w && bl + br > 0)
-    sc = min(sc, w / (bl + br));
-  if (tl + bl > h && tl + bl > 0)
-    sc = min(sc, h / (tl + bl));
-  if (tr + br > h && tr + br > 0)
-    sc = min(sc, h / (tr + br));
-  tl *= sc;
-  tr *= sc;
-  bl *= sc;
-  br *= sc;
-
-  f32 t = thickness;
-  if (t > w * 0.5f)
-    t = w * 0.5f;
-  if (t > h * 0.5f)
-    t = h * 0.5f;
-
-  f32 itl = tl > t ? tl - t : 0.0f;
-  f32 itr = tr > t ? tr - t : 0.0f;
-  f32 ibr = br > t ? br - t : 0.0f;
-  f32 ibl = bl > t ? bl - t : 0.0f;
-
-  f32 ix = x + t, iy = y + t, iw = w - 2.0f * t, ih = h - 2.0f * t;
-
-  if (sides & CHEESE_SIDE_TOP)
-    butter_border_edge(renderer, r, g, b, a, x + tl, y, x + w - tr, y, ix + itl,
-                       iy, ix + iw - itr, iy);
-  if (sides & (CHEESE_SIDE_TOP | CHEESE_SIDE_RIGHT))
-    butter_border_arc(renderer, r, g, b, a, x + w - tr, y + tr, tr,
-                      ix + iw - itr, iy + itr, itr, -0.5f * M_PI, 0.0f);
-  if (sides & CHEESE_SIDE_RIGHT)
-    butter_border_edge(renderer, r, g, b, a, x + w, y + tr, x + w, y + h - br,
-                       ix + iw, iy + itr, ix + iw, iy + ih - ibr);
-  if (sides & (CHEESE_SIDE_BOTTOM | CHEESE_SIDE_RIGHT))
-    butter_border_arc(renderer, r, g, b, a, x + w - br, y + h - br, br,
-                      ix + iw - ibr, iy + ih - ibr, ibr, 0.0f, 0.5f * M_PI);
-  if (sides & CHEESE_SIDE_BOTTOM)
-    butter_border_edge(renderer, r, g, b, a, x + w - br, y + h, x + bl, y + h,
-                       ix + iw - ibr, iy + ih, ix + ibl, iy + ih);
-  if (sides & (CHEESE_SIDE_BOTTOM | CHEESE_SIDE_LEFT))
-    butter_border_arc(renderer, r, g, b, a, x + bl, y + h - bl, bl, ix + ibl,
-                      iy + ih - ibl, ibl, 0.5f * M_PI, M_PI);
-  if (sides & CHEESE_SIDE_LEFT)
-    butter_border_edge(renderer, r, g, b, a, x, y + h - bl, x, y + tl, ix,
-                       iy + ih - ibl, ix, iy + itl);
-  if (sides & (CHEESE_SIDE_LEFT | CHEESE_SIDE_TOP))
-    butter_border_arc(renderer, r, g, b, a, x + tl, y + tl, tl, ix + itl,
-                      iy + itl, itl, M_PI, 1.5f * M_PI);
 }
 
 static void butter_draw_quad_textured(void *userdata, f32 x, f32 y, f32 w,
@@ -685,19 +602,48 @@ static void butter_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
   butter_renderer_queue(renderer, &cmd);
 }
 
-/**
- * @brief Draws one shaped glyph quad as a textured triangle.
- * @details The callback handed to @ref cheese_font_shape_run; it forwards each
- * quad to the shared textured-quad path with the run's pipeline.
- *
- * @param userdata The @ref butter_text_emit_t for this run.
- * @param quad The glyph quad to draw.
- */
-static void butter_emit_glyph(void *userdata, const cheese_glyph_quad_t *quad) {
+static void butter_count_glyph(void *userdata,
+                               const cheese_glyph_quad_t *quad) {
   butter_text_emit_t *emit = (butter_text_emit_t *)userdata;
-  butter_draw_quad_textured(emit->renderer, quad->x, quad->y, quad->w, quad->h,
-                            quad->u0, quad->v0, quad->u1, quad->v1,
-                            quad->texture_id, quad->color, emit->pipe);
+  (void)quad;
+  emit->glyphs++;
+}
+
+//
+//
+//
+
+static void butter_batch_glyph(void *userdata,
+                               const cheese_glyph_quad_t *quad) {
+  butter_text_emit_t *emit = (butter_text_emit_t *)userdata;
+
+  f32 r, g, b, a;
+  unpack_color(quad->color, &r, &g, &b, &a);
+
+  f32 x0, y0, x1, y1;
+  screen_to_ndc(emit->renderer->butter, quad->x, quad->y, quad->w, quad->h, &x0,
+                &y0, &x1, &y1);
+
+  vertex_t v0 = {x0, y0, quad->u0, quad->v0, r, g, b, a};
+  vertex_t v1 = {x1, y0, quad->u1, quad->v0, r, g, b, a};
+  vertex_t v2 = {x0, y1, quad->u0, quad->v1, r, g, b, a};
+  vertex_t v3 = {x1, y1, quad->u1, quad->v1, r, g, b, a};
+
+  if (emit->glyphs == 0)
+    emit->texture_id = quad->texture_id;
+  else {
+    emit->batch[emit->write++] = emit->last;
+    emit->batch[emit->write++] = v0;
+  }
+
+  vertex_t *out = emit->batch + emit->write;
+  out[0] = v0;
+  out[1] = v1;
+  out[2] = v2;
+  out[3] = v3;
+  emit->write += 4;
+  emit->last = v3;
+  emit->glyphs++;
 }
 
 static void butter_draw_text(void *userdata, f32 x, f32 y, const string *text,
@@ -720,10 +666,128 @@ static void butter_draw_text(void *userdata, f32 x, f32 y, const string *text,
       .pipe = font->active_variant->sdf ? renderer->sdf_pipeline : null,
   };
 
-  cheese_font_shape_run(font, text, x, y, scale, color, butter_emit_glyph,
+  cheese_font_shape_run(font, text, x, y, scale, color, butter_count_glyph,
                         &emit);
+  if (emit.glyphs == 0)
+    return;
+
+  u32 vcount = emit.glyphs * 6 - 2;
+  butter_allocation_t alloc =
+      butter_alloc_vertices(renderer->butter, vcount, sizeof(vertex_t));
+  if (!alloc.mapped) {
+    cheese_log_error("Failed to allocate vertex buffer for draw_text");
+    return;
+  }
+
+  emit.batch = alloc.mapped;
+  emit.write = 0;
+  emit.glyphs = 0;
+  cheese_font_shape_run(font, text, x, y, scale, color, butter_batch_glyph,
+                        &emit);
+  if (emit.glyphs == 0)
+    return;
+
+  butter_draw_cmd_t cmd = {0};
+  cmd.pipeline = emit.pipe ? emit.pipe : renderer->textured_pipeline;
+  cmd.vertex_buffer = alloc.buffer;
+  cmd.vertex_offset = alloc.offset;
+  cmd.vertex_count = emit.write;
+  cmd.texture_id = emit.texture_id;
+
+  butter_renderer_queue(renderer, &cmd);
 }
 
+/**
+ * @brief Intersect a clip rect with the current scissor and store the result.
+ *
+ * @param renderer The butter adapter.
+ * @param rect The rect to intersect in place.
+ */
+static void butter_clip_intersect(butter_renderer_t *renderer,
+                                  vk_rect2d_t *rect) {
+  if (renderer->clip_stack_depth == 0)
+    return;
+
+  vk_rect2d_t parent = renderer->clip_stack[renderer->clip_stack_depth - 1];
+  i32 x1 = max(rect->offset.x, parent.offset.x);
+  i32 y1 = max(rect->offset.y, parent.offset.y);
+  i32 x2 = min(rect->offset.x + (i32)rect->extent.width,
+               parent.offset.x + (i32)parent.extent.width);
+  i32 y2 = min(rect->offset.y + (i32)rect->extent.height,
+               parent.offset.y + (i32)parent.extent.height);
+
+  if (x1 >= x2 || y1 >= y2) {
+    *rect = (vk_rect2d_t){0};
+  } else {
+    rect->offset.x = x1;
+    rect->offset.y = y1;
+    rect->extent.width = (u32)(x2 - x1);
+    rect->extent.height = (u32)(y2 - y1);
+  }
+}
+
+//
+//
+//
+
+/**
+ * @brief Transform a device-space rect by the active transform and take its
+ * axis-aligned bound.
+ *
+ * @details The result is floored/ceiled to whole device pixels. Rotation is
+ * approximated by the bounding box; translation and scaling are exact.
+ *
+ * @param renderer The butter adapter.
+ * @param x,y The rect's top-left corner in device pixels.
+ * @param w,h The rect's size in device pixels.
+ * @param out_x,out_y The transformed top-left corner.
+ * @param out_w,out_h The transformed size.
+ */
+static void butter_clip_transform(butter_renderer_t *renderer, f32 x, f32 y,
+                                  f32 w, f32 h, f32 *out_x, f32 *out_y,
+                                  f32 *out_w, f32 *out_h) {
+  const f32 *m = renderer->active_push.transform.m;
+  f32 xs[4] = {x, x + w, x + w, x};
+  f32 ys[4] = {y, y, y + h, y + h};
+  f32 min_x = 0.0f, min_y = 0.0f, max_x = 0.0f, max_y = 0.0f;
+
+  for (u32 i = 0; i < 4; i++) {
+    f32 px = m[0] * xs[i] + m[2] * ys[i] + m[4];
+    f32 py = m[1] * xs[i] + m[3] * ys[i] + m[5];
+    if (i == 0) {
+      min_x = max_x = px;
+      min_y = max_y = py;
+    } else {
+      if (px < min_x)
+        min_x = px;
+      if (px > max_x)
+        max_x = px;
+      if (py < min_y)
+        min_y = py;
+      if (py > max_y)
+        max_y = py;
+    }
+  }
+
+  *out_x = floorf(min_x);
+  *out_y = floorf(min_y);
+  *out_w = ceilf(max_x) - *out_x;
+  *out_h = ceilf(max_y) - *out_y;
+}
+
+//
+//
+//
+
+/**
+ * @brief Push a rectangular clip (scissor).
+ * @details Rounded clipping is off for this entry; the fragment stage sees a
+ * zeroed clip block.
+ *
+ * @param userdata The butter adapter.
+ * @param x,y The clip rect's top-left corner in device pixels.
+ * @param w,h The clip rect's size in device pixels.
+ */
 static void butter_push_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
   if (renderer->clip_stack_depth >= 32) {
@@ -731,42 +795,158 @@ static void butter_push_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
     return;
   }
 
+  f32 tx, ty, tw, th;
+  butter_clip_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
+
   vk_rect2d_t rect = {0};
-  rect.offset.x = (i32)x;
-  rect.offset.y = (i32)y;
-  rect.extent.width = (u32)w;
-  rect.extent.height = (u32)h;
+  rect.offset.x = (i32)tx;
+  rect.offset.y = (i32)ty;
+  rect.extent.width = (u32)(tw > 0.0f ? tw : 0.0f);
+  rect.extent.height = (u32)(th > 0.0f ? th : 0.0f);
+  butter_clip_intersect(renderer, &rect);
 
-  if (renderer->clip_stack_depth > 0) {
-    vk_rect2d_t parent = renderer->clip_stack[renderer->clip_stack_depth - 1];
-    i32 x1 = max(rect.offset.x, parent.offset.x);
-    i32 y1 = max(rect.offset.y, parent.offset.y);
-    i32 x2 = min(rect.offset.x + rect.extent.width,
-                 parent.offset.x + parent.extent.width);
-    i32 y2 = min(rect.offset.y + rect.extent.height,
-                 parent.offset.y + parent.extent.height);
+  renderer->clip_stack[renderer->clip_stack_depth] = rect;
+  renderer->clip_rounded[renderer->clip_stack_depth] = false;
+  renderer->clip_stack_depth++;
+}
 
-    if (x1 >= x2 || y1 >= y2) {
-      rect.offset.x = 0;
-      rect.offset.y = 0;
-      rect.extent.width = 0;
-      rect.extent.height = 0;
-    } else {
-      rect.offset.x = x1;
-      rect.offset.y = y1;
-      rect.extent.width = (u32)(x2 - x1);
-      rect.extent.height = (u32)(y2 - y1);
-    }
+//
+//
+//
+
+/**
+ * @brief Push a rounded clip.
+ * @details The scissor is the intersected bounding rect; the fragment shaders
+ * discard fragments outside the rounded rect. The innermost rounded clip is
+ * the active one, so nested rounded clips approximate rather than combine.
+ * Queued draws are submitted first because they carry a pointer to the active
+ * push block.
+ *
+ * @param userdata The butter adapter.
+ * @param x,y The clip rect's top-left corner in device pixels.
+ * @param w,h The clip rect's size in device pixels.
+ * @param radius The per-corner radii in device pixels.
+ */
+static void butter_push_clip_rounded(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                                     cheese_corners_t radius) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  if (renderer->clip_stack_depth >= 32) {
+    cheese_log_error("Maximum clip stack depth reached");
+    return;
   }
 
-  renderer->clip_stack[renderer->clip_stack_depth++] = rect;
+  butter_renderer_submit(renderer);
+
+  f32 tx, ty, tw, th;
+  butter_clip_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
+
+  vk_rect2d_t rect = {0};
+  rect.offset.x = (i32)tx;
+  rect.offset.y = (i32)ty;
+  rect.extent.width = (u32)(tw > 0.0f ? tw : 0.0f);
+  rect.extent.height = (u32)(th > 0.0f ? th : 0.0f);
+  butter_clip_intersect(renderer, &rect);
+
+  const f32 *m = renderer->active_push.transform.m;
+  f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
+  f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
+  f32 radius_scale = sx < sy ? sx : sy;
+
+  butter_clip_push_t push = {0};
+  push.rect[0] = tx;
+  push.rect[1] = ty;
+  push.rect[2] = tw;
+  push.rect[3] = th;
+  push.radii[0] = max(radius.top_left, 0.0f) * radius_scale;
+  push.radii[1] = max(radius.top_right, 0.0f) * radius_scale;
+  push.radii[2] = max(radius.bottom_left, 0.0f) * radius_scale;
+  push.radii[3] = max(radius.bottom_right, 0.0f) * radius_scale;
+
+  u32 depth = renderer->clip_stack_depth;
+  renderer->clip_stack[depth] = rect;
+  renderer->clip_rounded[depth] = true;
+  renderer->clip_push_stack[depth] = push;
+  renderer->active_push.clip = push;
+  renderer->clip_stack_depth++;
 }
 
+//
+//
+//
+
+/**
+ * @brief Pop the current clip.
+ * @details Rectangular clips only pop the scissor. A rounded clip submits the
+ * queued draws first, then restores the nearest rounded clip below it (or
+ * clears the clip block).
+ *
+ * @param userdata The butter adapter.
+ */
 static void butter_pop_clip(void *userdata) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
-  if (renderer->clip_stack_depth > 0)
+  if (renderer->clip_stack_depth == 0)
+    return;
+
+  u32 top = renderer->clip_stack_depth - 1;
+  if (!renderer->clip_rounded[top]) {
     renderer->clip_stack_depth--;
+    return;
+  }
+
+  butter_renderer_submit(renderer);
+  renderer->clip_stack_depth--;
+
+  renderer->active_push.clip = (butter_clip_push_t){0};
+  for (u32 i = renderer->clip_stack_depth; i > 0; i--) {
+    if (renderer->clip_rounded[i - 1]) {
+      renderer->active_push.clip = renderer->clip_push_stack[i - 1];
+      break;
+    }
+  }
 }
+
+//
+//
+//
+
+/**
+ * @brief Publish a transform for subsequent geometry.
+ *
+ * @details Queued draws are submitted first because they carry a pointer to
+ * the active push block. The matrix is in device pixels; the core already
+ * scaled its translation by the content scale. Blur and composite passes are
+ * screen-space and ignore it.
+ *
+ * @param userdata The butter adapter.
+ * @param transform The device-space 2x3 affine.
+ */
+static void butter_set_transform(void *userdata, cheese_transform_t transform) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  if (!renderer)
+    return;
+
+  butter_renderer_submit(renderer);
+
+  renderer->active_push.transform.m[0] = transform.a;
+  renderer->active_push.transform.m[1] = transform.b;
+  renderer->active_push.transform.m[2] = transform.c;
+  renderer->active_push.transform.m[3] = transform.d;
+  renderer->active_push.transform.m[4] = transform.e;
+  renderer->active_push.transform.m[5] = transform.f;
+
+  f32 width = renderer->butter ? (f32)renderer->butter->extent.width : 0.0f;
+  f32 height = renderer->butter ? (f32)renderer->butter->extent.height : 0.0f;
+  if (width <= 0.0f)
+    width = 800.0f;
+  if (height <= 0.0f)
+    height = 600.0f;
+  renderer->active_push.transform.viewport[0] = width;
+  renderer->active_push.transform.viewport[1] = height;
+}
+
+//
+//
+//
 
 static i32 butter__create_texture(void *userdata, u32 width, u32 height,
                                   cheese_texture_format_t format,
@@ -781,9 +961,12 @@ static i32 butter__create_texture(void *userdata, u32 width, u32 height,
     bytes_per_pixel = 1;
   }
 
+  vk_sampler_t sampler = format == CHEESE_TEXTURE_R8
+                             ? renderer->font_sampler
+                             : renderer->default_sampler;
   butter_texture_t *tex = butter_submit_texture_upload(
       butter, width, height, vk_format, data,
-      (u64)width * height * bytes_per_pixel, renderer->default_sampler);
+      (u64)width * height * bytes_per_pixel, sampler);
 
   while (!butter_texture_is_ready(tex))
     ;
@@ -820,11 +1003,161 @@ static void butter__update_texture_region(void *userdata, u32 texture_id, i32 x,
                                data_size);
 }
 
+//
+//
+//
+
+/**
+ * @brief Device-pixel scissor for a blurred rect, clamped and optionally grown.
+ * @details The blur passes are fullscreen triangles, so they need a scissor;
+ * the gaussian also reads @c ceil(blur) pixels of neighbourhood, so the two
+ * blur passes need the rect grown by that much or they sample the black the
+ * render targets clear to.
+ *
+ * @param butter The butter instance, for the frame extent.
+ * @param x,y,w,h The rect in device pixels.
+ * @param pad Extra pixels on every side.
+ *
+ * @return The clamped scissor; a zero extent means there is nothing to shade.
+ */
+static vk_rect2d_t butter_blur_scissor(butter_t *butter, f32 x, f32 y, f32 w,
+                                       f32 h, i32 pad) {
+  i32 sx = (i32)floorf(x) - pad;
+  i32 sy = (i32)floorf(y) - pad;
+  i32 ex = (i32)ceilf(x + w) + pad;
+  i32 ey = (i32)ceilf(y + h) + pad;
+
+  if (sx < 0)
+    sx = 0;
+  if (sy < 0)
+    sy = 0;
+  if (ex > (i32)butter->extent.width)
+    ex = (i32)butter->extent.width;
+  if (ey > (i32)butter->extent.height)
+    ey = (i32)butter->extent.height;
+
+  if (ex <= sx || ey <= sy)
+    return (vk_rect2d_t){0};
+
+  return (vk_rect2d_t){
+      .offset = {sx, sy},
+      .extent = {(u32)(ex - sx), (u32)(ey - sy)},
+  };
+}
+
+static void butter_draw_backdrop_blur(void *userdata, f32 x, f32 y, f32 w,
+                                      f32 h, cheese_corners_t radius,
+                                      f32 blur) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  butter_t *butter = renderer->butter;
+
+  if (!butter_pipeline_valid(renderer->blur_pipeline) ||
+      !butter_pipeline_valid(renderer->blur_composite_pipeline) ||
+      !renderer->blur_a || !renderer->blur_b) {
+    cheese_log_error("Missing valid pipelines, or blur targets");
+    return;
+  }
+
+  vk_rect2d_t scissor = butter_blur_scissor(butter, x, y, w, h, 0);
+  if (scissor.extent.width == 0)
+    return;
+
+  // The chain runs once per frame and serves every blurred rect, so it covers
+  // the whole frame: the render targets clear to black, and a rect outside the
+  // blurred area would composite that black. The composite's own scissor still
+  // cuts each rect exactly, so only the work grows, not the look.
+  vk_rect2d_t quarter = {
+      .offset = {0, 0},
+      .extent = {renderer->blur_a->width, renderer->blur_a->height},
+  };
+
+  // The frame pass hold everything drawn so far only once it's submitted, so
+  // flush the queue before snapshotting the backdrop.
+  butter_renderer_submit(renderer);
+
+  // The passes write at quarter resolution, where one texel is a 4x4 block of
+  // screen, so the extent is the quarter one and the radius scales with it to
+  // keep the same screen-space blur.
+  blur_push_t push = {0};
+  push.extent[0] = (f32)renderer->blur_a->width;
+  push.extent[1] = (f32)renderer->blur_a->height;
+  push.blur = blur * 0.25f;
+
+  butter_effect_t effect = {
+      .pipeline = renderer->blur_pipeline,
+      .push_constants = &push,
+      .push_constant_size = sizeof(push),
+      .scissor = quarter,
+      .scissor_enabled = true,
+  };
+
+  // The chain is captured and blurred once per frame: a later rect reuses the
+  // same blur and only composites it, so the cost stops scaling with the count
+  // of blurred rects. shortcut: the first rect's backdrop and blur radius win
+  // for the whole frame; re-capture per radius when a screen mixes them.
+  if (!renderer->blur_frame_cached) {
+    butter_texture_t *input =
+        butter_snapshot(butter, renderer->blur_a, 0, 0, 0, 0);
+    if (!input) {
+      cheese_log_fatal("Failed to capture snapshot");
+      return;
+    }
+
+    butter_pass_end(butter);
+
+    effect.inputs = &input;
+    effect.input_count = 1;
+
+    push.dir[0] = 1.0f;
+    butter_pass_begin(butter, renderer->blur_b, false, false);
+    butter_submit_effect(butter, &effect);
+    butter_pass_end(butter);
+
+    input = butter_target_texture(renderer->blur_b);
+    push.dir[0] = 0.0f;
+    push.dir[1] = 1.0f;
+
+    butter_pass_begin(butter, renderer->blur_a, false, false);
+    butter_submit_effect(butter, &effect);
+    butter_pass_end(butter);
+
+    // Reopen the fram pass so the rest of the frame composites over the blur.
+    butter_pass_begin(butter, null, true, true);
+    renderer->blur_frame_cached = true;
+  }
+
+  butter_texture_t *blurred = butter_target_texture(renderer->blur_a);
+  push.extent[0] = (f32)butter->extent.width;
+  push.extent[1] = (f32)butter->extent.height;
+  push.region[0] = x;
+  push.region[1] = y;
+  push.region[2] = w;
+  push.region[3] = h;
+  push.radius[0] = radius.top_left;
+  push.radius[1] = radius.top_right;
+  push.radius[2] = radius.bottom_left;
+  push.radius[3] = radius.bottom_right;
+  push.dir[0] = 0.0f;
+  push.dir[1] = 0.0f;
+
+  effect.pipeline = renderer->blur_composite_pipeline;
+  effect.scissor = scissor;
+  effect.inputs = &blurred;
+  effect.input_count = 1;
+  butter_submit_effect(butter, &effect);
+}
+
+//
+//
+//
+
 static void butter_renderer_destroy_pipelines(butter_renderer_t *renderer) {
   butter_t *butter = renderer->butter;
 
   if (butter_pipeline_valid(renderer->solid_pipeline))
     butter_destroy_pipeline(butter, renderer->solid_pipeline);
+  if (butter_pipeline_valid(renderer->triangle_pipeline))
+    butter_destroy_pipeline(butter, renderer->triangle_pipeline);
   if (butter_pipeline_valid(renderer->textured_pipeline))
     butter_destroy_pipeline(butter, renderer->textured_pipeline);
   if (butter_pipeline_valid(renderer->sdf_pipeline))
@@ -833,12 +1166,19 @@ static void butter_renderer_destroy_pipelines(butter_renderer_t *renderer) {
     butter_destroy_pipeline(butter, renderer->line_pipeline);
   if (butter_pipeline_valid(renderer->fan_pipeline))
     butter_destroy_pipeline(butter, renderer->fan_pipeline);
+  if (butter_pipeline_valid(renderer->blur_pipeline))
+    butter_destroy_pipeline(butter, renderer->blur_pipeline);
+  if (butter_pipeline_valid(renderer->blur_composite_pipeline))
+    butter_destroy_pipeline(butter, renderer->blur_composite_pipeline);
 
   renderer->solid_pipeline = null;
+  renderer->triangle_pipeline = null;
   renderer->textured_pipeline = null;
   renderer->sdf_pipeline = null;
   renderer->line_pipeline = null;
   renderer->fan_pipeline = null;
+  renderer->blur_pipeline = null;
+  renderer->blur_composite_pipeline = null;
 }
 
 static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
@@ -872,12 +1212,32 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
       *butter_shader_get(butter, "solid_vert"),
       *butter_shader_get(butter, "sdf_frag"),
   };
+  butter_shader_t blur_shaders[2] = {
+      *butter_shader_get(butter, "blur_vert"),
+      *butter_shader_get(butter, "blur_frag"),
+  };
+  butter_shader_t composite_shaders[2] = {
+      *butter_shader_get(butter, "blur_vert"),
+      *butter_shader_get(butter, "composite_frag"),
+  };
+
+  vk_push_constant_range_t blur_range = {0};
+  blur_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  blur_range.offset = 0;
+  blur_range.size = sizeof(blur_push_t);
+
+  vk_push_constant_range_t geometry_range = {0};
+  geometry_range.stageFlags =
+      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+  geometry_range.offset = 0;
+  geometry_range.size = sizeof(butter_push_t);
 
   cheese_log_debug("Creating solid pipeline");
   butter_pipeline_desc_t solid_desc = butter_pipeline_desc_default();
   butter_pipeline_desc_add_attributes(&solid_desc, attrs, 3);
   butter_pipeline_desc_add_shaders(&solid_desc, solid_shaders, 2);
   butter_pipeline_desc_set_vertex_stride(&solid_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&solid_desc, &geometry_range, 1);
   solid_desc.cull_mode = BUTTER_CULL_NONE;
   solid_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_STRIP;
   solid_desc.blend_mode = BUTTER_BLEND_ALPHA;
@@ -888,11 +1248,28 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
     return false;
   }
 
+  cheese_log_debug("Creating triangle pipeline");
+  butter_pipeline_desc_t triangle_desc = butter_pipeline_desc_default();
+  butter_pipeline_desc_add_attributes(&triangle_desc, attrs, 3);
+  butter_pipeline_desc_add_shaders(&triangle_desc, solid_shaders, 2);
+  butter_pipeline_desc_set_vertex_stride(&triangle_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&triangle_desc, &geometry_range, 1);
+  triangle_desc.cull_mode = BUTTER_CULL_NONE;
+  triangle_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_LIST;
+  triangle_desc.blend_mode = BUTTER_BLEND_ALPHA;
+  renderer->triangle_pipeline = butter_create_pipeline(butter, &triangle_desc);
+  if (!butter_pipeline_valid(renderer->triangle_pipeline)) {
+    cheese_log_fatal("Failed to create triangle pipeline");
+    butter_renderer_destroy_pipelines(renderer);
+    return false;
+  }
+
   cheese_log_debug("Creating textured pipeline");
   butter_pipeline_desc_t textured_desc = butter_pipeline_desc_default();
   butter_pipeline_desc_add_attributes(&textured_desc, attrs, 3);
   butter_pipeline_desc_add_shaders(&textured_desc, textured_shaders, 2);
   butter_pipeline_desc_set_vertex_stride(&textured_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&textured_desc, &geometry_range, 1);
   textured_desc.cull_mode = BUTTER_CULL_NONE;
   textured_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_STRIP;
   textured_desc.blend_mode = BUTTER_BLEND_ALPHA;
@@ -910,6 +1287,7 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   butter_pipeline_desc_add_attributes(&sdf_desc, attrs, 3);
   butter_pipeline_desc_add_shaders(&sdf_desc, sdf_shaders, 2);
   butter_pipeline_desc_set_vertex_stride(&sdf_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&sdf_desc, &geometry_range, 1);
   sdf_desc.cull_mode = BUTTER_CULL_NONE;
   sdf_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_STRIP;
   sdf_desc.blend_mode = BUTTER_BLEND_ALPHA;
@@ -927,6 +1305,7 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   butter_pipeline_desc_add_attributes(&line_desc, attrs, 3);
   butter_pipeline_desc_add_shaders(&line_desc, solid_shaders, 2);
   butter_pipeline_desc_set_vertex_stride(&line_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&line_desc, &geometry_range, 1);
   line_desc.cull_mode = BUTTER_CULL_NONE;
   line_desc.topology = BUTTER_TOPOLOGY_LINE_STRIP;
   renderer->line_pipeline = butter_create_pipeline(butter, &line_desc);
@@ -941,12 +1320,55 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   butter_pipeline_desc_add_attributes(&fan_desc, attrs, 3);
   butter_pipeline_desc_add_shaders(&fan_desc, fan_shaders, 2);
   butter_pipeline_desc_set_vertex_stride(&fan_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&fan_desc, &geometry_range, 1);
   fan_desc.cull_mode = BUTTER_CULL_NONE;
   fan_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_FAN;
   fan_desc.blend_mode = BUTTER_BLEND_ALPHA;
+
   renderer->fan_pipeline = butter_create_pipeline(butter, &fan_desc);
   if (!butter_pipeline_valid(renderer->fan_pipeline)) {
     cheese_log_fatal("Failed to create fan pipeline");
+    butter_renderer_destroy_pipelines(renderer);
+    return false;
+  }
+
+  cheese_log_debug("Creating blur pipeline");
+  butter_pipeline_desc_t blur_desc = butter_pipeline_desc_default();
+  butter_pipeline_desc_add_shaders(&blur_desc, blur_shaders, 2);
+  butter_pipeline_desc_add_descriptor_set_layouts(
+      &blur_desc, &butter->texture_descriptor_set_layout, 1);
+  butter_pipeline_desc_add_push_constants(&blur_desc, &blur_range, 1);
+
+  blur_desc.cull_mode = BUTTER_CULL_NONE;
+  blur_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_LIST;
+  blur_desc.blend_mode = BUTTER_BLEND_NONE;
+  blur_desc.depth_test = false;
+  blur_desc.depth_write = false;
+
+  renderer->blur_pipeline = butter_create_pipeline(butter, &blur_desc);
+  if (!butter_pipeline_valid(renderer->blur_pipeline)) {
+    cheese_log_fatal("Failed to create blur pipeline");
+    butter_renderer_destroy_pipelines(renderer);
+    return false;
+  }
+
+  cheese_log_debug("Creating blur composite pipeline");
+  butter_pipeline_desc_t composite_desc = butter_pipeline_desc_default();
+  butter_pipeline_desc_add_shaders(&composite_desc, composite_shaders, 2);
+  butter_pipeline_desc_add_descriptor_set_layouts(
+      &composite_desc, &butter->texture_descriptor_set_layout, 1);
+  butter_pipeline_desc_add_push_constants(&composite_desc, &blur_range, 1);
+
+  composite_desc.cull_mode = BUTTER_CULL_NONE;
+  composite_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_LIST;
+  composite_desc.blend_mode = BUTTER_BLEND_ALPHA;
+  composite_desc.depth_test = false;
+  composite_desc.depth_write = false;
+
+  renderer->blur_composite_pipeline =
+      butter_create_pipeline(butter, &composite_desc);
+  if (!butter_pipeline_valid(renderer->blur_composite_pipeline)) {
+    cheese_log_fatal("Failed to create blur composite pipeline");
     butter_renderer_destroy_pipelines(renderer);
     return false;
   }
@@ -957,6 +1379,8 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
 
 static void butter_flush_deferred(void *userdata) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  renderer->blur_frame_cached = false;
+
   for (u32 i = 0; i < renderer->deferred_count; i++)
     butter_texture_deregister(renderer->butter, renderer->deferred_ids[i]);
   renderer->deferred_count = 0;
@@ -984,6 +1408,12 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
   butter_renderer_t *renderer = arena_alloc_zeroed(arena, butter_renderer_t, 1);
   renderer->butter = butter;
   renderer->clip_stack_depth = 0;
+  renderer->active_push.transform.m[0] = 1.0f;
+  renderer->active_push.transform.m[3] = 1.0f;
+  renderer->active_push.transform.viewport[0] =
+      butter->extent.width ? (f32)butter->extent.width : 800.0f;
+  renderer->active_push.transform.viewport[1] =
+      butter->extent.height ? (f32)butter->extent.height : 600.0f;
   renderer->arena = arena;
   renderer->draw_cmd_cap = 64;
   renderer->draw_cmds = arena_alloc_zeroed(renderer->arena, butter_draw_cmd_t,
@@ -1005,8 +1435,21 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
       butter, arena, "sdf_frag", BUTTER_STAGE_FRAGMENT, sdf_frag_spv,
       sizeof(sdf_frag_spv), "main");
 
+  butter_shader_t *blur_vert_shader =
+      butter_shader_from_memory(butter, arena, "blur_vert", BUTTER_STAGE_VERTEX,
+                                blur_vert_spv, sizeof(blur_vert_spv), "main");
+
+  butter_shader_t *blur_frag_shader = butter_shader_from_memory(
+      butter, arena, "blur_frag", BUTTER_STAGE_FRAGMENT, blur_frag_spv,
+      sizeof(blur_frag_spv), "main");
+
+  butter_shader_t *composite_frag_shader = butter_shader_from_memory(
+      butter, arena, "composite_frag", BUTTER_STAGE_FRAGMENT,
+      composite_frag_spv, sizeof(composite_frag_spv), "main");
+
   if (!solid_vert_shader || !solid_frag_shader || !textured_frag_shader ||
-      !sdf_frag_shader) {
+      !sdf_frag_shader || !blur_vert_shader || !blur_frag_shader ||
+      !composite_frag_shader) {
     cheese_log_error("Failed to load shaders");
     return (cheese_renderer_t){0};
   }
@@ -1014,12 +1457,38 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
   if (!butter_renderer_build_pipelines(renderer))
     return (cheese_renderer_t){0};
 
-  cheese_log_debug("Creating default sampler");
+  cheese_log_debug("Creating samplers");
   butter_sampler_desc_t sampler_desc = butter_sampler_desc_nearest_clamp();
   renderer->default_sampler = butter_create_sampler(butter, &sampler_desc);
-  if (renderer->default_sampler == VK_NULL_HANDLE) {
-    cheese_log_fatal("Failed to create default sampler");
+  butter_sampler_desc_t font_sampler_desc = butter_sampler_desc_linear_clamp();
+  renderer->font_sampler = butter_create_sampler(butter, &font_sampler_desc);
+  if (renderer->default_sampler == VK_NULL_HANDLE ||
+      renderer->font_sampler == VK_NULL_HANDLE) {
+    cheese_log_fatal("Failed to create sampler");
     butter_renderer_destroy_pipelines(renderer);
+  }
+
+  cheese_log_debug("Creating blur targets");
+  butter_target_desc_t blur_quarter_desc = {0};
+  blur_quarter_desc.scale = 0.25f;
+  renderer->blur_a = butter_target_create(butter, arena, &blur_quarter_desc);
+  renderer->blur_b = butter_target_create(butter, arena, &blur_quarter_desc);
+
+  if (!renderer->blur_a || !renderer->blur_b) {
+    cheese_log_fatal("Failed to create blur targets");
+    if (renderer->blur_a)
+      butter_target_destroy(butter, renderer->blur_a);
+    if (renderer->blur_b)
+      butter_target_destroy(butter, renderer->blur_b);
+
+    butter_renderer_destroy_pipelines(renderer);
+
+    if (renderer->default_sampler)
+      butter_destroy_sampler(butter, renderer->default_sampler);
+    if (renderer->font_sampler)
+      butter_destroy_sampler(butter, renderer->font_sampler);
+
+    return (cheese_renderer_t){0};
   }
 
   cheese_log_debug("Creating renderer");
@@ -1032,17 +1501,20 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
 
   cheese_renderer.draw_rect = butter_draw_rect;
   cheese_renderer.draw_rect_gradient = butter_draw_rect_gradient;
-  cheese_renderer.draw_border = butter_draw_border;
+  cheese_renderer.draw_triangles = butter_draw_triangles;
   cheese_renderer.draw_texture = butter_draw_texture;
   cheese_renderer.draw_line = butter_draw_line;
   cheese_renderer.draw_arc = butter_draw_arc;
   cheese_renderer.draw_text = butter_draw_text;
+  cheese_renderer.set_transform = butter_set_transform;
   cheese_renderer.push_clip = butter_push_clip;
+  cheese_renderer.push_clip_rounded = butter_push_clip_rounded;
   cheese_renderer.pop_clip = butter_pop_clip;
 
   cheese_renderer.flush_deferred = butter_flush_deferred;
   cheese_renderer.flush_draws = butter_flush_draws;
 
+  cheese_renderer.effects.backdrop_blur = butter_draw_backdrop_blur;
   return cheese_renderer;
 }
 
@@ -1053,11 +1525,21 @@ void cheese_destroy_butter_renderer(cheese_renderer_t *renderer) {
   butter_renderer_t *butter_renderer = (butter_renderer_t *)renderer->userdata;
   renderer->flush_deferred(butter_renderer);
 
+  if (butter_renderer->blur_a)
+    butter_target_destroy(butter_renderer->butter, butter_renderer->blur_a);
+
+  if (butter_renderer->blur_b)
+    butter_target_destroy(butter_renderer->butter, butter_renderer->blur_b);
+
   butter_renderer_destroy_pipelines(butter_renderer);
 
   if (butter_renderer->default_sampler)
     butter_destroy_sampler(butter_renderer->butter,
                            butter_renderer->default_sampler);
+
+  if (butter_renderer->font_sampler)
+    butter_destroy_sampler(butter_renderer->butter,
+                           butter_renderer->font_sampler);
 
   renderer->userdata = null;
 }

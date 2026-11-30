@@ -44,6 +44,11 @@ void cheese_set_cursor_callback(cheese_t *cheese, cheese_cursor_callback_t cb,
  * ...); cheese only calls these. @c get returns the current text (borrowed, may
  * be null); @c set copies @c text into the platform clipboard. With no
  * callbacks set, text copy/cut/paste silently do nothing.
+ *
+ * @param cheese The cheese context.
+ * @param get Reads the current clipboard text, or null to disable reading.
+ * @param set Writes @c text to the clipboard, or null to disable writing.
+ * @param userdata Passed through to @p get and @p set.
  */
 void cheese_set_clipboard(cheese_t *cheese, cheese_clipboard_get_fn get,
                           cheese_clipboard_set_fn set, void *userdata);
@@ -80,6 +85,56 @@ void cheese_cursor_request(cheese_t *cheese, cheese_cursor_t cursor);
  * @return The last requested cursor, or @c CHEESE_CURSOR_DEFAULT.
  */
 cheese_cursor_t cheese_cursor_current(const cheese_t *cheese);
+
+//
+//
+//
+
+/**
+ * @brief Requests IME support for the rest of the frame.
+ * @details Text widgets call this while editing, and only when the field
+ * allows the IME (not @c readonly, @c masked, or @c ime_disabled); the last
+ * request in a frame wins. The rectangle is the caret anchor, in logical
+ * window coordinates, for the platform IME candidate window. The consumer
+ * reads it after @ref cheese_end and maps it to the window layer's text-input
+ * API.
+ *
+ * @param cheese The cheese context.
+ * @param x The caret anchor x.
+ * @param y The caret anchor y.
+ * @param w The caret anchor width.
+ * @param h The caret anchor height.
+ */
+void cheese_ime_request(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h);
+
+//
+//
+//
+
+/**
+ * @brief Whether a text widget requested IME support this frame.
+ * @details True only for an editing field that allows the IME; False for
+ * readonly, masked, or @c ime_disabled fields.
+ *
+ * @param cheese The cheese context.
+ *
+ * @return True when @ref cheese_ime_request was called this frame.
+ */
+b32 cheese_ime_active(const cheese_t *cheese);
+
+//
+//
+//
+
+/**
+ * @brief The IME candidate anchor requested this frame.
+ *
+ * @param cheese The cheese context.
+ *
+ * @return The caret anchor rectangle, or zeros when none was requested.
+ */
+cheese_rect_t cheese_ime_rect(const cheese_t *cheese);
+
 //
 //
 //
@@ -94,7 +149,7 @@ cheese_cursor_t cheese_cursor_current(const cheese_t *cheese);
  * @param cheese The cheese context.
  * @param input The frame's input.
  *
- * @pre @c cheese must be valid and cannot be `null`.
+ * @pre @c cheese must be valid and cannot be null.
  */
 void cheese_input(cheese_t *cheese, cheese_input_t input);
 

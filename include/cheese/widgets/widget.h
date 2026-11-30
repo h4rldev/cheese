@@ -63,4 +63,21 @@ i32 cheese_widget_emit(cheese_t *cheese, cheese_semantics_t semantics,
                        cheese_role_t role, const cstr *name, const cstr *value,
                        u32 extra_state, const cheese_widget_t *w);
 
+//
+//
+//
+
+/**
+ * @brief The most recently begun widget's interaction snapshot.
+ * @details Lets consumer draw-level hooks (paint callbacks, glyph effects,
+ * primitive filters) read hover/focus/press/role for the widget currently
+ * being drawn. Returns a zeroed value when @p cheese is null or no widget
+ * has begun this frame.
+ *
+ * @param cheese The cheese context.
+ *
+ * @return The snapshot.
+ */
+cheese_interaction_t cheese_interaction(const cheese_t *cheese);
+
 #endif // !CHEESE_WIDGETS_WIDGET_H

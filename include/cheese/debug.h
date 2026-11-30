@@ -18,8 +18,8 @@
  * - @c frame_ms: last frame's render-thread CPU time;
  * - @c fps: frames per second;
  * - @c gpu_pct: GPU frame time as a percent of the frame budget;
- * - @c vram_used_mib, @c vram_total_mib: device-local heap usage (device-wide,
- *   not per-app).
+ * - @c vram_used_mib, @c vram_total_mib: device-local heap usage of this
+ *   process (our allocations plus the driver's own), never other apps.
  */
 typedef struct {
   f32 rss_mib;
@@ -28,6 +28,7 @@ typedef struct {
   f32 frame_ms;
   f32 fps;
   f32 gpu_pct;
+  u32 draws;
   f32 vram_used_mib;
   f32 vram_total_mib;
   f32 vram_budget_mib;
@@ -48,7 +49,7 @@ typedef struct {
  * @param cheese The cheese context.
  * @param font The font for labels, or null for outlines only.
  *
- * @pre @c cheese must be valid and cannot be `null`.
+ * @pre @c cheese must be valid and cannot be null.
  */
 void cheese_debug_overlay(cheese_t *cheese, cheese_font_t *font);
 
@@ -78,9 +79,9 @@ void cheese_debug_overlay(cheese_t *cheese, cheese_font_t *font);
  * @param metrics The values to display.
  *
  * @pre
- * - @c cheese must be valid and cannot be `null`.
- * - @c font must be valid and cannot be `null`.
- * - @c metrics must be valid and cannot be `null`.
+ * - @c cheese must be valid and cannot be null.
+ * - @c font must be valid and cannot be null.
+ * - @c metrics must be valid and cannot be null.
  */
 void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
                           f32 box_w, f32 box_h, cheese_alignment_t align_x,

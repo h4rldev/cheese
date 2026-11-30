@@ -81,8 +81,7 @@ static void modal_draw(cheese_t *cheese, void *userdata) {
   (void)userdata;
 
   f32 x = 100.0f, y = 100.0f, w = 200.0f, h = 100.0f;
-  cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, x, y, w, h,
-                   0xFFFFFFFF);
+  cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, x, y, w, h, cheese_gradient_solid(0xFFFFFFFF));
 
   if (cheese_button(cheese, null, (cheese_semantics_t){.key = "ok"}, x + 10.0f,
                     y + 10.0f, 60.0f, 30.0f, cheese_val_str("OK"), null, 0, 0,
@@ -108,8 +107,8 @@ static void frame(cheese_t *cheese, arena_t *arena, cheese_input_t input,
   if (open_now)
     cheese_popup_open(cheese, &g_popup);
   if (g_popup.open)
-    cheese_overlay_modal(cheese, 100.0f, 100.0f, 200.0f, 100.0f, modal_draw,
-                         null);
+    cheese_overlay_modal(cheese, null, 100.0f, 100.0f, 200.0f, 100.0f,
+                         modal_draw, null);
 
   cheese_end(cheese);
 }

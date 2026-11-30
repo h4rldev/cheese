@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <math.h>
+#include <string.h>
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
@@ -13,7 +14,9 @@
 #include <cheese/core/overlay.h>
 #include <cheese/core/selection.h>
 #include <cheese/core/semantics.h>
+#include <cheese/core/shortcut.h>
 #include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 
 #include <cheese/style/prop.h>
 #include <cheese/style/theme.h>
@@ -58,6 +61,42 @@ static void cheese_edit_prune(cheese_t *cheese) {
 //
 //
 
+/**
+ * @brief Hashes the IME text carried by an input frame.
+ *
+ * @details The pre-edit and commit pointers are only valid for the frame they
+ * arrive in, so the content is fingerprinted rather than retained. Comparing
+ * the hash lets an IME update of the same length (a swapped kana, a rewritten
+ * candidate) request a frame on its own.
+ *
+ * @param input The input frame.
+ *
+ * @pre @p input must be valid.
+ *
+ * @return An FNV-1a hash over the pre-edit and commit bytes.
+ */
+static u64 cheese_input_ime_hash(const cheese_input_t *input) {
+  u64 hash = 0xCBF29CE484222325ull;
+
+  if (input->preedit) {
+    for (u32 i = 0; i < input->preedit_len; i++) {
+      hash = (hash ^ (u8)input->preedit[i]) * 0x100000001B3ull;
+    }
+  }
+
+  if (input->commit) {
+    for (u32 i = 0; i < input->commit_len; i++) {
+      hash = (hash ^ (u8)input->commit[i]) * 0x100000001B3ull;
+    }
+  }
+
+  return hash;
+}
+
+//
+//
+//
+
 cheese_t cheese_default(arena_t *persistent) {
   cheese_t cheese = {0};
 
@@ -69,6 +108,8 @@ cheese_t cheese_default(arena_t *persistent) {
   cheese.store = cheese_state_store_new(persistent);
   cheese.arrow_nav = true;
   cheese.cursor_last = -1;
+  cheese.transform = cheese_transform_identity();
+  cheese.transform_depth = 0;
 
   return cheese;
 }
@@ -77,16 +118,28 @@ void cheese_input(cheese_t *cheese, cheese_input_t input) {
   if (!cheese)
     return;
 
-  b32 changed = !cheese->input_seen ||
-                input.mouse_buttons != cheese->last_input.mouse_buttons ||
-                input.key_mods != cheese->last_input.key_mods ||
-                input.key_event_count != cheese->last_input.key_event_count ||
-                fabsf(input.mouse_x - cheese->last_input.mouse_x) > 0.5f ||
-                fabsf(input.mouse_y - cheese->last_input.mouse_y) > 0.5f ||
-                fabsf(input.scroll_x - cheese->last_input.scroll_x) > 0.001f ||
-                fabsf(input.scroll_y - cheese->last_input.scroll_y) > 0.001f;
+  u64 ime_hash = cheese_input_ime_hash(&input);
+  b32 changed =
+      !cheese->input_seen || ime_hash != cheese->input_ime_hash ||
+      input.mouse_buttons != cheese->last_input.mouse_buttons ||
+      input.key_mods != cheese->last_input.key_mods ||
+      input.key_event_count != cheese->last_input.key_event_count ||
+      input.window_h != cheese->last_input.window_h ||
+      input.window_w != cheese->last_input.window_w ||
+      input.content_scale != cheese->last_input.content_scale ||
+      input.preedit_len != cheese->last_input.preedit_len ||
+      input.commit_len != cheese->last_input.commit_len ||
+      input.delete_before != cheese->last_input.delete_before ||
+      input.delete_after != cheese->last_input.delete_after ||
+      input.preedit_cursor_begin != cheese->last_input.preedit_cursor_begin ||
+      input.preedit_cursor_end != cheese->last_input.preedit_cursor_end ||
+      fabsf(input.mouse_x - cheese->last_input.mouse_x) > 0.5f ||
+      fabsf(input.mouse_y - cheese->last_input.mouse_y) > 0.5f ||
+      fabsf(input.scroll_x - cheese->last_input.scroll_x) > 0.001f ||
+      fabsf(input.scroll_y - cheese->last_input.scroll_y) > 0.001f;
 
   cheese->last_input = input;
+  cheese->input_ime_hash = ime_hash;
   cheese->input_seen = true;
 
   if (changed)
@@ -127,11 +180,81 @@ cheese_cursor_t cheese_cursor_current(const cheese_t *cheese) {
   return (cheese_cursor_t)cheese->cursor_last;
 }
 
+void cheese_ime_request(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h) {
+  if (!cheese)
+    return;
+
+  cheese->ime_active = true;
+  cheese->ime_rect = (cheese_rect_t){x, y, w, h};
+}
+
+b32 cheese_ime_active(const cheese_t *cheese) {
+  return cheese && cheese->ime_active;
+}
+
+cheese_rect_t cheese_ime_rect(const cheese_t *cheese) {
+  if (!cheese)
+    return (cheese_rect_t){0, 0, 0, 0};
+
+  return cheese->ime_rect;
+}
+
 void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
                   cheese_renderer_t *renderer, cheese_input_t input,
                   f32 delta_time) {
   cheese->renderer = renderer;
   cheese->frame_arena = frame_arena;
+  cheese->content_scale =
+      input.content_scale > 0.0f ? input.content_scale : 1.0f;
+
+  cheese->transform = cheese_transform_identity();
+  cheese->transform_depth = 0;
+  if (renderer && renderer->set_transform)
+    renderer->set_transform(renderer->userdata, cheese_transform_identity());
+
+  cheese->preedit = null;
+  cheese->preedit_len = 0;
+  cheese->preedit_cursor_begin = 0;
+  cheese->preedit_cursor_end = 0;
+
+  cheese->commit = null;
+  cheese->commit_len = 0;
+
+  if (input.preedit && input.preedit_len > 0) {
+    cstr *copy = arena_alloc(frame_arena, cstr, (input.preedit_len + 1));
+    u32 end = input.preedit_cursor_end < input.preedit_len
+                  ? input.preedit_cursor_end
+                  : input.preedit_len;
+    u32 begin =
+        input.preedit_cursor_begin < end ? input.preedit_cursor_begin : end;
+
+    memcpy(copy, input.preedit, input.preedit_len);
+    copy[input.preedit_len] = '\0';
+
+    cheese->preedit = copy;
+    cheese->preedit_len = input.preedit_len;
+    cheese->preedit_cursor_begin = begin;
+    cheese->preedit_cursor_end = end;
+  }
+
+  if (input.commit && input.commit_len > 0) {
+    cstr *copy = arena_alloc(frame_arena, cstr, (input.commit_len + 1));
+
+    memcpy(copy, input.commit, input.commit_len);
+
+    copy[input.commit_len] = '\0';
+    cheese->commit = copy;
+    cheese->commit_len = input.commit_len;
+  }
+
+  cheese->delete_before = input.delete_before;
+  cheese->delete_after = input.delete_after;
+
+  cheese->edit_active = false;
+  cheese->edit_text = null;
+  cheese->edit_text_len = 0;
+  cheese->edit_cursor = 0;
+  cheese->edit_anchor = 0;
 
   cheese->raw_mouse_x = input.mouse_x;
   cheese->raw_mouse_y = input.mouse_y;
@@ -148,6 +271,7 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
 
   cheese->overlays = null;
   cheese->overlay_rect = (cheese_rect_t){0};
+  cheese->shortcuts = null;
 
   cheese->text_runs = null;
   cheese->text_run_count = 0;
@@ -169,21 +293,27 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
 
   cheese->frame_count++;
   cheese->delta_time = delta_time;
+  cheese->interaction = (cheese_interaction_t){0};
+  cheese->time += delta_time > 0.0f ? delta_time : 0.0f;
 
   cheese_semantics_begin(cheese);
 
   cheese->scope_stack[0] = (cheese_style_scope_t){cheese_style_new(), null};
   cheese->scope_depth = 1;
   cheese->layout_stack[0] = cheese_layout_default();
-  cheese->layout_stack[0].width = input.window_w;
-  cheese->layout_stack[0].height = input.window_h;
+  cheese->layout_stack[0].width = input.window_w / cheese->content_scale;
+  cheese->layout_stack[0].height = input.window_h / cheese->content_scale;
   cheese->layout_stack[0].origin_x = 0.0f;
   cheese->layout_stack[0].origin_y = 0.0f;
   cheese->layout_stack_depth = 1;
   cheese->scroll_stack_depth = 0;
+  cheese->wheel_consumed = false;
+  cheese->overscroll_x = 0.0f;
+  cheese->overscroll_y = 0.0f;
+  cheese->overscroll_state_x = null;
+  cheese->overscroll_state_y = null;
   cheese->class_styles = null;
   cheese->class_styles = null;
-  cheese->theme = null;
   cheese->style_dirty = true;
 
   for (u32 i = 0; i < CHEESE_ROLE_MAX; i++)
@@ -192,6 +322,7 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
   cheese_theme_frame_begin(cheese);
 
   cheese->cursor_requested = false;
+  cheese->ime_active = false;
 
   renderer->flush_deferred(renderer->userdata);
 
@@ -207,7 +338,8 @@ void cheese_end(cheese_t *cheese) {
   cheese_selection_update(cheese);
 
   cheese->prev_overlay_rect = cheese->overlay_rect;
-  if (cheese_key_pressed(cheese, CHEESE_KEY_TAB))
+  if (!cheese_shortcut_claimed_key(cheese, CHEESE_KEY_TAB) &&
+      cheese_key_pressed(cheese, CHEESE_KEY_TAB))
     cheese_focus_move(cheese, (cheese->key_mods & CHEESE_MOD_SHIFT) ? -1 : 1);
 
   cheese_focus_arrows(cheese);

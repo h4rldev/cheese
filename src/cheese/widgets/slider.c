@@ -10,9 +10,11 @@
 #include <cheese/core/layout.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
@@ -26,9 +28,16 @@ static u32 slider_prop_track_color;
 static u32 slider_prop_fill_color;
 static u32 slider_prop_thumb_color;
 static u32 slider_prop_thumb_radius;
+static u32 slider_prop_thumb_size;
 static u32 slider_prop_track_opacity;
 static u32 slider_prop_fill_opacity;
 static u32 slider_prop_fill_gradient;
+
+/**
+ * @brief Register the slider's widget-owned style props once.
+ *
+ * @param cheese The cheese context.
+ */
 
 static void cheese_slider_props(cheese_t *cheese) {
   if (slider_prop_thumb_color)
@@ -42,6 +51,8 @@ static void cheese_slider_props(cheese_t *cheese) {
       cheese, "slider/thumb/color", CHEESE_PROP_COLOR);
   slider_prop_thumb_radius = cheese_style_prop_register(
       cheese, "slider/thumb/radius", CHEESE_PROP_F32);
+  slider_prop_thumb_size =
+      cheese_style_prop_register(cheese, "slider/thumb/size", CHEESE_PROP_F32);
   slider_prop_track_opacity = cheese_style_prop_register(
       cheese, "slider/track/opacity", CHEESE_PROP_F32);
   slider_prop_fill_opacity = cheese_style_prop_register(
@@ -65,15 +76,18 @@ f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
     if (clicked & CHEESE_MOUSE_LEFT)
       cheese_capture(cheese, scope->id);
   }
+
   if (cheese_captured(cheese, scope->id)) {
-    f32 tracked =
-        (cheese->mouse_x - scope->x) / (scope->w > 0.0f ? scope->w : 1.0f);
+    f32 mouse_x, mouse_y;
+    cheese_mouse_local(cheese, &mouse_x, &mouse_y);
+    f32 tracked = (mouse_x - scope->x) / (scope->w > 0.0f ? scope->w : 1.0f);
     tracked = min(1.0f, max(0.0f, tracked));
     if (tracked != v) {
       v = tracked;
       cheese_value_set_f32(value, v);
     }
   }
+
   if (editing) {
     if (cheese_key_pressed(cheese, CHEESE_KEY_LEFT)) {
       v = max(0.0f, v - step);
@@ -101,10 +115,11 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_SLIDER, classes,
                               null);
 
-  if (scope.hovered)
-    cheese_cursor_request(cheese, style.cursor >= 0
-                                      ? (cheese_cursor_t)style.cursor
-                                      : CHEESE_CURSOR_POINTER);
+  if (scope.hovered) {
+    i32 cursor = cheese_style_get_cursor(cheese, &style);
+    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
+                                              : CHEESE_CURSOR_POINTER);
+  }
 
   b32 editing = cheese->edit_id && cheese->edit_id == scope.id;
   u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
@@ -171,9 +186,13 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
     cheese_draw_fill(cheese, &style, x, y, w * v, h, fill,
                      slider_prop_fill_gradient, 0, fill_alpha);
 
-  f32 knob = h * 1.6f;
+  f32 knob =
+      cheese_style_prop_get_f32(&style, slider_prop_thumb_size, h * 1.6f);
+  if (knob < 0.0f)
+    knob = 0.0f;
+
   cheese_draw_rect(cheese, thumb_radius, x + w * v - knob * 0.5f,
-                   y + (h - knob) * 0.5f, knob, knob, thumb);
+                   y + (h - knob) * 0.5f, knob, knob, cheese_gradient_solid(thumb));
 
   return v;
 }
@@ -199,4 +218,67 @@ void cheese_slider_set_fill_gradient(cheese_t *cheese, cheese_style_t *style,
   cheese_slider_props(cheese);
   cheese_style_prop_set_gradient(cheese, style, slider_prop_fill_gradient,
                                  gradient);
+}
+
+void cheese_slider_set_track_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_color(cheese, style, slider_prop_track_color, color);
+}
+
+void cheese_slider_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                     f32 opacity) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, slider_prop_track_opacity, opacity);
+}
+
+void cheese_slider_set_fill_color(cheese_t *cheese, cheese_style_t *style,
+                                  cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_color(cheese, style, slider_prop_fill_color, color);
+}
+
+void cheese_slider_set_fill_opacity(cheese_t *cheese, cheese_style_t *style,
+                                    f32 opacity) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, slider_prop_fill_opacity, opacity);
+}
+
+void cheese_slider_set_thumb_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_color(cheese, style, slider_prop_thumb_color, color);
+}
+
+void cheese_slider_set_thumb_radius(cheese_t *cheese, cheese_style_t *style,
+                                    f32 radius) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, slider_prop_thumb_radius, radius);
+}
+
+void cheese_slider_set_thumb_size(cheese_t *cheese, cheese_style_t *style,
+                                  f32 size) {
+  if (!cheese || !style)
+    return;
+
+  cheese_slider_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, slider_prop_thumb_size, size);
 }

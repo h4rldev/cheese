@@ -5,9 +5,11 @@
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
     bread.url = "git+https://codeberg.org/h4rl/bread";
+    # bread.url = "path:/home/h4rl/projects/bread";
     butter.url = "git+https://codeberg.org/h4rl/butter";
     # butter.url = "path:/home/h4rl/projects/butter";
-    conjure.url = "git+https://codeberg.org/h4rl/conjure";
+    # conjure.url = "git+https://codeberg.org/h4rl/conjure";
+    conjure.url = "path:/home/h4rl/projects/conjure";
     htils.url = "github:h4rldev/htils";
   };
 
@@ -29,6 +31,7 @@
         pkgs.gcc
         pkgs.mold
         pkgs.harfbuzz
+        pkgs.fribidi
         pkgs.freetype
         htils.packages.${system}.htils-threadsafe
       ];
@@ -138,6 +141,7 @@
           libxkbcommon
           wayland
           harfbuzz
+          fribidi
           freetype
           pkg-config
           gdb

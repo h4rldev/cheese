@@ -3,7 +3,7 @@
 
 /***********************************/
 
-#include <threads.h>
+#include <pthread.h>
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -18,14 +18,14 @@
 
 /***********************************/
 
-/** @brief An RGB(A) colour, packed as `0xAARRGGBB`. */
+/** @brief An RGB(A) color, packed as `0xAARRGGBB`. */
 typedef u32 cheese_color_t;
 
 //
 //
 //
 
-/** @brief Pack an RGBA colour (each channel `0..255`). */
+/** @brief Pack an RGBA color (each channel `0..255`). */
 #define cheese_color_rgba(r, g, b, a)                                          \
   ((cheese_color_t)(((a) << 24) | ((r) << 16) | ((g) << 8) | (b)))
 #define cheese_color_rgb(r, g, b) cheese_color_rgba(r, g, b, 255)
@@ -38,10 +38,29 @@ typedef u32 cheese_color_t;
 //
 //
 
-/** @brief A linear (four-corner) colour field for a rectangle fill. */
+/** @brief A linear (four-corner) color field for a rectangle fill. */
 typedef struct {
   cheese_color_t top_left, top_right, bottom_right, bottom_left;
 } cheese_gradient_t;
+
+//
+//
+//
+
+/** @brief Build a solid four-corner fill from one color. */
+static inline cheese_gradient_t cheese_gradient_solid(cheese_color_t color) {
+  return (cheese_gradient_t){color, color, color, color};
+}
+
+//
+//
+//
+
+/** @brief One vertex of a two-dimensional triangle list. */
+typedef struct {
+  f32 x, y;
+  cheese_color_t color;
+} cheese_vertex_t;
 
 //
 //
@@ -86,6 +105,27 @@ typedef struct cheese_state_store cheese_state_store_t;
 typedef struct {
   f32 top_left, top_right, bottom_left, bottom_right;
 } cheese_corners_t;
+
+//
+//
+//
+
+/**
+ * @brief A 2D affine transform.
+ * @details Maps @c (x, y) to @c (a*x + c*y + e, b*x + d*y + f). The six
+ * values are the row-major 2x3 matrix @c [a c e; b d f]. Construct one with
+ * @ref cheese_transform_translate, @ref cheese_transform_scale,
+ * @ref cheese_transform_rotate or @ref cheese_transform_identity, and compose
+ * with @ref cheese_transform_mul.
+ */
+typedef struct {
+  f32 a; /**< Row 1, column 1. */
+  f32 b; /**< Row 2, column 1. */
+  f32 c; /**< Row 1, column 2. */
+  f32 d; /**< Row 2, column 2. */
+  f32 e; /**< Row 1 translation. */
+  f32 f; /**< Row 2 translation. */
+} cheese_transform_t;
 
 //
 //
@@ -244,9 +284,77 @@ typedef enum {
 //
 
 /**
+ * @brief A resolved rounded-rect border ring.
+ *
+ * @details Per-side widths and colors are ordered left, top, right, bottom;
+ * per-corner colors are ordered top-left, top-right, bottom-right,
+ * bottom-left. A zero corner color blends the two adjacent side colors along
+ * an arc (see @ref cheese_border_run_t). This is plain data: build it by hand
+ * for a fully custom border, or let @ref cheese_border_ring_resolve fill it
+ * from a style's border properties.
+ */
+typedef struct {
+  f32 width[4];            /**< Per-side thickness, left/top/right/bottom. */
+  cheese_color_t color[4]; /**< Per-side color, left/top/right/bottom. */
+  cheese_color_t corner_color[4]; /**< Corner colors, TL/TR/BR/BL; 0 = blend. */
+  cheese_corners_t radius;        /**< Outer corner radii. */
+  u32 sides; /**< @ref cheese_side_t mask of enabled sides. */
+} cheese_border_ring_t;
+
+//
+//
+//
+
+/**
+ * @brief One chord of a border ring's stroked path.
+ *
+ * @details The ring is a closed band between an outer and an inner edge.
+ * A run is the quad swept between two consecutive path stations: the outer
+ * edge from `(outer_x0, outer_y0)` to `(outer_x1, outer_y1)` and the inner
+ * edge from `(inner_x0, inner_y0)` to `(inner_x1, inner_y1)`, all in logical
+ * (unscaled) coordinates. `s0`/`s1` are the cumulative arc lengths along the
+ * outer edge, so stroke code can place dashes continuously around the whole
+ * perimeter. `part` groups consecutive runs: the default ring puts every side
+ * and every corner in its own part, and a dash pattern restarts at each part
+ * so straight edges and corners stay visually consistent. `color` is the run's
+ * fill color.
+ */
+typedef struct {
+  f32 outer_x0, outer_y0; /**< Outer edge start. */
+  f32 outer_x1, outer_y1; /**< Outer edge end. */
+  f32 inner_x0, inner_y0; /**< Inner edge start. */
+  f32 inner_x1, inner_y1; /**< Inner edge end. */
+  f32 s0, s1;             /**< Arc-length span along the outer edge. */
+  cheese_color_t color;   /**< Run fill color. */
+  u32 part;               /**< Part id; the dash pattern restarts per part. */
+} cheese_border_run_t;
+
+//
+//
+//
+
+/**
+ * @brief Renderer post-processing effect hooks.
+ * @details Optional per-backend effects that read the frame's color
+ * attachment, grouped off the main draw vtable. A backend leaves any slot it
+ * does not implement null; The draw layer then falls back to its plain fill.
+ */
+typedef struct {
+  void (*backdrop_blur)(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                        cheese_corners_t radius,
+                        f32 blur); /** < Blur the backdrop behind a rect, so its
+                                      fill composites over frosted glass. */
+} cheese_renderer_effects_t;
+
+//
+//
+//
+
+/**
  * @brief The renderer plugin boundary.
- * @details The only backend-specific seam in cheese: the consumer fills this
- * with the functions its renderer (butter, SDL, Sokol, ...) implements.
+ * @details The only backend-specific seam in cheese: the consumer fills
+ * this with the functions its renderer (butter, SDL, Sokol, ...)
+ * implements.
  */
 struct cheese_renderer {
   void *userdata;
@@ -255,9 +363,8 @@ struct cheese_renderer {
                     f32 w, f32 h, cheese_color_t color);
   void (*draw_rect_gradient)(void *userdata, cheese_corners_t radius, f32 x,
                              f32 y, f32 w, f32 h, cheese_gradient_t colors);
-  void (*draw_border)(void *userdata, cheese_corners_t radius, f32 x, f32 y,
-                      f32 w, f32 h, f32 thickness, u32 sides,
-                      cheese_color_t color);
+  void (*draw_triangles)(void *userdata, const cheese_vertex_t *vertices,
+                         u32 count);
   void (*draw_texture)(void *userdata, f32 x, f32 y, f32 w, f32 h,
                        u32 texture_id, cheese_color_t color);
   void (*draw_line)(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
@@ -266,8 +373,14 @@ struct cheese_renderer {
                    f32 end_angle, f32 thickness, cheese_color_t color);
   void (*draw_text)(void *userdata, f32 x, f32 y, const string *text,
                     cheese_font_t *font, cheese_color_t color, f32 scale);
-
+  void (*set_transform)(
+      void *userdata,
+      cheese_transform_t transform); /**< Apply a device-space transform to
+                                        later draws (optional). */
   void (*push_clip)(void *userdata, f32 x, f32 y, f32 w, f32 h);
+  void (*push_clip_rounded)(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                            cheese_corners_t radius); /**< Optional; null falls
+                                                         back to push_clip. */
   void (*pop_clip)(void *userdata);
 
   i32 (*create_texture)(void *userdata, u32 width, u32 height,
@@ -278,9 +391,10 @@ struct cheese_renderer {
 
   void (*flush_deferred)(void *userdata);
   void (*flush_draws)(void *userdata);
+  cheese_renderer_effects_t effects;
 };
 
-//
+// E
 //
 //
 
@@ -326,7 +440,7 @@ typedef struct {
 /** @brief A standalone, thread-safe store of typed values. */
 struct cheese_state_store {
   arena_t *arena;
-  mtx_t mtx;
+  pthread_mutex_t mtx;
   cheese_state_t **states; // Dynamic array.
   atomic_u32 batch_depth;
   atomic_b32 frame_needed;
@@ -353,6 +467,10 @@ struct cheese_state {
     atomic_f64 as_f64;
     _Atomic(cstr *) as_str;
   } value;
+
+  arena_t *str_arenas[2]; /**< Alternating storage for a string value; the
+                               stale slot is cleared when it is replaced. */
+  u32 str_next;           /**< Next @ref str_arenas slot to write (0 or 1). */
 
   u64 next_sub_id;
   cheese_state_subscription_t *subs; // Dynamic array.
@@ -453,7 +571,9 @@ typedef struct {
 /**
  * @brief One node of the per-frame semantics tree.
  * @details A flat array linked by indices (@c parent, @c first_child /
- * @c last_child, @c next_sibling). Rebuilt every frame.
+ * @c last_child, @c next_sibling). Rebuilt every frame. @c bounds are logical
+ * units; a consumer publishing them to the OS must multiply them by the frame's
+ * @c content scale.
  */
 typedef struct {
   u64 id;
@@ -503,6 +623,22 @@ typedef struct {
 //
 
 /**
+ * @brief A shaped glyph resolved to the face that supplies it.
+ * @details The primary face normally supplies a glyph. A codepoint it does
+ * not map (`.notdef`) may be supplied by a fallback face instead, in which
+ * case @c face_index names that face and @c advance is its advance.
+ */
+typedef struct {
+  u32 glyph_id;   /**< Glyph index within @c face_index. */
+  u32 face_index; /**< 0 = primary face, else 1 + fallback position. */
+  f32 advance;    /**< Horizontal advance in the face's own units. */
+} cheese_glyph_override_t;
+
+//
+//
+//
+
+/**
  * @brief One shaped glyph: its destination quad and atlas coordinates.
  * @details Produced by @ref cheese_font_shape_run so a renderer backend only
  * has to draw a textured quad, without linking HarfBuzz itself.
@@ -532,6 +668,48 @@ typedef void (*cheese_glyph_emit_fn)(void *userdata,
 //
 //
 
+/**
+ * @brief A per-glyph draw hook.
+ * @details Called for every shaped glyph of a run drawn through
+ * @ref cheese_draw_text when the resolved style carries the inherited
+ * `"text/glyph"` property. The hook may mutate the quad's position, size,
+ * color, or atlas rectangle before the backend draws it, which is enough for
+ * per-character effects (wave, rainbow, per-glyph jitter) on any widget's text.
+ * It is draw-only: mutating @c quad never changes layout, measurement, hit
+ * testing or semantics. A time-driven filter must call
+ * @ref cheese_request_frame itself while it is moving; the frame loop does not
+ * schedule frames for a hook.
+ *
+ * @param cheese The active frame (read @c cheese->time for periodic effects).
+ * @param quad The glyph's destination quad and atlas coordinates, in device
+ * pixels.
+ * @param index Zero-based index of this glyph within the run.
+ * @param count Number of glyphs in the run.
+ * @param userdata The value supplied alongside the hook.
+ */
+typedef void (*cheese_glyph_filter_fn)(cheese_t *cheese,
+                                       cheese_glyph_quad_t *quad, u32 index,
+                                       u32 count, void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief A per-glyph draw hook and its userdata.
+ * @details Stored as the `"text/glyph"` core property (copied into the frame
+ * arena by @ref cheese_style_set_text_glyph), so any style can filter the
+ * glyphs of every descendant text run. An absent filter draws normally.
+ */
+typedef struct {
+  cheese_glyph_filter_fn fn; /**< The hook, or null for no filtering. */
+  void *userdata;            /**< Passed to @ref fn unchanged. */
+} cheese_glyph_filter_t;
+
+//
+//
+//
+
 /** @brief A cached glyph plus its temporary bitmap before atlas packing. */
 typedef struct {
   cheese_glyph_t glyph;
@@ -546,13 +724,25 @@ typedef struct {
 //
 //
 
+typedef struct {
+  cheese_glyph_entry_t *entry;
+  i32 atlas_x, atlas_y;
+  f32 u0, v0, u1, v1;
+} cheese_glyph_atlas_save_t;
+
+//
+//
+//
+
 /** @brief One size variant of a font: its atlas, glyphs and metrics. */
 typedef struct {
   u32 font_size;
+  u32 face_index; /**< 0 = primary face, else 1 + declaration position. */
   cheese_glyph_entry_t **glyphs; // Dynamic array.
   hb_font_t *hb_font;            // Font at this scale
   b32 sdf;
   b32 atlas_dirty;
+  b32 glyphs_added; /**< A glyph was inserted this frame; needs a redraw. */
   u32 atlas_texture_id;
   u32 atlas_width, atlas_height;
 
@@ -571,7 +761,8 @@ typedef struct {
  * widths and the HarfBuzz glyph run.
  */
 typedef struct {
-  u64 hash; /**< FNV-1a of the shaped bytes plus the variant and scale. */
+  u64 hash; /**< FNV-1a of the shaped bytes plus the variant, scale, direction
+               and resolved script. */
   u32 len;  /**< Shaped text length, in bytes. */
   cheese_font_size_variant_t *variant; /**< Variant the run was shaped with. */
   f32 scale;                           /**< font->scale at shape time. */
@@ -580,7 +771,43 @@ typedef struct {
   hb_glyph_info_t *info;    /**< Shaped glyph info, glyph_count entries. */
   hb_glyph_position_t *pos; /**< Shaped glyph positions, glyph_count entries. */
   u32 glyph_count;          /**< Number of shaped glyphs in @c info / @c pos. */
+  cheese_glyph_override_t
+      *overrides; /**< Supplying face per glyph, glyph_count entries. */
 } cheese_font_width_entry_t;
+
+//
+//
+//
+
+/**
+ * @brief Direction one text run is shaped in.
+ * @details @ref CHEESE_TEXT_DIRECTION_AUTO leaves the direction to the
+ * surrounding layout, so a run keeps the left-to-right shaping every
+ * measurement path uses; an explicit direction overrides it.
+ */
+typedef enum {
+  CHEESE_TEXT_DIRECTION_AUTO,
+  CHEESE_TEXT_DIRECTION_LTR,
+  CHEESE_TEXT_DIRECTION_RTL,
+} cheese_text_direction_t;
+
+//
+//
+//
+
+/**
+ * @brief One loaded face of a font: its FreeType handle plus style metadata.
+ * @details Index 0 is the primary face (the same handle as the font's
+ * @c ft_face convenience alias); 1 and up are additional faces in declaration
+ * order. @c weight is the declared numeric weight (CSS 100..900 by
+ * convention) and @c italic the declared slant. Both are metadata only: they
+ * tell @ref cheese_font_set_style which face matches a requested style.
+ */
+typedef struct {
+  ft_face_t ft_face; /**< The face's FreeType handle. */
+  f32 weight;        /**< Declared weight, 100..900 by convention. */
+  b32 italic;        /**< The face is an italic/oblique design. */
+} cheese_font_face_t;
 
 //
 //
@@ -588,7 +815,11 @@ typedef struct {
 
 /** @brief A loaded font: its face, metrics and size variants. */
 struct cheese_font {
-  ft_face_t ft_face;
+  ft_face_t ft_face;         /**< Convenience alias for faces[0].ft_face. */
+  cheese_font_face_t *faces; /**< Dynamic array of faces; index 0 is primary. */
+  f32 weight;                /**< Currently requested weight. */
+  b32 italic;                /**< Currently requested slant. */
+
   arena_t *arena;
   arena_t *scratch;
   arena_t *shape_arena;
@@ -602,14 +833,25 @@ struct cheese_font {
   u32 notdef_glyph_id;
   u32 default_size;
 
-  b32 sdf;          // renderer->sdf_text: one base SDF atlas, scaled
-  u32 base_size;    // pixel size the SDF atlas is generated at
-  u32 logical_size; // last requested size
-  f32 scale;        // logical_size / base_size (1.0 in bitmap mode)
+  b32 sdf;                   // renderer->sdf_text: one base SDF atlas, scaled
+  u32 base_size;             // pixel size the SDF atlas is generated at
+  u32 logical_size;          // last requested size
+  f32 scale;                 // logical_size / base_size (1.0 in bitmap mode)
+  f32 letter_spacing;        // extra device px after each cluster (emission)
+  f32 metric_letter_spacing; // extra logical px after each cluster (measure)
+  cheese_text_direction_t
+      direction; /**< Direction @ref cheese_font_shape_run and @ref
+                    cheese_font_measure_text shape the next run in;
+                    left-to-right for every legacy path. */
   i32 base_ascender, base_descender, base_line_height;
 
   cheese_font_size_variant_t **variants;
   cheese_font_size_variant_t *active_variant;
+
+  cheese_glyph_filter_t glyph_filter; /**< Per-run hook installed by
+                                       @ref cheese_draw_text. */
+  cheese_t *glyph_filter_cheese;      /**< Context passed to @ref
+                                         glyph_filter. */
 };
 
 //
@@ -618,9 +860,10 @@ struct cheese_font {
 
 /** @brief Cursor shapes cheese can request from the window layer. */
 typedef enum {
-  CHEESE_CURSOR_DEFAULT = 0,
+  CHEESE_CURSOR_DEFAULT,
   CHEESE_CURSOR_POINTER,
   CHEESE_CURSOR_HAND,
+  CHEESE_CURSOR_GRABBING,
   CHEESE_CURSOR_TEXT,
   CHEESE_CURSOR_MOVE,
   CHEESE_CURSOR_RESIZE_EW,
@@ -638,7 +881,7 @@ typedef enum {
 
 /** @brief Named keyboard keys. Text arrives separately as codepoints. */
 typedef enum {
-  CHEESE_KEY_UNKNOWN = 0,
+  CHEESE_KEY_UNKNOWN,
 
   CHEESE_KEY_TAB,
   CHEESE_KEY_ENTER,
@@ -775,14 +1018,32 @@ typedef enum {
  * @details Filled by whatever owns the window (bread, SDL, ...) and passed to
  * @ref cheese_begin. Read-only from cheese's side; the only output back to the
  * window is the cursor via @ref cheese_set_cursor_callback.
+ *
+ * Pointer positions and every layout coordinate are logical (content) units;
+ * @c window_w / @c window_h are physical draw pixels. @ref cheese_begin derives
+ * the logical root size as @c window_w / @c content_scale and scales all draws
+ * by @c content_scale, so the window layer must supply the pointer in the same
+ * logical units as the drawable size divided by the scale.
  */
 typedef struct {
-  f32 mouse_x, mouse_y;
+  f32 mouse_x, mouse_y; /**< Pointer position in logical units. */
   u32 mouse_buttons;
   f32 scroll_x, scroll_y;
-  f32 window_w, window_h; // drawable size
-  u32 key_mods;
+  f32 window_w, window_h; /**< Draw target size in physical pixels. */
+  f32 content_scale; /**< Drawable pixels per logical pixel; <= 0 means 1. */
 
+  const cstr *preedit;      // IME composition text (UTF-8), or null.
+  u32 preedit_len;          // preedit length in bytes.
+  u32 preedit_cursor_begin; // selection start byte offset within preedit.
+  u32 preedit_cursor_end;   // selection end byte offset within preedit.
+
+  const cstr *commit; // IME committed text this frame, or null.
+  u32 commit_len;     // commit length in bytes.
+
+  u32 delete_before; // IME delete-surrounding bytes before the caret.
+  u32 delete_after;  // IME delete-surrounding bytes after the caret.
+
+  u32 key_mods;
   u32 key_event_count;
   cheese_key_event_t key_events[CHEESE_MAX_KEY_EVENTS];
 } cheese_input_t;
@@ -853,12 +1114,240 @@ typedef struct {
 
   u32 font_size;
 
-  i32 cursor;     // -1 = inherit (widget default); else a cheese_cursor_t
-  i32 selectable; // -1 = inherit; 0 = off; 1 = on (e.g. text selection)
-
   cheese_prop_t *props;
   u32 prop_count;
 } cheese_style_t;
+
+//
+//
+//
+
+/** @brief How a @ref cheese_paint_t fills a rectangle. */
+typedef enum {
+  CHEESE_PAINT_NONE,
+  CHEESE_PAINT_SOLID,
+  CHEESE_PAINT_GRADIENT,
+  CHEESE_PAINT_CUSTOM,
+} cheese_paint_kind_t;
+
+//
+//
+//
+
+/**
+ * @brief Everything a custom paint callback may inspect.
+ * @details @c flat is already opacity-scaled exactly like the default flat
+ * fill; @c gradient is already state-layer tinted and opacity-scaled exactly
+ * like the default gradient fill. A callback may use them, ignore them, or
+ * draw entirely new geometry with the public draw helpers. All coordinates are
+ * logical (unscaled); the helpers apply @c cheese->content_scale.
+ */
+typedef struct {
+  f32 x, y, w, h;              /**< The rect being filled. */
+  cheese_corners_t radius;     /**< The rect's resolved corner radii. */
+  cheese_color_t flat;         /**< Ready-to-draw flat color. */
+  cheese_gradient_t gradient;  /**< Ready-to-draw four-corner gradient. */
+  const cheese_style_t *style; /**< The resolved style. */
+  u32 state;                   /**< Interaction-state bits. */
+  f32 alpha;                   /**< The fill opacity. */
+} cheese_paint_ctx_t;
+
+//
+//
+//
+
+/**
+ * @brief A custom fill callback.
+ * @details Called by @ref cheese_draw_bg / @ref cheese_draw_fill when the
+ * resolved style carries a @ref CHEESE_PAINT_CUSTOM paint. Return True when
+ * the callback drew the fill; return False to fall back to the default
+ * flat/gradient fill. The callback owns compositing. A time-driven paint must
+ * call @ref cheese_request_frame itself while it is moving; the frame loop does
+ * not schedule frames for a hook.
+ *
+ * @param cheese The active frame.
+ * @param ctx The rect, ready-to-draw colors and resolved style.
+ * @param userdata The value supplied alongside the callback.
+ *
+ * @return True when the fill was drawn, False to use the default fill.
+ */
+typedef b32 (*cheese_paint_fn)(cheese_t *cheese, const cheese_paint_ctx_t *ctx,
+                               void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief A fill recipe stored as the inherited `"bg/paint"` property.
+ * @details A flat struct: @c kind selects which field is meaningful, so the
+ * whole value is inspectable and trivially copied into the frame arena. Absent
+ * (`CHEESE_PAINT_NONE`) keeps the widget's normal flat/gradient fill.
+ */
+typedef struct {
+  cheese_paint_kind_t kind;   /**< Which paint to apply. */
+  cheese_color_t solid;       /**< CHEESE_PAINT_SOLID's color. */
+  cheese_gradient_t gradient; /**< CHEESE_PAINT_GRADIENT's four corners. */
+  cheese_paint_fn custom;     /**< CHEESE_PAINT_CUSTOM's callback. */
+  void *userdata;             /**< Passed to @ref custom unchanged. */
+} cheese_paint_t;
+
+//
+//
+//
+
+/**
+ * @brief Draws a fully custom border in place of the default ring stroke.
+ *
+ * @details Called by @ref cheese_draw_border (and @ref cheese_draw_focus_ring)
+ * when the resolved style carries a @ref cheese_border_painter_t. The painter
+ * owns the drawing: it may stroke the supplied ring with
+ * @ref cheese_border_stroke / @ref cheese_border_stroke_band, emit raw
+ * triangles through @ref cheese_draw_triangles, or ignore the ring entirely.
+ * Everything is in logical (unscaled) coordinates; the painter applies
+ * @c cheese->content_scale the same way the built-in helpers do.
+ *
+ * @param cheese The active frame.
+ * @param style The resolved style, so the painter can read its own properties.
+ * @param ring The resolved ring (widths, colors, radii, sides).
+ * @param x Left edge of the decorated rectangle.
+ * @param y Top edge of the decorated rectangle.
+ * @param w Width of the decorated rectangle.
+ * @param h Height of the decorated rectangle.
+ * @param userdata The value supplied alongside the callback.
+ */
+typedef void (*cheese_border_painter_fn)(cheese_t *cheese,
+                                         const cheese_style_t *style,
+                                         const cheese_border_ring_t *ring,
+                                         f32 x, f32 y, f32 w, f32 h,
+                                         void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief A custom border painter and its userdata.
+ * @details Stored as the `"border/painter"` property
+ * (@ref cheese_style_prop_set_border_painter copies it into the frame arena),
+ * so any style can replace the default border stroke. @see
+ * cheese_border_painter_fn.
+ */
+typedef struct {
+  cheese_border_painter_fn draw; /**< The painter callback, or null. */
+  void *userdata;                /**< Passed to @ref draw unchanged. */
+} cheese_border_painter_t;
+
+//
+//
+//
+
+/**
+ * @brief Which non-text draw primitive a filter receives.
+ * @details A tagged descriptor; @c kind selects the live union member of
+ * @ref cheese_primitive_t. All coordinates are logical (unscaled); the draw
+ * helper applies @c cheese->content_scale after the filter returns.
+ */
+typedef enum {
+  CHEESE_PRIMITIVE_LINE,
+  CHEESE_PRIMITIVE_ARC,
+  CHEESE_PRIMITIVE_TRIANGLES,
+  CHEESE_PRIMITIVE_TEXTURE,
+  CHEESE_PRIMITIVE_RECT,
+} cheese_primitive_kind_t;
+
+//
+//
+//
+
+/**
+ * @brief One non-text draw primitive, as seen by a draw filter.
+ * @details The helpers fill the member selected by @c kind with logical
+ * (unscaled) values before calling the filter. A filter may mutate them in
+ * place; the helper draws the mutated values. For @c TRIANGLES, mutate the
+ * entries of @c vertices but do not replace the array or its count. For
+ * @c RECT, four equal corners take the solid fast path; differing corners take
+ * the gradient path.
+ */
+typedef struct {
+  cheese_primitive_kind_t kind; /**< Active union member. */
+  union {
+    struct {
+      f32 x1, y1;           /**< Start point. */
+      f32 x2, y2;           /**< End point. */
+      f32 thickness;        /**< Stroke width. */
+      cheese_color_t color; /**< Stroke color. */
+    } line;
+    struct {
+      f32 cx, cy;                 /**< Centre. */
+      f32 radius;                 /**< Radius. */
+      f32 start_angle, end_angle; /**< Start/end angle in radians. */
+      f32 thickness;              /**< Stroke width. */
+      cheese_color_t color;       /**< Stroke color. */
+    } arc;
+    struct {
+      cheese_vertex_t *vertices; /**< Mutable vertex array. */
+      u32 count;                 /**< Vertex count. */
+    } triangles;
+    struct {
+      f32 x, y;             /**< Destination top-left. */
+      f32 w, h;             /**< Destination size. */
+      u32 texture_id;       /**< The texture. */
+      cheese_color_t color; /**< Tint. */
+    } texture;
+    struct {
+      cheese_corners_t radius;  /**< Per-corner radius. */
+      f32 x, y;                 /**< Destination top-left. */
+      f32 w, h;                 /**< Destination size. */
+      cheese_gradient_t colors; /**< Four corners; equal = solid. */
+    } rect;
+  };
+} cheese_primitive_t;
+
+//
+//
+//
+
+/**
+ * @brief A non-text draw filter.
+ * @details Called by @ref cheese_draw_rect, @ref cheese_draw_rect_gradient,
+ * @ref cheese_draw_line, @ref cheese_draw_arc, @ref cheese_draw_triangles and
+ * @ref cheese_draw_texture when the resolved style carries the inherited
+ * `"draw/filter"` property. The hook may inspect the primitive, mutate its
+ * fields in place (move it, recolor it, thicken it, reshape a rect, retint a
+ * texture, jitter triangle vertices), or return True to replace or suppress
+ * it: a replacement draws whatever it wants with the public draw helpers.
+ * Draw calls made from inside the hook bypass the filter, so a replacement
+ * cannot recurse. It is draw-only: it never changes layout, hit testing or
+ * semantics. A time-driven filter must call @ref cheese_request_frame itself
+ * while it is moving; the frame loop does not schedule frames for a hook.
+ *
+ * @param cheese The active frame (read @c cheese->time for periodic effects).
+ * @param primitive The primitive, in logical (unscaled) coordinates.
+ * @param userdata The value supplied alongside the hook.
+ *
+ * @return True when the hook handled (replaced or suppressed) the primitive,
+ * False to let the helper draw the (possibly mutated) primitive normally.
+ */
+typedef b32 (*cheese_primitive_filter_fn)(cheese_t *cheese,
+                                          cheese_primitive_t *primitive,
+                                          void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief A non-text draw filter and its userdata.
+ * @details Stored as the inherited `"draw/filter"` core property (copied into
+ * the frame arena by @ref cheese_style_set_draw_filter), so any style can
+ * filter the primitives of every descendant draw. An absent filter draws
+ * normally.
+ */
+typedef struct {
+  cheese_primitive_filter_fn fn; /**< The hook, or null for no filtering. */
+  void *userdata;                /**< Passed to @ref fn unchanged. */
+} cheese_primitive_filter_t;
 
 //
 //
@@ -886,65 +1375,71 @@ typedef struct {
  * the same names (the @c CHEESE_PROP_BORDER_* and @c CHEESE_PROP_FOCUS_RING_*
  * macros), so core and third-party styling share one schema. A `0` id (context
  * not created through @ref cheese_default) simply makes the property absent.
- *
- * @param border_color `"border/color"` - ring colour.
- * @param border_width `"border/width"` - ring thickness.
- * @param border_sides `"border/sides"` - `CHEESE_SIDE_*` mask (absent = all).
- * @param focus_ring_color `"focus_ring/color"` - focus indicator colour.
- * @param focus_ring_width `"focus_ring/width"` - indicator thickness.
- * @param focus_ring_offset `"focus_ring/offset"` - pixels outside the bounds.
- * @param bg_gradient `"bg/gradient"` - colour gradient.
- * @param opacity `"opacity"` - opacity of the background.
+ * Per-side entries use `border/{left,top,right,bottom}/{width,color}`;
+ * per-corner entries use
+ * `border/{top_left,top_right,bottom_right,bottom_left}/color`.
  */
 typedef struct {
-  u32 border_color;
-  u32 border_width;
-  u32 border_sides;
-  u32 focus_ring_color;
-  u32 focus_ring_width;
-  u32 focus_ring_offset;
-  u32 bg_gradient;
-  u32 opacity;
+  u32 border_color; /**< `"border/color"` - default ring color. */
+  u32 border_width; /**< `"border/width"` - default ring thickness. */
+  u32 border_sides; /**< `"border/sides"` - `CHEESE_SIDE_*` mask (0 = all). */
+  u32 focus_ring_color;  /**< `"focus_ring/color"`. */
+  u32 focus_ring_width;  /**< `"focus_ring/width"`. */
+  u32 focus_ring_offset; /**< `"focus_ring/offset"` - pixels outside the bounds.
+                          */
+  u32 bg_gradient;       /**< `"bg/gradient"`. */
+  u32 bg_blur;           /**< `"bg/blur"` - backdrop blur radius in pixels. */
+  u32 bg_paint;          /**< `"bg/paint"` - @ref cheese_paint_t. */
+  u32 opacity;           /**< `"opacity"`. */
+  u32 draw_filter;     /**< `"draw/filter"` - @ref cheese_primitive_filter_t. */
+  u32 text_align;      /**< `"text/align"` - `cheese_alignment_t` as i32. */
+  u32 text_decoration; /**< `"text/decoration"` - `cheese_text_decoration_t`
+                          bitmask. */
+  u32 text_line_height;    /**< `"text/line_height"` - line-height multiplier;
+                              absent or <= 0 = natural. */
+  u32 text_letter_spacing; /**< `"text/letter_spacing"` - extra logical px after
+                              each cluster. */
+  u32 text_weight;         /**< `"text/weight"` - numeric weight, 100..900. */
+  u32 text_style;          /**< `"text/style"` - `cheese_text_style_t`. */
+  u32 text_direction; /**< `"text/direction"` - `cheese_text_direction_t`. */
+  u32 text_glyph;     /**< `"text/glyph"` - @ref cheese_glyph_filter_t. */
+
+  u32 cursor;     /**< `"cursor"` - `cheese_cursor_t` as i32. */
+  u32 selectable; /**< `"selectable"` - 1 = selectable, absent = inherit. */
+
+  u32 state_hover_alpha;   /**< `"state/hover_alpha"` - hover overlay alpha;
+                              absent = 0.08. */
+  u32 state_focus_alpha;   /**< `"state/focus_alpha"` - focus overlay alpha;
+                              absent = 0.10. */
+  u32 state_pressed_alpha; /**< `"state/pressed_alpha"` - pressed overlay alpha;
+                              absent = 0.12. */
+  u32 state_disabled_alpha; /**< `"state/disabled_alpha"` - disabled overlay
+                               alpha; absent = 0.12. */
+
+  u32 shadow_color;    /**< `"shadow/color"`. */
+  u32 shadow_blur;     /**< `"shadow/blur"` - softness in pixels. */
+  u32 shadow_offset_x; /**< `"shadow/offset_x"` - horizontal offset. */
+  u32 shadow_offset_y; /**< `"shadow/offset_y"` - vertical offset. */
+
+  u32 border_side_width[4];   /**< Per-side width overrides, `L,T,R,B`. */
+  u32 border_side_color[4];   /**< Per-side color overrides, `L,T,R,B`. */
+  u32 border_corner_color[4]; /**< Per-corner arc color overrides,
+                                 `TL,TR,BR,BL`. */
+  u32 border_dash;            /**< `"border/dash"` - dash length (0 = solid). */
+  u32 border_gap; /**< `"border/gap"` - gap length (falls back to dash). */
+  u32 border_dash_offset; /**< `"border/dash_offset"` - pattern phase. */
+  u32 border_painter; /**< `"border/painter"` - @ref cheese_border_painter_t. */
 } cheese_core_style_props_t;
 
 //
 //
 //
 
-/** @brief The kind of value a theme variable holds. */
-typedef enum {
-  CHEESE_THEME_COLOR,
-  CHEESE_THEME_F32,
-  CHEESE_THEME_U32,
-  CHEESE_THEME_I32,
-  CHEESE_THEME_B32,
-} cheese_theme_type_t;
-
-//
-//
-//
-
-/** @brief A named theme variable's value. */
-typedef struct {
-  cheese_theme_type_t type;
-  union {
-    cheese_color_t color;
-    f32 f32;
-    u32 u32;
-    i32 i32;
-    b32 b32;
-  };
-} cheese_theme_value_t;
-
-//
-//
-//
-
 /**
- * @brief A semantic colour + metric palette.
+ * @brief A semantic color + metric palette.
  * @details Applied for every frame with @ref cheese_theme_apply; widgets then
  * resolve their built-in role classes (see the `CHEESE_CLASS_*` names) from it,
- * so bare widgets are themed without per-widget colour code. Colours are
+ * so bare widgets are themed without per-widget color code. Colors are
  * `0xAARRGGBB` (@ref cheese_color_rgba).
  */
 typedef struct {
@@ -973,12 +1468,166 @@ typedef struct {
 //
 //
 
-/** @brief An eased f32 toward a target. */
+/**
+ * @brief One consumer theme row: a class, a role, or the base style.
+ * @details Values only: the fields are the same style vocabulary a widget
+ * resolves, plus the class and role names to register. A @c null class name
+ * replaces the root/base scope style (the one the built-in base row sets);
+ * otherwise the row registers its class and, when @c role is not
+ * @ref CHEESE_ROLE_NONE, that role default as well. A row carrying one of the
+ * four callback properties (`bg/paint` CUSTOM, `border/painter`, `text/glyph`,
+ * `draw/filter`) is rejected by @ref cheese_theme_apply_rules, because a
+ * callback is a plugin, not a theme.
+ */
 typedef struct {
-  f32 current;
-  f32 target;
-  f32 speed; // approach rate in 1/s
+  const cstr *class_name; /**< Class to register, or null for the base style. */
+  cheese_role_t role;     /**< Role default, or CHEESE_ROLE_NONE for none. */
+  cheese_style_t style;   /**< The values to register. */
+} cheese_theme_rule_t;
+
+//
+//
+//
+
+/** @brief Easing curve for a timed animation. */
+typedef enum {
+  CHEESE_EASE_LINEAR,
+  CHEESE_EASE_IN_QUAD,
+  CHEESE_EASE_OUT_QUAD,
+  CHEESE_EASE_IN_OUT_QUAD,
+  CHEESE_EASE_IN_CUBIC,
+  CHEESE_EASE_OUT_CUBIC,
+  CHEESE_EASE_IN_OUT_CUBIC,
+} cheese_ease_t;
+
+//
+//
+//
+
+/**
+ * @brief A scalar animation.
+ * @details With @c duration > 0 the value eases from @c from to @c target over
+ * that many seconds; otherwise it approaches @c target exponentially at
+ * @c speed. @c current is the value to read.
+ */
+typedef struct {
+  f32 current;        /**< Current value. */
+  f32 target;         /**< Value to approach. */
+  f32 speed;          /**< Exponential approach rate in 1/s; 0 disables. */
+  f32 from;           /**< Timed transition start value. */
+  f32 duration;       /**< Timed duration in seconds; <= 0 is exponential. */
+  f32 elapsed;        /**< Timed elapsed seconds. */
+  cheese_ease_t ease; /**< Timed easing curve. */
 } cheese_anim_f32_t;
+
+//
+//
+//
+
+/**
+ * @brief A color animation.
+ * @details @c current is interpolated between @c from and @c to by the
+ * @c progress clock; call @ref cheese_anim_color_to to retarget it.
+ */
+typedef struct {
+  cheese_color_t from;        /**< Start color. */
+  cheese_color_t to;          /**< End color. */
+  cheese_color_t current;     /**< Current color. */
+  cheese_anim_f32_t progress; /**< 0..1 progress clock. */
+} cheese_anim_color_t;
+
+//
+//
+//
+
+/**
+ * @brief A 2x3 transform animation.
+ * @details @c current interpolates the six affine components between @c from
+ * and @c to by the @c progress clock; call @ref cheese_anim_transform_to to
+ * retarget it.
+ */
+typedef struct {
+  cheese_transform_t from;    /**< Start transform. */
+  cheese_transform_t to;      /**< End transform. */
+  cheese_transform_t current; /**< Current transform. */
+  cheese_anim_f32_t progress; /**< 0..1 progress clock. */
+} cheese_anim_transform_t;
+
+//
+//
+//
+
+/** @brief The payload kind stored by an animation channel. */
+typedef enum {
+  CHEESE_ANIM_CHANNEL_F32,
+  CHEESE_ANIM_CHANNEL_COLOR,
+  CHEESE_ANIM_CHANNEL_TRANSFORM,
+  CHEESE_ANIM_CHANNEL_CUSTOM,
+} cheese_anim_channel_kind_t;
+
+//
+//
+//
+
+/**
+ * @brief Advance a custom animation channel by @c dt.
+ * @details The callback owns the payload's interpolation. Return True while
+ * the value is still moving; @ref cheese_anim_state_tick then keeps the frame
+ * loop awake.
+ *
+ * @param cheese The cheese context, or null when ticking for pure math.
+ * @param value The channel's caller-owned payload.
+ * @param dt Seconds since the last update.
+ *
+ * @return True while still moving, False once settled.
+ */
+typedef b32 (*cheese_anim_custom_update_fn)(cheese_t *cheese, void *value,
+                                            f32 dt);
+
+//
+//
+//
+
+/**
+ * @brief One typed animation channel in a @ref cheese_anim_state_t.
+ * @details Channels are keyed by a namespaced name such as
+ * `"button/hover"`; the name is allocated from the state's arena. The
+ * @c kind selects which union member is live.
+ */
+typedef struct {
+  string *name; /**< Namespaced channel name. */
+  u64 epoch;    /**< Last state epoch this channel was requested. */
+  cheese_anim_channel_kind_t kind; /**< Active payload kind. */
+  union {
+    cheese_anim_f32_t f32;             /**< Scalar animation. */
+    cheese_anim_color_t color;         /**< Color animation. */
+    cheese_anim_transform_t transform; /**< Transform animation. */
+    struct {
+      void *value;                         /**< Custom payload (arena-owned). */
+      cheese_anim_custom_update_fn update; /**< Custom update callback. */
+    } custom;
+  };
+} cheese_anim_channel_t;
+
+//
+//
+//
+
+/**
+ * @brief A caller-owned set of typed animation channels for one widget.
+ * @details Allocate it from a persistent arena and keep it with the widget's
+ * other state. Channels are created lazily by name; the same name always
+ * returns the same channel. This is the extensible animation seam: third-party
+ * widgets add their own channels without a core edit.
+ */
+typedef struct {
+  arena_t *arena; /**< Arena owning names, channels and payloads. */
+  cheese_anim_channel_t *channels; /**< Channel array. */
+  u32 count;                       /**< Number of live channels. */
+  u32 capacity;                    /**< Allocated channel capacity. */
+  u64 epoch;                       /**< Current epoch, advanced by @ref
+                                      cheese_anim_state_begin. */
+} cheese_anim_state_t;
 
 //
 //
@@ -1007,6 +1656,28 @@ typedef struct {
 //
 
 /**
+ * @brief A consumer-readable snapshot of the most recent widget scope.
+ * @details Published by @ref cheese_widget_begin so paint callbacks, glyph
+ * effects and other draw-level hooks can react to the widget currently being
+ * drawn without the widget handing them its internals. Read it with @ref
+ * cheese_interaction. A zeroed value means no widget has begun yet this frame.
+ */
+typedef struct {
+  u64 id;             /**< Stable widget identity for this frame. */
+  f32 x, y, w, h;     /**< The widget's rect in local logical space. */
+  b32 hovered;        /**< The pointer is over the widget. */
+  b32 focused;        /**< The widget owns keyboard focus. */
+  b32 pressed;        /**< Hovered with the primary button down. */
+  b32 held;           /**< The widget captures the pointer. */
+  cheese_role_t role; /**< The widget's default role. */
+  u32 state;          /**< Base CHEESE_STATE_* bits */
+} cheese_interaction_t;
+
+//
+//
+//
+
+/**
  * @brief Shared state of a toggle-style widget.
  * @details Filled by @ref cheese_toggle_begin and consumed by
  * @ref cheese_toggle_emit and @ref cheese_toggle_label.
@@ -1016,6 +1687,7 @@ typedef struct {
   f32 indicator; // indicator size
   f32 total_w;
   f32 line_height;
+  f32 gap; // indicator/label gap
   b32 hovered, focused;
   b32 activated;     // click / Enter / Space on this widget
   u32 state;         // CHEESE_STATE_* mask
@@ -1041,23 +1713,145 @@ typedef struct {
 
 /**
  * @brief One undo snapshot of a text input.
- *
  * @details Stored by @ref cheese_text_edit in the caller-owned @ref
  * cheese_text_input_t.undo_arena, so the text outlives the frame it was
  * recorded in. An entry's presence is its value; the ring is bounded by @ref
  * CHEESE_TEXT_UNDO_MAX and @ref CHEESE_TEXT_UNDO_BYTES.
- *
- * @param text Borrowed pointer to the snapshot text in the undo arena.
- * @param len Snapshot length in bytes.
- * @param caret Caret position at the snapshot, in codepoints.
- * @param anchor Anchor position at the snapshot, in codepoints.
  */
 typedef struct {
-  const char *text;
-  u32 len;
-  i32 caret;
-  i32 anchor;
+  const char
+      *text;  /**< Borrowed pointer to the snapshot text in the undo arena. */
+  u32 len;    /**< Snapshot length in bytes. */
+  i32 caret;  /**< Caret position at the snapshot, in codepoints. */
+  i32 anchor; /**< Anchor position at the snapshot, in codepoints. */
 } cheese_text_undo_entry_t;
+
+//
+//
+//
+
+/**
+ * @brief One visual run of a laid-out line.
+ * @details A byte range of the source string that is drawn as one shaped run,
+ * with its resolved bidi level and its packed position on the line. Visuals
+ * are stored in display order, left to right, so a caller walks them to draw.
+ */
+typedef struct {
+  u32 start; /**< First byte of the run. */
+  u32 end;   /**< One past the last byte of the run. */
+  u8 level;  /**< Resolved bidi embedding level; odd is right-to-left. */
+  f32 x;     /**< Left edge on the line, in logical pixels. */
+  f32 width; /**< Drawn width of the run, in logical pixels. */
+} cheese_text_visual_t;
+
+//
+//
+//
+
+/**
+ * @brief A laid-out line of text.
+ * @details A byte range of the source string; the end excludes the trailing
+ * newline, so an empty line has `start == end`. The visual fields select the
+ * line's runs in a @ref cheese_text_layout_t and record the line's packed
+ * width; a line built by a caller without a layout leaves them zero.
+ */
+typedef struct {
+  u32 start;        /**< First byte of the line. */
+  u32 end;          /**< One past the last byte of the line. */
+  u32 visual_start; /**< Index of the line's first visual in the layout. */
+  u32 visual_count; /**< Number of visuals on the line. */
+  f32 width;        /**< Packed width of the line, in logical pixels. */
+  cheese_text_direction_t base; /**< Resolved base direction of the line. */
+} cheese_text_line_t;
+
+//
+//
+//
+
+/**
+ * @brief A laid-out string: its lines and their visual runs.
+ * @details Built by @ref cheese_text_layout from the frame arena, so it lives
+ * for the frame. It always holds at least one line. A string without bidi
+ * characters has one visual per line at level 0.
+ */
+typedef struct {
+  cheese_text_line_t *lines;     /**< The lines, in logical order. */
+  u32 line_count;                /**< Number of lines; at least 1. */
+  cheese_text_visual_t *visuals; /**< The visuals, in display order. */
+  u32 visual_count;              /**< Number of visuals across all lines. */
+  cheese_text_direction_t base;  /**< Base direction of the first paragraph. */
+  f32 width;                     /**< Width of the widest line. */
+  cheese_font_t *font;           /**< Font the layout was measured with. */
+  const cstr *text;              /**< The laid-out bytes. */
+  u32 len;                       /**< Length of @ref text, in bytes. */
+  const f32 *advances; /**< Direction-independent cumulative advance at every
+                          byte offset, or null. */
+} cheese_text_layout_t;
+
+//
+//
+//
+
+/** @brief The unit a text selection moves by. */
+typedef enum {
+  CHEESE_TEXT_CHAR, /**< One codepoint. */
+  CHEESE_TEXT_WORD, /**< One word boundary. */
+  CHEESE_TEXT_LINE, /**< The start or end of a visual line. */
+} cheese_text_unit_t;
+
+//
+//
+//
+
+/**
+ * @brief Callbacks describing a text layout to the selection helpers.
+ * @details A caller-owned description of one editable layout in local screen
+ * coordinates. The selection core never touches the text buffer, caret,
+ * clipboard or undo ring: it asks the model where things are and reports
+ * gestures as byte offsets into the committed text. Every callback may assume
+ * an offset in `[0, len]`.
+ */
+typedef struct {
+  void *userdata; /**< Passed to every callback unchanged. */
+  u32 len;        /**< Length of the text, in bytes. */
+
+  u32 (*line_of)(void *ud, f32 y); /**< Line index containing local y. */
+
+  /** @brief Byte offset nearest local x on a line. */
+  u32 (*caret_from_x)(void *ud, u32 line, f32 x);
+
+  /** @brief Move a byte offset by one unit, clamped to the text. */
+  u32 (*caret_move)(void *ud, u32 offset, i32 direction,
+                    cheese_text_unit_t unit);
+
+  /** @brief Caret-cell rect at a byte offset, in local coordinates. */
+  void (*caret_rect)(void *ud, u32 offset, cheese_rect_t *out);
+
+  /** @brief Byte range of a line; `end` excludes its trailing newline. */
+  void (*line_range)(void *ud, u32 line, u32 *start, u32 *end);
+} cheese_text_model_t;
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned selection span and pointer-gesture state.
+ * @details Byte offsets into the committed text: @ref anchor is where the
+ * selection began and @ref focus is where it last moved, so `anchor > focus`
+ * describes a backwards selection. Equal endpoints are an active but empty
+ * selection (a placed caret). The remaining fields are gesture bookkeeping;
+ * leave them zero-initialised.
+ */
+typedef struct {
+  u32 anchor;           /**< Byte offset where the selection began. */
+  u32 focus;            /**< Byte offset the gesture last moved to. */
+  b32 active;           /**< A gesture has set the endpoints. */
+  b32 dragging;         /**< The pointer is down and extending. */
+  u32 click_count;      /**< Consecutive clicks: 2 word, 3 line. */
+  f32 click_timer;      /**< Seconds left in the multi-click window. */
+  f32 click_x, click_y; /**< Last press position, to detect a moved pointer. */
+} cheese_text_select_t;
 
 //
 //
@@ -1065,30 +1859,30 @@ typedef struct {
 
 /** @brief Persistent editing state of a text input (caller-owned). */
 typedef struct {
-  i32 caret;      // caret position, in codepoints
-  i32 anchor;     // selection anchor, in codepoints (== caret when none)
-  f32 scroll_x;   // horizontal scroll offset, in pixels
-  i32 last_caret; // caret the viewport last followed (internal
+  i32 caret;                   /** < caret position, in codepoints. */
+  cheese_text_select_t select; /** < selection span and pointer gestures. */
+  f32 scroll_x;                /** < horizontal scroll offset, in pixels. */
+  i32 last_caret; /** < caret the viewport last followed (internal). */
 
-  f32 content_h;  // out: the wrapped text height, in pixels
-  f32 viewport_h; // out: the field's inner (clip) height, in pixels
+  f32 content_h;  /** < out: the wrapped text height, in pixels. */
+  f32 viewport_h; /** < out: the field's inner (clip) height, in pixels. */
 
-  u32 click_count;      // consecutive clicks: 2 selects a word, 3 a line
-  f32 click_timer;      // seconds left in the multi-click window
-  f32 click_x, click_y; // last press position, to detect a moved pointer
+  arena_t
+      *undo_arena; /** < caller-owned snapshot storage (null disables undo). */
+  u32 undo_count;  /** < snapshots stored (past and future). */
+  u32 undo_pos;    /** < index of the current snapshot. */
+  u32 undo_bytes;  /** < bytes allocated from undo_arena so far. */
+  f32 undo_timer;  /** < seconds left in the coalescing window. */
+  cheese_text_undo_entry_t undo[CHEESE_TEXT_UNDO_MAX]; /** < snapshot ring. */
 
-  arena_t *undo_arena; // caller-owned snapshot storage (null disables undo)
-  u32 undo_count;      // snapshots stored (past and future)
-  u32 undo_pos;        // index of the current snapshot
-  u32 undo_bytes;      // bytes allocated from undo_arena so far
-  f32 undo_timer;      // seconds left in the coalescing window
-  cheese_text_undo_entry_t undo[CHEESE_TEXT_UNDO_MAX]; // snapshot ring
-
-  const cstr *placeholder; // hint drawn while the field is empty (null = none)
-  b32 readonly;            // selectable and copyable, but not editable
-  b32 masked;              // draw one '*' per codepoint (password fields)
-
-  f32 caret_time; // caret blink phase, in seconds
+  const cstr
+      *placeholder; /** < hint drawn while the field is empty (null = none). */
+  b32 readonly;     /**< Selectable and copyable, but not editable; no IME. */
+  b32 masked; /**< Draw one '*' per codepoint (password fields); no IME. */
+  b32 ime_disabled; /**< Never request the IME and ignore IME preedit/commit/
+                         delete input (e.g. passwords). Zero keeps the IME
+                         enabled; masked fields are treated as disabled too. */
+  f32 caret_time;   /**< caret blink phase, in seconds. */
 } cheese_text_input_t;
 
 //
@@ -1097,9 +1891,10 @@ typedef struct {
 
 /** @brief Text input variants. */
 typedef enum {
-  CHEESE_TEXT_INPUT_LINE,      // single line; Enter is ignored
-  CHEESE_TEXT_INPUT_MULTILINE, // Enter inserts a newline; Up/Down move lines
-  CHEESE_TEXT_INPUT_WRAP,      // multiline + soft-wrap; no horizontal scroll
+  CHEESE_TEXT_INPUT_LINE,      /** < single line; Enter is ignored. */
+  CHEESE_TEXT_INPUT_MULTILINE, /** < Enter inserts a newline; Up/Down move
+                                  lines. */
+  CHEESE_TEXT_INPUT_WRAP, /** < multiline + soft-wrap; no horizontal scroll. */
 } cheese_text_input_variant_t;
 
 //
@@ -1109,10 +1904,31 @@ typedef enum {
 /** @brief Caret shapes a text input can draw (see @ref
  * CHEESE_PROP_CARET_STYLE). */
 typedef enum {
-  CHEESE_TEXT_CARET_BAR = 0, // a vertical bar at the caret
-  CHEESE_TEXT_CARET_BLOCK,   // a filled cell behind the glyph
-  CHEESE_TEXT_CARET_UNDERLINE,
+  CHEESE_TEXT_CARET_BAR = 0,   /** < a vertical bar at the caret. */
+  CHEESE_TEXT_CARET_BLOCK,     /** < a filled cell behind the glyph. */
+  CHEESE_TEXT_CARET_UNDERLINE, /** < an underline below the glyph. */
 } cheese_text_caret_style_t;
+
+//
+//
+//
+
+/** @brief Text decoration flags (see @ref CHEESE_PROP_TEXT_DECORATION). */
+typedef enum {
+  CHEESE_TEXT_DECORATION_NONE,
+  CHEESE_TEXT_DECORATION_UNDERLINE = 1 << 0,
+  CHEESE_TEXT_DECORATION_STRIKETHROUGH = 1 << 1,
+} cheese_text_decoration_t;
+
+//
+//
+//
+
+/** @brief Text slant selection (see @ref CHEESE_PROP_TEXT_STYLE). */
+typedef enum {
+  CHEESE_TEXT_STYLE_NORMAL,
+  CHEESE_TEXT_STYLE_ITALIC,
+} cheese_text_style_t;
 
 //
 //
@@ -1128,11 +1944,318 @@ typedef enum {
 //
 //
 
+/**
+ * @brief Which way a splitter divides its two panes.
+ */
+typedef enum {
+  CHEESE_SPLITTER_EW, /**< Panes side by side; the divider moves horizontally.
+                       */
+  CHEESE_SPLITTER_NS  /**< Panes stacked; the divider moves vertically. */
+} cheese_splitter_axis_t;
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned state of one splitter's drag.
+ * @details Zero-initialize once and keep it next to the pane layout. The
+ * widget owns the drag maths only: it writes the first pane's size into the
+ * caller's bound value, and the caller lays both panes out from it, so either
+ * pane may hold anything. There is no registry; two splitters simply keep two
+ * structs.
+ */
+typedef struct {
+  b32 dragging;     /**< A press is dragging the divider. */
+  f32 press_x;      /**< Pointer x when the press landed. */
+  f32 press_y;      /**< Pointer y when the press landed. */
+  f32 press_offset; /**< Offset value when the press landed. */
+} cheese_splitter_t;
+
+//
+//
+//
+
 /** @brief Persistent open/close state shared by popovers (caller-owned). */
 typedef struct {
   b32 open;
-  u64 opened_frame; // internal: the frame the popup opened on
+  u64 opened_frame; /**< internal: the frame the popup opened on. */
 } cheese_popup_t;
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned state for one context menu.
+ * @details Zero-initialise one struct per menu and call
+ * @ref cheese_context_menu for it every frame while its target is drawn. The
+ * struct holds the open/close state, the click point and the chosen index; two
+ * independent menus simply keep two structs.
+ *
+ * The panel itself is a regular blocking overlay: it swallows the pointer, so
+ * the widget beneath it is not hovered while the menu is open.
+ */
+typedef struct {
+  cheese_popup_t popup; /**< Open/close state and the frame it opened on. */
+  u32 picked; /**< Chosen item index plus one, so zero means "nothing". */
+  f32 x;      /**< Click point x, in the caller's space. */
+  f32 y;      /**< Click point y, in the caller's space. */
+} cheese_context_menu_t;
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned state that turns a press-drag-release over rows into one
+ * index move.
+ * @details The pattern owns the pointer maths only: the row geometry is fed in
+ * every frame, and the ghost and insertion indicator are drawn by the caller
+ * from the geometry published here, so any row content (a label, a thumbnail, a
+ * whole widget) can be dragged. There is no registry and no capture id — two
+ * independent lists simply keep two structs.
+ *
+ * Zero-initialise once, then each frame call @ref cheese_drag_reorder_row for
+ * every visible row in draw order and @ref cheese_drag_reorder_frame once after
+ * the rows. A press on a row arms it; moving further than the threshold starts
+ * the drag; releasing over a different gap returns True with @c move_from /
+ * @c move_to holding the move to apply to the caller's items. Escape cancels
+ * without a move.
+ */
+typedef struct {
+  i32 source;     /**< Row index the press landed on; -1 when idle. */
+  i32 target;     /**< Gap index the pointer points at, 0..count. */
+  b32 down;       /**< A press is held on a row. */
+  b32 dragging;   /**< The press moved past the threshold. */
+  b32 dropped;    /**< A move was dropped on this frame (one-frame pulse). */
+  i32 move_from;  /**< Source index of the dropped move. */
+  i32 move_to;    /**< Destination index of the dropped move, after removal. */
+  f32 press_x;    /**< Pointer x when the press landed. */
+  f32 press_y;    /**< Pointer y when the press landed. */
+  f32 grab_x;     /**< Press offset x inside the source row. */
+  f32 grab_y;     /**< Press offset y inside the source row. */
+  f32 row_x;      /**< Source row's left, recorded at press time. */
+  f32 row_y;      /**< Source row's top, recorded at press time. */
+  f32 row_w;      /**< Source row's width, recorded at press time. */
+  f32 row_h;      /**< Source row's height, recorded at press time. */
+  f32 ghost_x;    /**< Dragged row's left while dragging. */
+  f32 ghost_y;    /**< Dragged row's top while dragging. */
+  f32 ghost_w;    /**< Dragged row's width while dragging. */
+  f32 ghost_h;    /**< Dragged row's height while dragging. */
+  f32 gap_x;      /**< Insertion gap line's left, on the source row's axis. */
+  f32 gap_y;      /**< Insertion gap line's top. */
+  f32 gap_w;      /**< Insertion gap line's width. */
+  i32 count;      /**< Row count seen this frame. */
+  i32 base_index; /**< First row index seen this frame. */
+  f32 base_y; /**< Top of the first row seen this frame, for the gap maths. */
+  u64 frame;  /**< Frame the base row was recorded on. */
+} cheese_drag_reorder_t;
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned state for one table header.
+ * @details Zero-initialise one struct per table and pass it to @ref
+ * cheese_table_header every frame. The struct holds the pressed column so the
+ * header can paint it and so a drag-to-resize can pick the press up; a header
+ * that is drawn but never interacted with writes nothing but the cleared value.
+ *
+ * While a resize drag is held, @c pressed is the column left of the dragged
+ * boundary (not a button press) and @c press_x, @c press_w and @c dragging
+ * describe the drag. The drag ends on the frame the left button is released.
+ */
+typedef struct {
+  i32 pressed;  /**< Pressed column, or the resized column while dragging; `-1`
+                   when none. */
+  f32 press_x;  /**< Pointer x where a resize drag started. */
+  f32 press_w;  /**< Resized column width when the drag started. */
+  b32 dragging; /**< Whether a resize drag is in progress. */
+  u32 frame;    /**< Frame the press landed on. */
+} cheese_table_t;
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned description of one table column.
+ * @details One array entry per column, in the same order as the `col_x`
+ * offsets. The entry carries what the header needs to draw and hit-test a
+ * column without parallel arrays: its label, an optional font and size, and
+ * whether the column behaves as a button or as inert text.
+ *
+ * A pressable column is a button drawn by the pattern: click, hover, focus and
+ * Enter/Space all work through the normal widget seam, and its label is not
+ * selectable. A non-pressable column is inert text: the pattern draws the label
+ * (selectable through the usual `"selectable"` style property) and nothing
+ * else, so the caller can draw its own control inside the same rect.
+ */
+typedef struct {
+  const cstr *label;   /**< Cell text, or null for no text. */
+  cheese_font_t *font; /**< Font override, or null for the header font. */
+  u32 font_size;       /**< Size override in px, or 0 for the resolved style
+                            size. */
+  b32 pressable;       /**< Whether the cell behaves as a button. */
+} cheese_table_col_t;
+
+//
+//
+//
+
+/**
+ * @brief Maximum copied toast text length, including the null terminator.
+ * @details Longer messages are truncated on @ref cheese_toast_push, so a
+ * stack's text memory is bounded by its capacity.
+ */
+#define CHEESE_TOAST_TEXT_MAX 256
+
+/**
+ * @brief Stack growth axis.
+ */
+typedef enum {
+  CHEESE_TOAST_VERTICAL,
+  CHEESE_TOAST_HORIZONTAL,
+} cheese_toast_axis_t;
+
+/**
+ * @brief Consumer placement for a toast stack.
+ * @details @c x/@c y anchor the whole stack in logical pixels.
+ * @c align_x/@c align_y select the point of the stack placed on the anchor
+ * (0 = left/top, 0.5 = centre, 1 = right/bottom). The stack grows along
+ * @c axis; @c reverse flips growth. @c gap < 0 uses the `toast/gap` style
+ * property. Pass null to @ref cheese_toast_draw_ex for the default top-right
+ * vertical stack.
+ */
+typedef struct {
+  f32 x;                    /**< Anchor x in logical pixels. */
+  f32 y;                    /**< Anchor y in logical pixels. */
+  f32 align_x;              /**< Stack horizontal alignment, 0..1. */
+  f32 align_y;              /**< Stack vertical alignment, 0..1. */
+  cheese_toast_axis_t axis; /**< Growth axis. */
+  b32 reverse;              /**< Reverse growth along @c axis. */
+  f32 gap;                  /**< Gap in pixels; `< 0` uses `toast/gap`. */
+} cheese_toast_layout_t;
+
+/**
+ * @brief Consumer content hook for one toast panel.
+ * @details Runs inside the toast overlay, clipped to the panel, with a fresh
+ * layout anchored at the panel. Normal widgets are usable and interactive.
+ * The hook replaces the default text drawing and owns its semantics. The text
+ * pointer is a frame-arena copy valid for this call only.
+ *
+ * @param cheese The cheese context.
+ * @param id Stable toast identity.
+ * @param text Copied message text.
+ * @param x Panel left edge in logical pixels.
+ * @param y Panel top edge in logical pixels.
+ * @param w Panel width in logical pixels.
+ * @param h Panel height in logical pixels.
+ * @param style Resolved toast style, with fade applied as core opacity.
+ * @param userdata The descriptor's userdata.
+ */
+typedef void (*cheese_toast_content_fn)(cheese_t *cheese, u64 id,
+                                        const cstr *text, f32 x, f32 y, f32 w,
+                                        f32 h, const cheese_style_t *style,
+                                        void *userdata);
+
+/**
+ * @brief Description of one toast to push.
+ * @details @c width/@c height of 0 request automatic sizing. @c content null
+ * uses the built-in centred text; otherwise the hook draws the panel content.
+ * @c userdata is caller-owned and never freed by the pattern.
+ */
+typedef struct {
+  const cstr *text;                /**< Message; copied on push. */
+  f32 duration;                    /**< Lifetime in seconds. */
+  f32 width;                       /**< Requested width; 0 = auto. */
+  f32 height;                      /**< Requested height; 0 = default. */
+  cheese_toast_content_fn content; /**< Content hook, or null for text. */
+  void *userdata;                  /**< Passed to @c content. */
+} cheese_toast_desc_t;
+
+/**
+ * @brief One queued toast.
+ * @details @c text is a fixed buffer holding a copy of the pushed message,
+ * truncated to @ref CHEESE_TOAST_TEXT_MAX - 1 bytes; @c remaining counts
+ * down in seconds. @c id is stable across stack compaction.
+ */
+typedef struct {
+  cstr text[CHEESE_TOAST_TEXT_MAX]; /**< Copied message. */
+  f32 remaining;                    /**< Lifetime left, in seconds. */
+  f32 duration;                     /**< Lifetime it was pushed with. */
+  f32 width;                        /**< Requested width; 0 = auto. */
+  f32 height;                       /**< Requested height; 0 = default. */
+  u64 id;                           /**< Stable identity assigned on push. */
+  cheese_toast_content_fn content;  /**< Content hook, or null for text. */
+  void *content_userdata;           /**< Passed to @c content. */
+} cheese_toast_t;
+
+/**
+ * @brief A bounded stack of toasts (caller-owned).
+ * @details A pattern/composite, not a core widget: built on @ref cheese_overlay
+ * (+ @ref cheese_anim_transform_t if you want motion) and @ref cheese_style_t.
+ * The caller pushes, ticks with the frame's delta time, and draws once per
+ * frame. Live slots are bounded; when they are full, new toasts wait in a
+ * bounded pending queue rather than dropping the oldest immediately.
+ */
+typedef struct {
+  cheese_toast_t *items;   /**< Live slots, arena-owned. */
+  u32 count;               /**< Live toasts. */
+  u32 capacity;            /**< Live slots. */
+  cheese_toast_t *pending; /**< Toasts waiting for a live slot. */
+  u32 pending_count;       /**< Queued toasts. */
+  u32 pending_capacity;    /**< Pending slots. */
+  arena_t *arena;          /**< Owner of @c items and @c pending. */
+  u64 next_id;             /**< Next stable toast id; starts at 1. */
+  f32 fade;                /**< Last resolved fade window, seconds. */
+} cheese_toast_stack_t;
+
+/**
+ * @brief Consumer hook returning a transform for one toast panel.
+ * @details The pattern pushes the returned transform around the panel overlay,
+ * so the panel and its clip move together. Animation is consumer-owned: drive
+ * the returned transform with the universal animator types.
+ *
+ * @param cheese The cheese context.
+ * @param toast The toast being drawn.
+ * @param x Target left edge in logical pixels.
+ * @param y Target top edge in logical pixels.
+ * @param w Target width in logical pixels.
+ * @param h Target height in logical pixels.
+ * @param alpha Fade alpha in 0..1.
+ * @param userdata The caller's state.
+ *
+ * @return The transform to apply to this toast's overlay.
+ */
+typedef cheese_transform_t (*cheese_toast_transform_fn)(
+    cheese_t *cheese, const cheese_toast_t *toast, f32 x, f32 y, f32 w, f32 h,
+    f32 alpha, void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief Caller-owned hover state for one tooltip.
+ * @details Zero-initialise one struct per tooltip target (a button, an icon, a
+ * row) and call @ref cheese_tooltip for it every frame while the target is
+ * drawn. The struct holds the hover timer and the anchor the timer was armed
+ * on, so two different targets never share a countdown; there is no registry
+ * and no id.
+ *
+ * The pattern owns only the arming, the delay and the placement: the panel is
+ * queued as a non-blocking overlay, so the pointer keeps reaching the widget
+ * beneath it.
+ */
+typedef struct {
+  cheese_rect_t anchor; /**< Anchor rect the delay was armed on. */
+  f32 start;            /**< @ref cheese_t::time when the hover was armed. */
+  b32 armed;            /**< The pointer is hovering the anchor. */
+  b32 shown;            /**< The delay elapsed and the panel is drawn. */
+} cheese_tooltip_t;
 
 //
 //
@@ -1148,6 +2271,8 @@ typedef void (*cheese_overlay_draw_fn)(cheese_t *cheese, void *userdata);
 /** @brief One queued overlay draw. */
 typedef struct {
   f32 x, y, w, h;
+  cheese_transform_t
+      transform; /**< Transform active when the overlay queued. */
   cheese_overlay_draw_fn draw;
   void *userdata;
 } cheese_overlay_entry_t;
@@ -1182,6 +2307,32 @@ typedef void (*cheese_clipboard_set_fn)(void *userdata, const cstr *text);
 //
 
 /**
+ * @brief Consumer-owned scroll motion.
+ * @details Called by @ref cheese_scroll_apply instead of storing the offset
+ * directly, so momentum, snapping or a tween can drive every view at once. The
+ * hook returns the offset to display now; returning @p current holds the view
+ * in place, and such a hook must wake a frame from its own tick. Direct 1:1
+ * manipulation (a scrollbar drag) writes the binding itself and never passes
+ * through the hook.
+ *
+ * @param cheese The cheese context.
+ * @param offset The binding being driven, so the hook can keep per-view state.
+ * @param current The offset the view displays.
+ * @param desired The clamped offset the input asked for.
+ * @param max The largest offset the content allows.
+ * @param userdata The hook's own state.
+ *
+ * @return The offset to store in the binding.
+ */
+typedef f32 (*cheese_scroll_physics_fn)(cheese_t *cheese, cheese_value_t offset,
+                                        f32 current, f32 desired, f32 max,
+                                        void *userdata);
+
+//
+//
+//
+
+/**
  * @brief Draws one visible row of a virtualized list.
  *
  * @param cheese The cheese context.
@@ -1200,29 +2351,29 @@ typedef void (*cheese_list_item_fn)(cheese_t *cheese, i32 index,
 
 /**
  * @brief One selectable text run recorded during a frame.
- *
  * @details Appended by @ref cheese_draw_text when the style in effect is
- *          selectable. Runs are frame-scoped: @ref cheese_begin resets the
- *          list, so @ref text only lives for the frame that recorded it.
- *
- * @param text Borrowed pointer to the drawn text.
- * @param font Font the run was drawn with.
- * @param x Pen origin x of the run.
- * @param baseline Baseline y of the run.
- * @param top Top of the run box.
- * @param bottom Bottom of the run box.
- * @param width Measured width of the whole run.
- * @param hash Hash of the text, used to detect a changed run.
+ * selectable. Runs are frame-scoped: @ref cheese_begin resets the list, so the
+ * text pointer only lives for the frame that recorded it. A bidirectional run
+ * keeps the layout it was drawn with, whose first line carries the visual runs
+ * the highlight and caret geometry are mapped through; the text itself stays
+ * the logical string, so copy order never changes.
  */
 typedef struct {
-  const string *text;
-  cheese_font_t *font;
-  f32 x;
-  f32 baseline;
-  f32 top;
-  f32 bottom;
-  f32 width;
-  u64 hash;
+  const string *text;  /**< Borrowed pointer to the drawn text. */
+  cheese_font_t *font; /**< Font the run was drawn with. */
+  f32 x;               /**< Pen origin x of the run. */
+  f32 baseline;        /**< Baseline y of the run. */
+  f32 top;             /**< Top of the run box. */
+  f32 bottom;          /**< Bottom of the run box. */
+  f32 width;           /**< Measured width of the whole run. */
+  const cheese_text_layout_t
+      *layout; /**< The run's bidirectional layout, or null. */
+  cheese_text_direction_t direction; /**< Direction the run was drawn with. */
+  f32 letter_spacing; /**< Logical letter spacing used to measure the run. */
+  cheese_transform_t
+      transform;  /**< Local-to-global transform at record time. */
+  u32 flat_start; /**< Start of the run's bytes in the frame's flat run buffer.
+                   */
 } cheese_text_run_t;
 
 //
@@ -1230,27 +2381,21 @@ typedef struct {
 //
 
 /**
- * @brief The current text selection.
- *
- * @details Identifies the selected run by its draw-order index and text hash;
- *          @ref anchor and @ref focus are UTF-8 byte offsets into that run's
- *          text. The highlight is drawn by the next frame's @ref
- * cheese_draw_text call for the matching run, so it lags the pointer by one
- * frame.
- *
- * @param active Non-zero when a selection exists.
- * @param run Index of the selected run in the frame's run list.
- * @param anchor Selection anchor (UTF-8 byte offset).
- * @param focus Selection focus (UTF-8 byte offset).
- * @param hash Text hash captured when the selection started.
+ * @brief One keyboard shortcut binding, live for the frame that declares it.
+ * @details Created by @ref cheese_shortcut_bind or @ref
+ * cheese_shortcut_bind_repeat. Bindings are frame-scoped and reset in @ref
+ * cheese_begin, so a binding exists exactly while the code that declared it
+ * draws. @c depth is the style-scope depth at bind time: a deeper binding
+ * shadows a shallower one on the same chord, and a later binding shadows an
+ * earlier one at the same depth.
  */
 typedef struct {
-  b32 active;
-  u32 run;
-  u32 anchor;
-  u32 focus;
-  u64 hash;
-} cheese_selection_t;
+  const cstr *action; /**< Action name the chord reports, e.g. "app/quit". */
+  cheese_key_t key;   /**< Keyboard key, exact match. */
+  u32 mods;           /**< Required modifiers, exact match. */
+  u32 depth;          /**< Style-scope depth at bind time. */
+  b32 repeat;         /**< Accept auto-repeat events. */
+} cheese_shortcut_binding_t;
 
 //
 //
@@ -1282,7 +2427,7 @@ struct cheese {
   cheese_semantics_node_t *semantics_snapshot; // last captred tree copy
   u64 semantics_snapshot_count;
   arena_t *semantics_snapshot_arena; // caller-provided; null = disabled
-  mtx_t semantics_snapshot_mtx;
+  pthread_mutex_t semantics_snapshot_mtx;
   b32 semantics_snapshot_init; // mutex initialised (on enable)
   b32 semantics_snapshot_held; // held between begin and end
 
@@ -1295,12 +2440,14 @@ struct cheese {
   cheese_text_run_t *text_runs; // per-frame selectable runs (frame arena)
   u32 text_run_count;
   u32 text_run_cap;
-  cheese_selection_t selection; // current text selection
+  cheese_text_select_t selection; // current text selection
 
   u32 key_event_count;
   cheese_key_event_t key_events[CHEESE_MAX_KEY_EVENTS];
+  cheese_shortcut_binding_t *shortcuts; // per-frame darray of bindings.
 
   cheese_input_t last_input; // for cheese_input()'s diff (app thread only)
+  u64 input_ime_hash;        // IME text hash from the last cheese_input().
   b32 input_seen;
   b32 input_frame_needed;
 
@@ -1314,27 +2461,53 @@ struct cheese {
   u64 frame_count;
   f32 delta_time;
 
+  cheese_interaction_t interaction; // Last begun widget scope.
+  f32 time;                         // Monotonic seconds since first frame.
+
+  u32 draw_filter_depth; // Non-zero while a draw filter runs.
+
   cheese_layout_t layout_stack[CHEESE_STACK_MAX_DEPTH];
   u32 layout_stack_depth;
 
+  cheese_transform_t transform; // current logical-space transform.
+  cheese_transform_t transform_stack[CHEESE_STACK_MAX_DEPTH];
+  u32 transform_depth;
+
   cheese_value_t scroll_stack_x[CHEESE_STACK_MAX_DEPTH];
   cheese_value_t scroll_stack_y[CHEESE_STACK_MAX_DEPTH];
+  cheese_rect_t
+      scroll_view[CHEESE_STACK_MAX_DEPTH]; /**< Viewport, screen space. */
+  cheese_rect_t scroll_reveal[CHEESE_STACK_MAX_DEPTH]; /**< Reveal request;
+                                                          width 0 = none. */
   u32 scroll_stack_depth;
+  b32 wheel_consumed; /**< A widget already handled this frame's wheel input. */
+
+  f32 overscroll_x; /**< Wheel distance a horizontal clamp blocked this frame,
+                     logical px, positive past the end. */
+  f32 overscroll_y; /**< Wheel distance a vertical clamp blocked this frame,
+                       logical px, positive past the end. */
+  cheese_state_t *overscroll_state_x; /**< Binding the horizontal blocked
+                                       distance belongs to. */
+  cheese_state_t *overscroll_state_y; /**< Binding the vertical blocked distance
+                                         belongs to. */
+
+  cheese_scroll_physics_fn
+      scroll_physics; /**< Consumer-owned scroll motion; null = none. */
+  void *scroll_physics_userdata; /**< State handed to @c scroll_physics. */
 
   stringmap_t *class_styles;
-  stringmap_t *theme; // per-frame name -> cheese_theme_value_t
 
   cheese_style_scope_t scope_stack[CHEESE_STACK_MAX_DEPTH];
   u32 scope_depth;
 
-  cheese_theme_t theme_palette; // active palette (persists across frames)
-  b32 theme_applied;            // cheese_theme_apply has been called
+  cheese_theme_t theme_palette; // active palette (persists across frames).
+  b32 theme_applied;            // cheese_theme_apply has been called.
 
   b32 style_dirty;
   cheese_style_t resolved_style;
 
-  cheese_style_t role_styles[CHEESE_ROLE_MAX]; // typed per-role defaults
-  b32 role_set[CHEESE_ROLE_MAX];               // which are registered
+  cheese_style_t role_styles[CHEESE_ROLE_MAX]; // typed per-role defaults.
+  b32 role_set[CHEESE_ROLE_MAX];               // which are registered.
 
   cheese_cursor_callback_t cursor_callback;
   void *cursor_callback_userdata;
@@ -1343,15 +2516,36 @@ struct cheese {
   cheese_clipboard_set_fn clipboard_set;
   void *clipboard_userdata;
 
-  cheese_cursor_t cursor_request; // this frame's requested cursor
-  b32 cursor_requested;           // a widget asked this frame
-  i32 cursor_last;                // last emitted cursor (-1 = none yet)
+  cheese_cursor_t cursor_request; // this frame's requested cursor.
+  b32 cursor_requested;           // a widget asked this frame,
+  i32 cursor_last;                // last emitted cursor (-1 = none yet).
 
-  cheese_overlay_entry_t *overlays; // per-frame darray, drawn last (top)
-  cheese_rect_t overlay_rect;       // this frame's topmost overlay bounds
-  cheese_rect_t prev_overlay_rect;  // last frame's, for input blocking
-  b32 overlay_blocked;              // pointer under a popover: mouse is muted
-  f32 raw_mouse_x, raw_mouse_y;     // true pointer, for overlay hit-testing
+  b32 ime_active;         // a text widget requested IME this frame.
+  cheese_rect_t ime_rect; // IME candidate anchor (logical coords).
+
+  cheese_overlay_entry_t *overlays; // per-frame darray, drawn last (top).
+  cheese_rect_t overlay_rect;       // this frame's topmost overlay bounds.
+  cheese_rect_t prev_overlay_rect;  // last frame's, for input blocking.
+  b32 overlay_blocked;              // pointer under a popover: mouse is muted.
+  f32 raw_mouse_x, raw_mouse_y;     // true pointer, for overlay hit-testing.
+  f32 content_scale;                // drawable px per logical px this frame.
+
+  const cstr *preedit;      // IME composition text (UTF-8), or null.
+  u32 preedit_len;          // preedit length in bytes.
+  u32 preedit_cursor_begin; // selection start byte offset within preedit.
+  u32 preedit_cursor_end;   // selection end byte offset within preedit.
+
+  const cstr *commit; // IME committed text this frame.
+  u32 commit_len;     // commit length in bytes.
+
+  u32 delete_before; // IME delete-surrounding bytes before the caret.
+  u32 delete_after;  // IME delete-surrounding bytes after the caret.
+
+  b32 edit_active;       // a text widget is editing this frame.
+  const cstr *edit_text; // the editing buffer (excludes preedit), frame-valid.
+  u32 edit_text_len;     // edit_text length in bytes.
+  u32 edit_cursor;       // caret byte offset into edit_text.
+  u32 edit_anchor;       // selection anchor byte offset into edit_text.
 };
 
 //

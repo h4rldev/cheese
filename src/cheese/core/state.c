@@ -1,6 +1,6 @@
 /***********************************/
 
-#include <threads.h>
+#include <pthread.h>
 
 #include <htils/atomic_types.h>
 #include <htils/basictypes.h>
@@ -29,6 +29,14 @@ static void cheese_state_wake_if_bound(cheese_state_store_t *store,
 //
 //
 
+/**
+ * @brief Finish a write: bump the version and wake a frame when bound.
+ * @details An unbound value changes silently, so no frame is requested.
+ *
+ * @param state The written value.
+ * @param changed Whether the write actually changed the value.
+ */
+
 static void cheese_state_write_finish(cheese_state_t *state, b32 changed) {
   if (!changed)
     return;
@@ -40,6 +48,16 @@ static void cheese_state_write_finish(cheese_state_t *state, b32 changed) {
 //
 //
 //
+
+/**
+ * @brief Validate a state's type for an operation.
+ *
+ * @param state The value to check.
+ * @param type The type the operation requires.
+ * @param op The operation name, for the error message.
+ *
+ * @return The value as writable, or null after logging a mismatch.
+ */
 
 static cheese_state_t *cheese_state_type_check(const cheese_state_t *state,
                                                cheese_state_type_t type,
@@ -61,6 +79,15 @@ static cheese_state_t *cheese_state_type_check(const cheese_state_t *state,
 //
 //
 
+/**
+ * @brief Copy a string value into the arena, mapping null to an empty string.
+ *
+ * @param arena The destination arena.
+ * @param value The string to copy, or null.
+ *
+ * @return The arena copy.
+ */
+
 static cstr *cheese_state_str_dup(arena_t *arena, const cstr *value) {
   if (!value)
     value = "";
@@ -76,6 +103,12 @@ static cstr *cheese_state_str_dup(arena_t *arena, const cstr *value) {
 //
 //
 
+/**
+ * @brief Mark a value as read this frame so later changes wake a frame.
+ *
+ * @param state The value read.
+ */
+
 static void cheese_state_mark_bound(cheese_state_t *state) {
   atomic_store(&state->bound, true);
 }
@@ -83,6 +116,19 @@ static void cheese_state_mark_bound(cheese_state_t *state) {
 //
 //
 //
+
+/**
+ * @brief Find a named value or create it under the store lock.
+ * @details Creating a name that already exists with another type is logged and
+ * returns null.
+ *
+ * @param store The state store.
+ * @param name The value's name.
+ * @param type The value's type.
+ * @param initial The initial value, or null for a zeroed one.
+ *
+ * @return The value, or null on invalid input or a type mismatch.
+ */
 
 static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
                                                   const cstr *name,
@@ -93,7 +139,7 @@ static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
     return null;
   }
 
-  mtx_lock(&store->mtx);
+  pthread_mutex_lock(&store->mtx);
   for (u64 i = 0; i < da_len(store->states); i++) {
     cheese_state_t *existing = store->states[i];
     if (strcmp(existing->name, name) != 0)
@@ -103,11 +149,11 @@ static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
       cheese_log_error("cheese_state_get_or_create: '%s' already exists with a "
                        "different type",
                        name);
-      mtx_unlock(&store->mtx);
+      pthread_mutex_unlock(&store->mtx);
       return null;
     }
 
-    mtx_unlock(&store->mtx);
+    pthread_mutex_unlock(&store->mtx);
     return existing;
   }
 
@@ -153,7 +199,7 @@ static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
   }
 
   da_append(store->arena, store->states, state);
-  mtx_unlock(&store->mtx);
+  pthread_mutex_unlock(&store->mtx);
   return state;
 }
 
@@ -176,7 +222,7 @@ cheese_state_store_t *cheese_state_store_new(arena_t *arena) {
   store->batch_pending = ATOMIC_VAR_INIT(false);
 
   da_new(store->arena, store->states, 8);
-  if (mtx_init(&store->mtx, mtx_plain) != thrd_success) {
+  if (pthread_mutex_init(&store->mtx, null) != 0) {
     cheese_log_error(
         "cheese_state_store_new: Failed to create state store mutex");
     return null;
@@ -252,9 +298,18 @@ void cheese_state_set_str(cheese_state_t *state, const cstr *value) {
   if (!changed)
     return;
 
-  cheese_state_store_t *store = state->store;
-  cstr *copy = cheese_state_str_dup(store->arena, value);
+  u32 slot = state->str_next;
+  if (!state->str_arenas[slot])
+    state->str_arenas[slot] = arena_new(GiB(1), KiB(4));
+
+  cstr *copy = cheese_state_str_dup(state->str_arenas[slot], value);
   atomic_store(&state->value.as_str, copy);
+
+  u32 stale = slot ^ 1;
+  if (state->str_arenas[stale])
+    arena_clear(state->str_arenas[stale]);
+  state->str_next = stale;
+
   cheese_state_write_finish(state, changed);
 }
 

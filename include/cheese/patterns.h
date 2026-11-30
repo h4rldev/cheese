@@ -8,7 +8,10 @@
 
 /***********************************/
 
+#include <cheese/patterns/context_menu.h>
+#include <cheese/patterns/drag_reorder.h>
 #include <cheese/patterns/toast.h>
+#include <cheese/patterns/tooltip.h>
 
 /***********************************/
 

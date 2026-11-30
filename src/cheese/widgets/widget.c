@@ -6,6 +6,7 @@
 
 #include <cheese/core/input.h>
 #include <cheese/core/semantics.h>
+#include <cheese/core/transform.h>
 
 #include <cheese/widgets/widget.h>
 
@@ -22,8 +23,11 @@ void cheese_widget_begin(cheese_t *cheese, cheese_semantics_t semantics,
   out->w = w;
   out->h = h;
   out->id = cheese_semantics_peek_id(cheese, semantics, role);
-  out->hovered = cheese->mouse_x >= x && cheese->mouse_x <= x + w &&
-                 cheese->mouse_y >= y && cheese->mouse_y <= y + h;
+
+  f32 mouse_x, mouse_y;
+  cheese_mouse_local(cheese, &mouse_x, &mouse_y);
+  out->hovered =
+      mouse_x >= x && mouse_x <= x + w && mouse_y >= y && mouse_y <= y + h;
   out->focused = cheese->focus_id && cheese->focus_id == out->id;
   out->pressed = out->hovered && (cheese->mouse_buttons & CHEESE_MOUSE_LEFT);
   out->active = cheese_captured(cheese, out->id);
@@ -33,6 +37,20 @@ void cheese_widget_begin(cheese_t *cheese, cheese_semantics_t semantics,
     out->state |= CHEESE_STATE_HOVERED;
   if (out->focused)
     out->state |= CHEESE_STATE_FOCUSED;
+
+  cheese->interaction = (cheese_interaction_t){
+      .id = out->id,
+      .x = x,
+      .y = y,
+      .w = w,
+      .h = h,
+      .hovered = out->hovered,
+      .focused = out->focused,
+      .pressed = out->pressed,
+      .held = out->active,
+      .role = role,
+      .state = out->state,
+  };
 }
 
 b32 cheese_widget_activated(const cheese_t *cheese, const cheese_widget_t *w) {
@@ -56,4 +74,11 @@ i32 cheese_widget_emit(cheese_t *cheese, cheese_semantics_t semantics,
   return cheese_semantics_emit(
       cheese, semantics, role, name, value, w->state | extra_state,
       (cheese_rect_t){(i32)w->x, (i32)w->y, (u32)w->w, (u32)w->h});
+}
+
+cheese_interaction_t cheese_interaction(const cheese_t *cheese) {
+  if (!cheese)
+    return (cheese_interaction_t){0};
+
+  return cheese->interaction;
 }

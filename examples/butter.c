@@ -1,9 +1,10 @@
 /***********************************/
 
+#include <butter/internal/types.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/resource.h>
-#include <threads.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -53,6 +54,38 @@ typedef struct {
   f32 pending_w, pending_h;
   b32 resize_dirty;
 
+  pthread_mutex_t ime_lock;
+  char preedit[256];
+  u32 preedit_len;
+  u32 preedit_cursor_begin;
+  u32 preedit_cursor_end;
+
+  char commit[1024];
+  u32 commit_len;
+
+  u32 delete_before, delete_after;
+  u32 render_delete_before, render_delete_after;
+
+  char render_preedit[256];
+  u32 render_preedit_len;
+  u32 render_preedit_cursor_begin;
+  u32 render_preedit_cursor_end;
+
+  char render_commit[1024];
+  u32 render_commit_len;
+
+  b32 ime_active;
+  cheese_rect_t ime_rect;
+  b32 ime_dirty;
+  b32 ime_enabled;
+  b32 ime_applied_active;
+  cheese_rect_t ime_applied_rect;
+
+  cstr surrounding[4001];
+  u32 surrounding_cursor, surrounding_anchor;
+  u64 surrounding_hash;
+  b32 surrounding_dirty;
+
   f64 last_cpu_s;
   f64 last_wall_s;
   f64 last_metrics_s;
@@ -97,6 +130,24 @@ static __attribute__((unused)) void dump_tree(cheese_t *cheese) {
                     n->name ? n->name : (n->key ? n->key : ""), n->bounds.x,
                     n->bounds.y, n->bounds.w, n->bounds.h, n->state);
   }
+}
+
+//
+//
+//
+
+static u32 cheese_mods(bread_window_t *window) {
+  u32 mods = bread_input_get_mods(window);
+  u32 out = 0;
+  if (mods & BREAD_MOD_SHIFT)
+    out |= CHEESE_MOD_SHIFT;
+  if (mods & BREAD_MOD_CTRL)
+    out |= CHEESE_MOD_CTRL;
+  if (mods & BREAD_MOD_META)
+    out |= CHEESE_MOD_ALT;
+  if (mods & BREAD_MOD_SUPER)
+    out |= CHEESE_MOD_SUPER;
+  return out;
 }
 
 //
@@ -155,24 +206,88 @@ static void push_key_event(app_state_t *state, cheese_key_t key, u32 codepoint,
 //
 //
 
+static u32 map_preedit(const cstr *src, u32 len, u32 cursor_begin,
+                       u32 cursor_end, char *out, u32 cap, u32 *out_begin,
+                       u32 *out_end) {
+  u32 oi = 0;
+  u32 ob = 0;
+  u32 oe = 0;
+  b32 ob_set = false;
+  b32 oe_set = false;
+
+  for (u32 i = 0; i < len;) {
+    u8 c = (u8)src[i];
+    u32 n = 1;
+    u32 cp = c;
+
+    if ((c & 0xE0) == 0xC0 && i + 1 < len) {
+      n = 2;
+      cp = ((u32)(c & 0x1F) << 6) | ((u8)src[i + 1] & 0x3F);
+    } else if ((c & 0xF0) == 0xE0 && i + 2 < len) {
+      n = 3;
+      cp = ((u32)(c & 0x0F) << 12) | ((u32)((u8)src[i + 1] & 0x3F) << 6) |
+           ((u8)src[i + 2] & 0x3F);
+    } else if ((c & 0xF8) == 0xF0 && i + 3 < len) {
+      n = 4;
+      cp = ((u32)(c & 0x07) << 18) | ((u32)((u8)src[i + 1] & 0x3F) << 12) |
+           ((u32)((u8)src[i + 2] & 0x3F) << 6) | ((u8)src[i + 3] & 0x3F);
+    }
+
+    if (!ob_set && i >= cursor_begin) {
+      ob = oi;
+      ob_set = true;
+    }
+    if (!oe_set && i >= cursor_end) {
+      oe = oi;
+      oe_set = true;
+    }
+
+    if (cp >= 0xFF01 && cp <= 0xFF5E)
+      cp -= 0xFEE0;
+
+    char enc[4];
+    u32 en = cheese_utf8_encode(cp, enc);
+    if (oi + en > cap)
+      break;
+
+    memcpy(out + oi, enc, en);
+    oi += en;
+    i += n;
+  }
+
+  if (!ob_set)
+    ob = oi;
+  if (!oe_set)
+    oe = oi;
+
+  *out_begin = ob;
+  *out_end = oe;
+  return oi;
+}
+
+//
+//
+//
+
 static void event_callback(bread_event_t *event, void *userdata) {
   app_state_t *state = (app_state_t *)userdata;
   switch (event->type) {
   case BREAD_EVENT_KEY_PRESS: {
     bread_key_t bk = event->data.key.key;
-    if (bk == BREAD_KEY_LEFT_SHIFT || bk == BREAD_KEY_RIGHT_SHIFT)
-      state->key_mods |= CHEESE_MOD_SHIFT;
-    else if (bk == BREAD_KEY_LEFT_CTRL || bk == BREAD_KEY_RIGHT_CTRL)
-      state->key_mods |= CHEESE_MOD_CTRL;
-    else if (bk == BREAD_KEY_LEFT_ALT || bk == BREAD_KEY_RIGHT_ALT)
-      state->key_mods |= CHEESE_MOD_ALT;
-    else if (bk == BREAD_KEY_LEFT_SUPER || bk == BREAD_KEY_RIGHT_SUPER)
-      state->key_mods |= CHEESE_MOD_SUPER;
+    state->key_mods = cheese_mods(state->window);
 
     b32 repeat = event->data.key.repeat;
 
     cheese_key_t ck = cheese_key_from_bread(bk);
     u32 cp = bread_event_key_to_unicode(state->window, event);
+
+    pthread_mutex_lock(&state->ime_lock);
+    b32 preedit_active = state->preedit_len > 0;
+    pthread_mutex_unlock(&state->ime_lock);
+
+    if (preedit_active)
+      break;
+
     if (ck == CHEESE_KEY_SPACE)
       push_key_event(state, ck, ' ', state->key_mods, repeat);
     else if (ck != CHEESE_KEY_UNKNOWN)
@@ -182,17 +297,9 @@ static void event_callback(bread_event_t *event, void *userdata) {
       push_key_event(state, CHEESE_KEY_UNKNOWN, cp, state->key_mods, repeat);
   } break;
 
-  case BREAD_EVENT_KEY_RELEASE: {
-    bread_key_t bk = event->data.key.key;
-    if (bk == BREAD_KEY_LEFT_SHIFT || bk == BREAD_KEY_RIGHT_SHIFT)
-      state->key_mods &= ~CHEESE_MOD_SHIFT;
-    else if (bk == BREAD_KEY_LEFT_CTRL || bk == BREAD_KEY_RIGHT_CTRL)
-      state->key_mods &= ~CHEESE_MOD_CTRL;
-    else if (bk == BREAD_KEY_LEFT_ALT || bk == BREAD_KEY_RIGHT_ALT)
-      state->key_mods &= ~CHEESE_MOD_ALT;
-    else if (bk == BREAD_KEY_LEFT_SUPER || bk == BREAD_KEY_RIGHT_SUPER)
-      state->key_mods &= ~CHEESE_MOD_SUPER;
-  } break;
+  case BREAD_EVENT_KEY_RELEASE:
+    state->key_mods = cheese_mods(state->window);
+    break;
 
   case BREAD_EVENT_MOUSE_MOVE:
     state->mouse_x = event->data.mouse_move.x;
@@ -200,6 +307,24 @@ static void event_callback(bread_event_t *event, void *userdata) {
     break;
 
   case BREAD_EVENT_MOUSE_PRESS: {
+    b32 composing = false;
+    if (state->ime_enabled) {
+      pthread_mutex_lock(&state->ime_lock);
+      composing = state->preedit_len > 0;
+      pthread_mutex_unlock(&state->ime_lock);
+    }
+    if (composing) {
+      bread_window_text_input_disable(state->window);
+      pthread_mutex_lock(&state->ime_lock);
+      state->preedit_len = 0;
+      state->preedit_cursor_begin = 0;
+      state->preedit_cursor_end = 0;
+      state->preedit[0] = '\0';
+      pthread_mutex_unlock(&state->ime_lock);
+      state->ime_enabled = false;
+      state->ime_applied_active = false;
+    }
+
     u32 mask = 0;
     switch (event->data.mouse_button.button) {
     case BREAD_MOUSE_BUTTON_LEFT:
@@ -246,6 +371,66 @@ static void event_callback(bread_event_t *event, void *userdata) {
     state->resize_dirty = true;
     break;
 
+  case BREAD_EVENT_TEXT_PREEDIT: {
+    const cstr *text = event->data.text_preedit.text;
+
+    u32 len = text ? (u32)strlen(text) : 0;
+    u32 begin = event->data.text_preedit.cursor_begin < len
+                    ? event->data.text_preedit.cursor_begin
+                    : len;
+    u32 end = event->data.text_preedit.cursor_end < len
+                  ? event->data.text_preedit.cursor_end
+                  : len;
+    if (begin > end)
+      begin = end;
+
+    pthread_mutex_lock(&state->ime_lock);
+    u32 mapped_begin = 0;
+    u32 mapped_end = 0;
+    u32 mapped_len =
+        map_preedit(text ? text : "", len, begin, end, state->preedit,
+                    sizeof state->preedit - 1, &mapped_begin, &mapped_end);
+
+    state->preedit[mapped_len] = '\0';
+    state->preedit_len = mapped_len;
+    state->preedit_cursor_begin = mapped_begin;
+    state->preedit_cursor_end = mapped_end;
+
+    pthread_mutex_unlock(&state->ime_lock);
+    cheese_request_frame(&state->cheese);
+  } break;
+
+  case BREAD_EVENT_TEXT_COMMIT: {
+    const cstr *text = event->data.text_commit.text;
+
+    u32 len = text ? (u32)strlen(text) : 0;
+    if (len >= sizeof state->commit)
+      len = sizeof state->commit - 1;
+
+    pthread_mutex_lock(&state->ime_lock);
+    if (len)
+      memcpy(state->commit, text, len);
+
+    state->commit[len] = '\0';
+    state->commit_len = len;
+    state->preedit_len = 0;
+    state->preedit_cursor_begin = 0;
+    state->preedit_cursor_end = 0;
+    state->preedit[0] = '\0';
+
+    pthread_mutex_unlock(&state->ime_lock);
+    cheese_request_frame(&state->cheese);
+  } break;
+
+  case BREAD_EVENT_TEXT_DELETE:
+    pthread_mutex_lock(&state->ime_lock);
+    state->delete_before = event->data.text_delete.before_length;
+    state->delete_after = event->data.text_delete.after_length;
+    pthread_mutex_unlock(&state->ime_lock);
+
+    cheese_request_frame(&state->cheese);
+    break;
+
   default:
     break;
   }
@@ -255,7 +440,7 @@ static void event_callback(bread_event_t *event, void *userdata) {
 //
 //
 
-static cheese_input_t build_input(app_state_t *state) {
+static cheese_input_t build_input(app_state_t *state, b32 render) {
   cheese_input_t input = {
       .mouse_x = state->mouse_x,
       .mouse_y = state->mouse_y,
@@ -268,6 +453,49 @@ static cheese_input_t build_input(app_state_t *state) {
   for (u32 i = 0; i < state->key_event_count; i++)
     input.key_events[i] = state->key_events[i];
   input.key_event_count = state->key_event_count;
+
+  if (render) {
+    pthread_mutex_lock(&state->ime_lock);
+
+    u32 plen = state->preedit_len;
+    if (plen >= sizeof state->render_preedit)
+      plen = sizeof state->render_preedit - 1;
+    if (plen)
+      memcpy(state->render_preedit, state->preedit, plen);
+
+    state->render_preedit[plen] = '\0';
+    state->render_preedit_len = plen;
+    state->render_preedit_cursor_begin =
+        state->preedit_cursor_begin < plen ? state->preedit_cursor_begin : plen;
+    state->render_preedit_cursor_end =
+        state->preedit_cursor_end < plen ? state->preedit_cursor_end : plen;
+
+    u32 clen = state->commit_len;
+    if (clen >= sizeof state->render_commit)
+      clen = sizeof state->render_commit - 1;
+    if (clen)
+      memcpy(state->render_commit, state->commit, clen);
+
+    state->render_commit[clen] = '\0';
+    state->render_commit_len = clen;
+    state->commit_len = 0;
+    state->render_delete_before = state->delete_before;
+    state->render_delete_after = state->delete_after;
+    state->delete_before = 0;
+    state->delete_after = 0;
+
+    pthread_mutex_unlock(&state->ime_lock);
+
+    input.preedit = state->render_preedit;
+    input.preedit_len = state->render_preedit_len;
+    input.preedit_cursor_begin = state->render_preedit_cursor_begin;
+    input.preedit_cursor_end = state->render_preedit_cursor_end;
+
+    input.commit = state->render_commit;
+    input.commit_len = state->render_commit_len;
+    input.delete_before = state->render_delete_before;
+    input.delete_after = state->render_delete_after;
+  }
 
   return input;
 }
@@ -362,6 +590,7 @@ static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
     m->frame_ms = stats.cpu_frame_ms;
     m->fps = stats.frame_rate;
     m->gpu_pct = stats.gpu_usage_pct;
+    m->draws = stats.draws;
     m->vram_used_mib = (f32)stats.vram_used / (1024.0f * 1024.0f);
     m->vram_total_mib = (f32)stats.vram_total / (1024.0f * 1024.0f);
     m->vram_budget_mib = (f32)stats.vram_budget / (1024.0f * 1024.0f);
@@ -411,11 +640,19 @@ static void render_callback(vk_command_buffer_t cmd,
   (void)cmd;
   app_state_t *state = (app_state_t *)userdata;
 
-  cheese_input_t input = build_input(state);
+  cheese_input_t input = build_input(state, true);
   input.window_w = (f32)frame->extent.width;
   input.window_h = (f32)frame->extent.height;
   state->window_w = (f32)frame->extent.width;
   state->window_h = (f32)frame->extent.height;
+  input.content_scale = bread_window_get_scale(state->window);
+
+  static f32 logged_scale = -1.0f;
+  if (input.content_scale != logged_scale) {
+    logged_scale = input.content_scale;
+    cheese_log_info("content_scale %.2f extent %ux%u", input.content_scale,
+                    frame->extent.width, frame->extent.height);
+  }
 
   state->key_event_count = 0;
   state->scroll_h = 0.0f;
@@ -428,6 +665,41 @@ static void render_callback(vk_command_buffer_t cmd,
 
   // dump_tree(&state->cheese);
   cheese_end(&state->cheese);
+
+  pthread_mutex_lock(&state->ime_lock);
+
+  state->ime_active = cheese_ime_active(&state->cheese);
+  state->ime_rect = cheese_ime_rect(&state->cheese);
+  state->ime_dirty = true;
+  state->surrounding[0] = '\0';
+  if (state->cheese.edit_active && state->cheese.edit_text) {
+    u32 n = state->cheese.edit_text_len;
+    if (n > 4000)
+      n = 4000;
+
+    if (n > 0)
+      memcpy(state->surrounding, state->cheese.edit_text, n);
+
+    state->surrounding[n] = '\0';
+    state->surrounding_cursor =
+        state->cheese.edit_cursor < n ? state->cheese.edit_cursor : n;
+    state->surrounding_anchor =
+        state->cheese.edit_anchor < n ? state->cheese.edit_anchor : n;
+
+    u64 hash = 1469598103934665603ull;
+    for (u32 i = 0; i < n; i++)
+      hash = (hash ^ (u8)state->surrounding[i]) * 1099511628211ull;
+
+    hash = (hash ^ state->surrounding_cursor) * 1099511628211ull;
+    hash = (hash ^ state->surrounding_anchor) * 1099511628211ull;
+    if (hash != state->surrounding_hash) {
+      state->surrounding_hash = hash;
+      state->surrounding_dirty = true;
+    }
+  } else
+    state->surrounding_hash = 0;
+
+  pthread_mutex_unlock(&state->ime_lock);
 }
 
 //
@@ -465,9 +737,10 @@ int main(void) {
   config.width = window.width;
   config.height = window.height;
   config.aa_mode = BUTTER_AA_MSAA;
-  config.aa_samples = 8;
+  config.aa_samples = 2;
   config.max_render_width = 3840;
   config.max_render_height = 2160;
+  config.dynamic_vbo_size = MiB(4);
 
   butter_t *butter = butter_init(perm_arena, &surface_info, &config);
   print_rss("butter");
@@ -478,6 +751,7 @@ int main(void) {
   }
 
   butter_set_clear_color(butter, 0, 0, 0, 1);
+  butter_set_frame_clear(butter, true);
   butter_set_vsync(butter, true);
   butter_init_texture_upload(butter, 16);
 
@@ -503,7 +777,7 @@ int main(void) {
   }
 
   const cstr *font_path =
-      "/run/current-system/sw/share/X11/fonts/MapleMono-Regular.ttf";
+      "/run/current-system/sw/share/X11/fonts/DejaVuSans.ttf";
   if (access(font_path, R_OK) != 0) {
     cheese_log_error("Failed to access font path '%s'", font_path);
     butter_end(butter);
@@ -537,6 +811,7 @@ int main(void) {
   state.arena = perm_arena;
   state.frame_arena = frame_arena;
   state.font = font;
+  pthread_mutex_init(&state.ime_lock, null);
   state.app = (cheese_app_t){
       .userdata = &state,
       .start = app_start,
@@ -559,6 +834,7 @@ int main(void) {
   butter_start_render_thread(butter, frame_arena);
 
   b32 frame_in_flight = false;
+  b32 focused_last = true;
   struct timespec boot_clock;
   clock_gettime(CLOCK_MONOTONIC, &boot_clock);
   f64 last_s = (f64)boot_clock.tv_sec + (f64)boot_clock.tv_nsec / 1000000000.0;
@@ -566,8 +842,51 @@ int main(void) {
   while (!bread_window_should_close(&window)) {
     bread_window_poll(&window);
 
+    pthread_mutex_lock(&state.ime_lock);
+    b32 ime_active = state.ime_active;
+    cheese_rect_t ime_rect = state.ime_rect;
+    b32 ime_dirty = state.ime_dirty;
+    state.ime_dirty = false;
+    pthread_mutex_unlock(&state.ime_lock);
+    state.ime_enabled = ime_active;
+
+    if (ime_dirty && (ime_active != state.ime_applied_active ||
+                      ime_rect.x != state.ime_applied_rect.x ||
+                      ime_rect.y != state.ime_applied_rect.y ||
+                      ime_rect.w != state.ime_applied_rect.w ||
+                      ime_rect.h != state.ime_applied_rect.h)) {
+      if (ime_active) {
+        bread_window_text_input_enable(&window, ime_rect.x, ime_rect.y,
+                                       ime_rect.w, ime_rect.h);
+        if (!state.ime_applied_active) {
+          pthread_mutex_lock(&state.ime_lock);
+          state.surrounding_dirty = true;
+          pthread_mutex_unlock(&state.ime_lock);
+        }
+      } else
+        bread_window_text_input_disable(&window);
+
+      state.ime_applied_active = ime_active;
+      state.ime_applied_rect = ime_rect;
+    }
+
+    if (ime_active) {
+      pthread_mutex_lock(&state.ime_lock);
+      b32 send = state.surrounding_dirty;
+      state.surrounding_dirty = false;
+
+      if (send)
+        bread_window_text_input_set_surrounding(&window, state.surrounding,
+                                                state.surrounding_cursor,
+                                                state.surrounding_anchor);
+
+      pthread_mutex_unlock(&state.ime_lock);
+    }
+
     if (state.resize_dirty) {
-      butter_set_pending_resize(state.butter, state.pending_w, state.pending_h);
+      f32 scale = bread_window_get_scale(state.window);
+      butter_set_pending_resize(state.butter, state.pending_w * scale,
+                                state.pending_h * scale);
       state.resize_dirty = false;
       cheese_request_frame(&state.cheese);
     }
@@ -591,12 +910,19 @@ int main(void) {
       arena_clear(frame_arena);
     }
 
-    cheese_input_t input = build_input(&state);
+    cheese_input_t input = build_input(&state, false);
     input.window_w = (f32)state.window->width;
     input.window_h = (f32)state.window->height;
+    input.content_scale = bread_window_get_scale(state.window);
     cheese_input(&state.cheese, input);
 
-    if (!frame_in_flight && cheese_needs_frame(&state.cheese)) {
+    b32 focus_gate = cheese_state_get_b32(state.gallery.focus_gate);
+    b32 focused = !focus_gate || bread_window_has_focus(&window);
+    if (focused && !focused_last)
+      cheese_request_frame(&state.cheese);
+    focused_last = focused;
+
+    if (!frame_in_flight && focused && cheese_needs_frame(&state.cheese)) {
       cheese_clear_frame_needed(&state.cheese);
       butter_request_frame(butter);
       frame_in_flight = true;
@@ -605,7 +931,7 @@ int main(void) {
     if (frame_in_flight)
       butter_wait_for_frame(butter);
     else
-      bread_window_wait_events(&window, 16);
+      bread_window_wait_events(&window, focused ? 16 : 250);
   }
 
   cheese_app_stop(&state.cheese, &state.app);
@@ -617,12 +943,15 @@ int main(void) {
 
   vkDeviceWaitIdle(butter->device);
 
+  cheese_texture_destroy(&state.cheese, state.gallery.image);
   cheese_font_destroy(&renderer, font);
   cheese_font_system_destroy();
   cheese_destroy_butter_renderer(&renderer);
 
   butter_end(butter);
   bread_window_destroy(&window);
+
+  pthread_mutex_destroy(&state.ime_lock);
 
   arena_free(frame_arena);
   arena_free(perm_arena);

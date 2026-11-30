@@ -25,7 +25,7 @@
  * - @c w and @c h must be greater than 0.
  * - @c out must be a valid pointer.
  *
- * @return true if a region was allocated, false if no free region fits.
+ * @return True if a region was allocated, False if no free region fits.
  */
 b32 cheese_atlas_alloc(cheese_font_size_variant_t *variant, u32 w, u32 h,
                        cheese_rect_t *out);

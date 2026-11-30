@@ -1,0 +1,146 @@
+/***********************************/
+
+#include <assert.h>
+
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+
+#include <cheese/types.h>
+
+#include <cheese/core/init.h>
+
+#include <cheese/style/prop.h>
+#include <cheese/style/resolve.h>
+#include <cheese/style/theme.h>
+#include <cheese/style/value.h>
+
+/***********************************/
+
+static void stub(void *userdata) { (void)userdata; }
+
+//
+//
+//
+
+static void stub_painter(cheese_t *cheese, const cheese_style_t *style,
+                         const cheese_border_ring_t *ring, f32 x, f32 y, f32 w,
+                         f32 h, void *userdata) {
+  (void)cheese;
+  (void)style;
+  (void)ring;
+  (void)x;
+  (void)y;
+  (void)w;
+  (void)h;
+  (void)userdata;
+}
+
+//
+//
+//
+
+static cheese_renderer_t g_renderer = {
+    .flush_deferred = stub,
+    .flush_draws = stub,
+};
+
+int main(void) {
+  arena_t *frame = arena_new(MiB(16), MiB(1));
+
+  cheese_t cheese = cheese_default(frame);
+  cheese_input_t input = {.mouse_x = 1000.0f, .mouse_y = 1000.0f};
+
+  cheese_theme_t dark = cheese_theme_dark();
+  cheese_theme_apply(&cheese, &dark);
+  cheese_begin(&cheese, frame, null, &g_renderer, input, 0.016f);
+
+  cheese_style_t got;
+
+  cheese_style_t button = cheese_style_new();
+  cheese_style_set_bg_color(&button, 0xFF123456);
+  cheese_theme_rule_t rows[] = {
+      {.class_name = CHEESE_CLASS_BUTTON, .style = button},
+  };
+  cheese_theme_apply_rules(&cheese, rows, 1);
+  cheese_style_resolve(&cheese, &got, CHEESE_CLASS_BUTTON);
+  assert(got.bg_color == 0xFF123456 &&
+         "a consumer class row overrides the built-in row");
+
+  cheese_style_t role = cheese_style_new();
+  cheese_style_set_bg_color(&role, 0xFF654321);
+  cheese_theme_rule_t role_rows[] = {
+      {.class_name = "consumer/button",
+       .role = CHEESE_ROLE_BUTTON,
+       .style = role},
+  };
+  cheese_theme_apply_rules(&cheese, role_rows, 1);
+  cheese_style_resolve_scoped(&cheese, &got, CHEESE_ROLE_BUTTON, null, null);
+  assert(got.bg_color == 0xFF654321 &&
+         "a consumer role row reaches a bare widget");
+
+  cheese_style_t base = cheese_style_new();
+  cheese_style_set_text_color(&base, 0xFFABCDEF);
+  cheese_theme_rule_t base_rows[] = {
+      {.class_name = null, .style = base},
+  };
+  cheese_theme_apply_rules(&cheese, base_rows, 1);
+  cheese_style_resolve(&cheese, &got, null);
+  assert(got.text_color == 0xFFABCDEF &&
+         "a null-class row replaces the base style");
+
+  cheese_style_t first = cheese_style_new();
+  cheese_style_set_bg_color(&first, 0xFF111111);
+  cheese_style_t second = cheese_style_new();
+  cheese_style_set_bg_color(&second, 0xFF222222);
+  cheese_theme_rule_t dup_rows[] = {
+      {.class_name = CHEESE_CLASS_TABS, .style = first},
+      {.class_name = CHEESE_CLASS_TABS, .style = second},
+  };
+  cheese_theme_apply_rules(&cheese, dup_rows, 2);
+  cheese_style_resolve(&cheese, &got, CHEESE_CLASS_TABS);
+  assert(got.bg_color == 0xFF222222 && "the later row for a class wins");
+
+  cheese_style_t rejected = cheese_style_new();
+  cheese_style_set_bg_color(&rejected, 0xFF000001);
+  cheese_style_prop_set_border_painter(
+      &cheese, &rejected,
+      (cheese_border_painter_t){.draw = stub_painter, .userdata = null});
+  cheese_theme_rule_t rejected_rows[] = {
+      {.class_name = CHEESE_CLASS_CHECKBOX, .style = rejected},
+  };
+  cheese_theme_apply_rules(&cheese, rejected_rows, 1);
+  cheese_style_resolve(&cheese, &got, CHEESE_CLASS_CHECKBOX);
+  assert(got.bg_color == dark.surface_variant &&
+         "a rule carrying a border painter is rejected");
+
+  cheese_style_t custom = cheese_style_new();
+  cheese_style_prop_set_paint(
+      &cheese, &custom, cheese.core_props.bg_paint,
+      (cheese_paint_t){.kind = CHEESE_PAINT_CUSTOM, .custom = null});
+  cheese_theme_rule_t custom_rows[] = {
+      {.class_name = CHEESE_CLASS_LIST, .style = custom},
+  };
+  cheese_theme_apply_rules(&cheese, custom_rows, 1);
+  cheese_style_resolve(&cheese, &got, CHEESE_CLASS_LIST);
+  assert(!cheese_style_prop_get(&got, cheese.core_props.bg_paint, null) &&
+         "a rule carrying a custom paint is rejected");
+
+  cheese_style_t gradient = cheese_style_new();
+  cheese_style_prop_set_gradient(&cheese, &gradient,
+                                 cheese.core_props.bg_gradient,
+                                 cheese_gradient_solid(0xFF010203));
+  cheese_theme_rule_t gradient_rows[] = {
+      {.class_name = CHEESE_CLASS_LIST, .style = gradient},
+  };
+  cheese_theme_apply_rules(&cheese, gradient_rows, 1);
+  cheese_style_resolve(&cheese, &got, CHEESE_CLASS_LIST);
+  assert(cheese_style_prop_get_gradient(&got, cheese.core_props.bg_gradient,
+                                        cheese_gradient_solid(0))
+                 .top_left == 0xFF010203 &&
+         "a data-shaped pointer property is allowed in a rule");
+
+  cheese_end(&cheese);
+
+  arena_free(frame);
+  return 0;
+}

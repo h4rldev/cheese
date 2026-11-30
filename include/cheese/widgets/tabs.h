@@ -41,6 +41,18 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
 
 /**
  * @brief A tab bar placed by the current layout, filling its width.
+ * @details Places the bar with the current layout and draws it like
+ * @ref cheese_tab_bar.
+ *
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit.
+ * @param selected The i32 selection binding.
+ * @param labels The tab labels.
+ * @param count Number of tabs.
+ * @param font The font to render with.
+ *
+ * @return The (possibly changed) selection.
  *
  * @see cheese_tab_bar
  */
@@ -56,9 +68,9 @@ i32 cheese_tab_bar_auto(cheese_t *cheese, const cstr *classes,
 /**
  * @brief Set the selected tab's gradient.
  * @details Sets the widget-owned `"tabs/selected/gradient"` property on
- * @p style; the selected tab's background draws it instead of its flat colour.
+ * @p style; the selected tab's background draws it instead of its flat color.
  * Hover and unselected tabs keep the core `"bg/gradient"`, so a background
- * gradient never colours the selected tab. The gradient spans the tab rect.
+ * gradient never colors the selected tab. The gradient spans the tab rect.
  *
  * @param cheese The cheese context.
  * @param style The style to write.
@@ -66,5 +78,85 @@ i32 cheese_tab_bar_auto(cheese_t *cheese, const cstr *classes,
  */
 void cheese_tabs_set_selected_gradient(cheese_t *cheese, cheese_style_t *style,
                                        cheese_gradient_t gradient);
+
+//
+//
+//
+
+/**
+ * @brief Set the selected tab's background opacity.
+ * @details Sets the widget-owned `"tabs/selected/opacity"` property on
+ * @p style. It falls back to the core `"opacity"` when absent.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The opacity multiplier.
+ */
+void cheese_tabs_set_selected_opacity(cheese_t *cheese, cheese_style_t *style,
+                                      f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Set the unselected tabs' background opacity.
+ * @details Sets the widget-owned `"tabs/background/opacity"` property on
+ * @p style. It falls back to the core `"opacity"` when absent.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The opacity multiplier.
+ */
+void cheese_tabs_set_background_opacity(cheese_t *cheese, cheese_style_t *style,
+                                        f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Set the minimum tab width.
+ * @details Sets the widget-owned `"tabs/tab/min_width"` property on @p style.
+ * Tabs never shrink below it; the default is 24.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param min_width The minimum width in logical pixels.
+ */
+void cheese_tabs_set_tab_min_width(cheese_t *cheese, cheese_style_t *style,
+                                   f32 min_width);
+
+//
+//
+//
+
+/**
+ * @brief Set the selected-tab indicator height.
+ * @details Sets the widget-owned `"tabs/indicator/height"` property on
+ * @p style. The indicator sits on the tab's bottom edge; the default is 2.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param height The indicator height in logical pixels.
+ */
+void cheese_tabs_set_indicator_height(cheese_t *cheese, cheese_style_t *style,
+                                      f32 height);
+
+//
+//
+//
+
+/**
+ * @brief Set the selected-tab indicator color.
+ * @details Sets the widget-owned `"tabs/indicator/color"` property on
+ * @p style. It falls back to the resolved `"focus_ring/color"` (or white).
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The indicator color.
+ */
+void cheese_tabs_set_indicator_color(cheese_t *cheese, cheese_style_t *style,
+                                     cheese_color_t color);
 
 #endif // !CHEESE_WIDGETS_TABS_H

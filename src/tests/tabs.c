@@ -46,9 +46,9 @@ static const cstr *g_labels[] = {"One", "Two", "Three"};
 static i32 frame(cheese_t *cheese, arena_t *arena, cheese_state_t *selected,
                  cheese_input_t input) {
   cheese_begin(cheese, arena, null, &g_renderer, input, 0.016f);
-  i32 value = cheese_tab_bar(cheese, null, (cheese_semantics_t){.key = "tabs"},
-                             0.0f, 0.0f, 200.0f, 30.0f,
-                             cheese_val_state(selected), g_labels, 3, null);
+  i32 value = cheese_tab_bar(
+      cheese, null, (cheese_semantics_t){.key = "tabs"}, 0.0f, 0.0f, 200.0f,
+      30.0f, cheese_val_state(selected), g_labels, 3, null);
   cheese_end(cheese);
   return value;
 }

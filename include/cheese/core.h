@@ -13,9 +13,12 @@
 #include <cheese/core/input.h>
 #include <cheese/core/layout.h>
 #include <cheese/core/overlay.h>
+#include <cheese/core/scroll.h>
 #include <cheese/core/selection.h>
 #include <cheese/core/semantics.h>
+#include <cheese/core/shortcut.h>
 #include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 #include <cheese/core/utf8.h>
 
 /***********************************/

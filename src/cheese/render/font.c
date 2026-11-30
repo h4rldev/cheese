@@ -4,7 +4,6 @@
 #include <stdlib.h>
 
 #include <ft2build.h>
-#include <threads.h>
 
 #include FT_MODULE_H
 #include FT_FREETYPE_H
@@ -19,6 +18,8 @@
 
 #include <cheese/log.h>
 #include <cheese/types.h>
+
+#include <cheese/core/utf8.h>
 
 #include <cheese/render/atlas.h>
 #include <cheese/render/font.h>
@@ -43,6 +44,15 @@ typedef struct {
 //
 //
 
+/**
+ * @brief `qsort` comparator ordering glyph entries by glyph id.
+ *
+ * @param a First entry pointer.
+ * @param b Second entry pointer.
+ *
+ * @return Negative, zero or positive per the usual comparator contract.
+ */
+
 static int compare_glyph_entry(const void *a, const void *b) {
   const cheese_glyph_entry_t *const *pa = a;
   const cheese_glyph_entry_t *const *pb = b;
@@ -54,6 +64,15 @@ static int compare_glyph_entry(const void *a, const void *b) {
 //
 //
 //
+
+/**
+ * @brief `qsort` comparator ordering glyphs tallest first.
+ *
+ * @param a First entry pointer.
+ * @param b Second entry pointer.
+ *
+ * @return Negative, zero or positive per the usual comparator contract.
+ */
 
 static int compare_glyph_height_desc(const void *a, const void *b) {
   const cheese_glyph_entry_t *ga = *(const cheese_glyph_entry_t **)a;
@@ -104,6 +123,19 @@ cheese_variant_find_entry(cheese_font_size_variant_t *variant, u32 id) {
 //
 //
 
+/**
+ * @brief Copy a glyph's temporary bitmap into the variant atlas.
+ * @details Raster atlases store white RGB with the coverage in alpha; SDF
+ * atlases store the single-channel distance field. A blank glyph is a no-op.
+ *
+ * @param variant The size variant owning the atlas.
+ * @param renderer The renderer to upload through.
+ * @param entry The glyph whose temporary bitmap is packed.
+ *
+ * @return True on success or for a blank glyph, false when the atlas cannot
+ * allocate room.
+ */
+
 static b32 cheese_atlas_try_insert(cheese_font_size_variant_t *variant,
                                    cheese_renderer_t *renderer,
                                    cheese_glyph_entry_t *entry) {
@@ -142,12 +174,29 @@ static b32 cheese_atlas_try_insert(cheese_font_size_variant_t *variant,
   entry->glyph.u1 = (f32)(rect.x + (i32)gw) / (f32)variant->atlas_width;
   entry->glyph.v1 = (f32)(rect.y + (i32)gh) / (f32)variant->atlas_height;
 
+  variant->glyphs_added = true;
   return true;
 }
 
 //
 //
 //
+
+/**
+ * @brief Load, rasterize and cache one glyph in a variant.
+ * @details Raster variants use light hinting so the i-dot stays centred; SDF
+ * variants render into a distance field instead. The cache stays sorted by
+ * glyph id.
+ *
+ * @param variant The size variant to cache into.
+ * @param ft_face The FreeType face supplying the glyph.
+ * @param arena The persistent arena for the entry.
+ * @param bitmap_arena The scratch arena holding the coverage bitmap.
+ * @param id The glyph id.
+ * @param is_notdef Whether this is the face's `.notdef` glyph.
+ *
+ * @return True when the glyph was loaded or already cached.
+ */
 
 static b32 cheese_variant_load_and_cache_glyph(
     cheese_font_size_variant_t *variant, ft_face_t ft_face, arena_t *arena,
@@ -158,7 +207,10 @@ static b32 cheese_variant_load_and_cache_glyph(
     return true;
 
   ft_error_t ft_error;
-  u32 load_flags = variant->sdf ? FT_LOAD_DEFAULT : FT_LOAD_RENDER;
+  // Light hinting leaves horizontal positions unquantized; the i-dot stays
+  // centred over its stem instead of shifting a pixel left at raster sizes.
+  u32 load_flags =
+      variant->sdf ? FT_LOAD_DEFAULT : (FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT);
   if ((ft_error = FT_Load_Glyph(ft_face, id, load_flags)) != 0) {
     cheese_log_error("Failed to load glyph %u: %s", id,
                      FT_Error_String(ft_error));
@@ -204,14 +256,26 @@ static b32 cheese_variant_load_and_cache_glyph(
   qsort(variant->glyphs, da_len(variant->glyphs),
         sizeof(cheese_glyph_entry_t *), compare_glyph_entry);
 
-  variant->atlas_dirty = true;
-
   return true;
 }
 
 //
 //
 //
+
+/**
+ * @brief Find the lowest skyline position that fits a glyph.
+ *
+ * @param sl The skyline nodes.
+ * @param sl_len Number of nodes.
+ * @param pad Padding around the glyph.
+ * @param w Atlas width.
+ * @param h Atlas height.
+ * @param gw Glyph width.
+ * @param gh Glyph height.
+ * @param best_x Out: the chosen x, or -1 when nothing fits.
+ * @param best_y Out: the chosen y.
+ */
 
 static inline void get_best(skyline_node_t *sl, u32 sl_len, u32 pad, u32 w,
                             u32 h, i32 gw, i32 gh, i32 *best_x, i32 *best_y) {
@@ -238,6 +302,26 @@ static inline void get_best(skyline_node_t *sl, u32 sl_len, u32 pad, u32 w,
 //
 //
 //
+
+/**
+ * @brief Pack a variant's glyphs into an atlas bitmap with a skyline packer.
+ * @details Sizes the atlas from the total glyph area, doubling a dimension
+ * while it is too small, then writes the packed coverage and reports the final
+ * skyline for incremental inserts.
+ *
+ * @param entries The glyph entries, tallest first.
+ * @param count Number of entries.
+ * @param sdf Whether the glyphs are distance fields (single channel).
+ * @param min_dim The minimum atlas width/height, or 0.
+ * @param out_width Out: the atlas width.
+ * @param out_height Out: the atlas height.
+ * @param out_pixels Out: the packed pixels, owned by @p arena.
+ * @param arena The arena for the pixel buffer.
+ * @param out_skyline Out: the resulting skyline nodes.
+ * @param out_skyline_len Out: the number of skyline nodes.
+ *
+ * @return True when every glyph was placed.
+ */
 
 static b32 cheese_skyline_pack(cheese_glyph_entry_t **entries, u64 count,
                                b32 sdf, u32 min_dim, u32 *out_width,
@@ -375,6 +459,16 @@ pack_again:
 //
 //
 
+/**
+ * @brief Build and upload a variant's atlas from its cached glyphs.
+ *
+ * @param renderer The renderer receiving the atlas texture.
+ * @param variant The size variant to build.
+ * @param arena The arena for the packed pixels.
+ *
+ * @return True on success.
+ */
+
 static b32 cheese_build_atlas(cheese_renderer_t *renderer,
                               cheese_font_size_variant_t *variant,
                               arena_t *arena) {
@@ -395,6 +489,16 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
   qsort(variant->glyphs, da_len(variant->glyphs),
         sizeof(cheese_glyph_entry_t *), compare_glyph_entry);
 
+  i32 texture_id = renderer->create_texture(
+      renderer->userdata, atlas_width, atlas_height,
+      variant->sdf ? CHEESE_TEXTURE_R8 : CHEESE_TEXTURE_RGBA8, atlas_data);
+  if (texture_id <= 0) {
+    cheese_log_error("cheese_build_atlas: Failed to create font atlas texture "
+                     "with size %ux%u",
+                     atlas_width, atlas_height);
+    return false;
+  }
+
   variant->free_rects = null;
   da_new(variant->arena, variant->free_rects, 16);
   for (u32 i = 0; i < skyline_len; i++) {
@@ -405,16 +509,6 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
       cheese_rect_t free = {x0, y, (u32)(x1 - x0), atlas_height - (u32)y};
       da_append(variant->arena, variant->free_rects, free);
     }
-  }
-
-  i32 texture_id = renderer->create_texture(
-      renderer->userdata, atlas_width, atlas_height,
-      variant->sdf ? CHEESE_TEXTURE_R8 : CHEESE_TEXTURE_RGBA8, atlas_data);
-  if (texture_id <= 0) {
-    cheese_log_error("cheese_build_atlas: Failed to create font atlas texture "
-                     "with size %ux%u",
-                     atlas_width, atlas_height);
-    return false;
   }
 
   cheese_log_debug("cheese_build_atlas: Created font atlas texture with id %d",
@@ -435,48 +529,411 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
 //
 //
 
-static void cheese_font_build_sdf_variant(cheese_font_t *font) {
-  u32 base = font->default_size ? font->default_size : CHEESE_SDF_BASE_SIZE;
+/**
+ * @brief Returns how many faces the font has, primary included.
+ *
+ * @param font The font.
+ *
+ * @return The face count (>= 1 once loaded), zero for a null font.
+ */
+static u32 cheese_font_face_count(const cheese_font_t *font) {
+  return font ? (u32)da_len(font->faces) : 0;
+}
 
-  cheese_font_size_variant_t *var =
+//
+//
+//
+
+/**
+ * @brief Resolves a face index to its FreeType face.
+ * @details Index 0 is the primary face; 1 and up are the faces in the order
+ * they were added. An out-of-range index resolves to the primary face.
+ *
+ * @param font The font.
+ * @param face_index The face to resolve.
+ *
+ * @return The FreeType face.
+ */
+static ft_face_t cheese_font_face(const cheese_font_t *font, u32 face_index) {
+  if (face_index >= cheese_font_face_count(font))
+    return font->ft_face;
+  return font->faces[face_index].ft_face;
+}
+
+//
+//
+//
+
+/**
+ * @brief Picks the face nearest a requested style.
+ * @details Compares declared weight distance and adds a large penalty for an
+ * italic mismatch, so a normal request never takes an italic face over a
+ * weight difference. Ties go to the earlier face.
+ *
+ * @param font The font.
+ * @param weight The requested numeric weight.
+ * @param italic The requested slant.
+ *
+ * @return The index of the best face.
+ */
+static u32 cheese_font_pick_face(const cheese_font_t *font, f32 weight,
+                                 b32 italic) {
+  u32 best = 0;
+  f32 best_score = 0.0f;
+
+  u32 count = cheese_font_face_count(font);
+  for (u32 i = 0; i < count; i++) {
+    f32 score = font->faces[i].weight > weight ? font->faces[i].weight - weight
+                                               : weight - font->faces[i].weight;
+    if (font->faces[i].italic != italic)
+      score += 1000.0f;
+
+    if (i == 0 || score < best_score) {
+      best = i;
+      best_score = score;
+    }
+  }
+
+  return best;
+}
+
+//
+//
+//
+
+/**
+ * @brief Finds one face's variant at one pixel size.
+ *
+ * @param font The font.
+ * @param face_index The face the variant belongs to.
+ * @param font_size The variant's pixel size.
+ *
+ * @return The matching variant, or null when it has not been built.
+ */
+static cheese_font_size_variant_t *
+cheese_font_variant_at(cheese_font_t *font, u32 face_index, u32 font_size) {
+  for (u64 i = 0; i < da_len(font->variants); i++) {
+    cheese_font_size_variant_t *variant = font->variants[i];
+    if (variant->face_index == face_index && variant->font_size == font_size)
+      return variant;
+  }
+  return null;
+}
+
+//
+//
+//
+
+/**
+ * @brief Decodes the UTF-8 codepoint that starts at a byte offset.
+ * @details Returns 0 for an invalid lead byte or a truncated sequence, which
+ * callers treat as "no fallback lookup".
+ *
+ * @param text The UTF-8 text.
+ * @param offset The byte offset of the codepoint's first byte.
+ *
+ * @return The codepoint, or 0 when it cannot be decoded.
+ */
+static u32 cheese_font_codepoint_at(const string *text, u32 offset) {
+  if (!text || offset >= text->len)
+    return 0;
+
+  const u8 *bytes = text->base;
+  u8 lead = bytes[offset];
+  if (lead < 0x80)
+    return lead;
+
+  u32 codepoint;
+  u32 continuation;
+  if ((lead & 0xE0) == 0xC0) {
+    codepoint = lead & 0x1F;
+    continuation = 1;
+  } else if ((lead & 0xF0) == 0xE0) {
+    codepoint = lead & 0x0F;
+    continuation = 2;
+  } else if ((lead & 0xF8) == 0xF0) {
+    codepoint = lead & 0x07;
+    continuation = 3;
+  } else
+    return 0;
+
+  if (offset + continuation >= text->len)
+    return 0;
+
+  for (u32 i = 1; i <= continuation; i++)
+    codepoint = (codepoint << 6) | (bytes[offset + i] & 0x3F);
+  return codepoint;
+}
+
+//
+//
+//
+
+/**
+ * @brief Resolves one shaped glyph to the face that supplies it.
+ * @details A glyph the active face maps resolves to that active face with its
+ * shaped advance. A `.notdef` (glyph id 0) decodes the cluster's codepoint and
+ * takes the first face in declaration order whose cmap maps it, with that
+ * face's HarfBuzz advance. Fallback is style-blind: a styled run falls back to
+ * whatever face covers the glyph, so declare styled coverage faces first when
+ * that matters. When no face maps it the `.notdef` result is returned
+ * unchanged.
+ *
+ * @param font The font; its faces are searched in declaration order.
+ * @param text The shaped UTF-8 text.
+ * @param info The glyph's shaped info.
+ * @param pos The glyph's shaped position.
+ *
+ * @pre @p font has an active variant.
+ *
+ * @return The glyph id, face index and horizontal advance to use.
+ */
+static cheese_glyph_override_t
+cheese_font_resolve_glyph(cheese_font_t *font, const string *text,
+                          const hb_glyph_info_t *info,
+                          const hb_glyph_position_t *pos) {
+  u32 active_face = font->active_variant->face_index;
+  cheese_glyph_override_t override = {
+      .glyph_id = info->codepoint,
+      .face_index = active_face,
+      .advance = (f32)pos->x_advance / 64.0f,
+  };
+
+  u32 face_count = cheese_font_face_count(font);
+  if (info->codepoint != 0 || face_count == 0)
+    return override;
+
+  u32 codepoint = cheese_font_codepoint_at(text, info->cluster);
+  if (!codepoint)
+    return override;
+
+  for (u32 face_index = 0; face_index < face_count; face_index++) {
+    u32 glyph_id =
+        FT_Get_Char_Index(cheese_font_face(font, face_index), codepoint);
+    if (!glyph_id)
+      continue;
+
+    cheese_font_size_variant_t *variant = cheese_font_variant_at(
+        font, face_index, font->active_variant->font_size);
+    if (!variant)
+      continue;
+
+    override.glyph_id = glyph_id;
+    override.face_index = face_index;
+    override.advance =
+        (f32)hb_font_get_glyph_h_advance(variant->hb_font, glyph_id) / 64.0f;
+    return override;
+  }
+
+  return override;
+}
+
+//
+//
+//
+
+/**
+ * @brief Builds and appends one variant of one face at one pixel size.
+ * @details Rasterises the base glyphs into a fresh atlas. A primary-face
+ * variant also becomes the active variant and, in SDF mode, the font's base
+ * metrics.
+ *
+ * @param font The font.
+ * @param face_index The face to build for; 0 is the primary face.
+ * @param font_size The pixel size to rasterise at.
+ * @param sdf Whether the atlas is signed-distance (one base size) or raster.
+ *
+ * @return The new variant, or null when its atlas could not be built.
+ */
+static cheese_font_size_variant_t *
+cheese_font_variant_create(cheese_font_t *font, u32 face_index, u32 font_size,
+                           b32 sdf) {
+  ft_face_t face = cheese_font_face(font, face_index);
+
+  cheese_font_size_variant_t *variant =
       arena_alloc_zeroed(font->arena, cheese_font_size_variant_t, 1);
-  var->font_size = base;
-  var->arena = font->arena;
-  var->sdf = true;
+  variant->font_size = font_size;
+  variant->face_index = face_index;
+  variant->arena = font->arena;
+  variant->sdf = sdf;
 
-  FT_Set_Pixel_Sizes(font->ft_face, 0, base);
-  var->hb_font = hb_ft_font_create(font->ft_face, NULL);
-  var->ascender = font->ft_face->size->metrics.ascender >> 6;
-  var->descender = font->ft_face->size->metrics.descender >> 6;
-  var->line_height = font->ft_face->size->metrics.height >> 6;
-  var->atlas_dirty = true;
+  FT_Set_Pixel_Sizes(face, 0, font_size);
+  variant->hb_font = hb_ft_font_create(face, NULL);
+  variant->ascender = face->size->metrics.ascender >> 6;
+  variant->descender = face->size->metrics.descender >> 6;
+  variant->line_height = face->size->metrics.height >> 6;
+  variant->atlas_dirty = true;
 
-  font->base_size = base;
-  font->base_ascender = var->ascender;
-  font->base_descender = var->descender;
-  font->base_line_height = var->line_height;
-
-  da_new(font->arena, var->glyphs, 64);
-  da_new(font->arena, var->free_rects, 16);
+  da_new(font->arena, variant->glyphs, 64);
+  da_new(font->arena, variant->free_rects, 16);
 
   arena_clear(font->scratch);
 
-  u32 nd = FT_Get_Char_Index(font->ft_face, 0);
-  cheese_variant_load_and_cache_glyph(var, font->ft_face, font->arena,
-                                      font->scratch, nd, true);
+  u32 notdef = FT_Get_Char_Index(face, 0);
+  cheese_variant_load_and_cache_glyph(variant, face, font->arena, font->scratch,
+                                      notdef, true);
 
-  if (!cheese_build_atlas(font->renderer, var, font->scratch)) {
-    cheese_log_error("cheese_font_build_sdf_variant: Failed to build atlas");
-    return;
+  if (!sdf)
+    for (u32 codepoint = 32; codepoint <= 255; codepoint++) {
+      u32 glyph_id = FT_Get_Char_Index(face, codepoint);
+      if (glyph_id)
+        cheese_variant_load_and_cache_glyph(variant, face, font->arena,
+                                            font->scratch, glyph_id, false);
+    }
+
+  if (!cheese_build_atlas(font->renderer, variant, font->scratch)) {
+    cheese_log_error("cheese_font_variant_create: Failed to build the atlas "
+                     "of face %u at %upx",
+                     face_index, font_size);
+    return null;
   }
-  var->atlas_dirty = false;
+  variant->atlas_dirty = false;
 
-  da_append(font->arena, font->variants, var);
-  hb_font_set_scale(var->hb_font, base * 64, base * 64);
-  font->active_variant = var;
-  cheese_log_debug("cheese_font_build_sdf_variant: Base atlas at %upx (%llu "
-                   "glyphs)",
-                   base, (u64)da_len(var->glyphs));
+  da_append(font->arena, font->variants, variant);
+  hb_font_set_scale(variant->hb_font, font_size * 64, font_size * 64);
+
+  if (face_index == 0) {
+    font->active_variant = variant;
+
+    if (sdf) {
+      font->base_size = font_size;
+      font->base_ascender = variant->ascender;
+      font->base_descender = variant->descender;
+      font->base_line_height = variant->line_height;
+    }
+  }
+
+  cheese_log_debug("cheese_font_variant_create: Face %u at %upx with %llu "
+                   "glyphs",
+                   face_index, font_size, (u64)da_len(variant->glyphs));
+  return variant;
+}
+
+//
+//
+//
+
+/**
+ * @brief Builds the SDF variant of every face at the base size.
+ * @details The base size is the requested default size, never below
+ * @ref CHEESE_SDF_BASE_SIZE. Each face's atlas is built once and scaled.
+ *
+ * @param font The font.
+ */
+static void cheese_font_build_sdf_variant(cheese_font_t *font) {
+  u32 base = font->default_size > CHEESE_SDF_BASE_SIZE ? font->default_size
+                                                       : CHEESE_SDF_BASE_SIZE;
+
+  u32 face_count = cheese_font_face_count(font);
+  for (u32 face_index = 0; face_index < face_count; face_index++)
+    cheese_font_variant_create(font, face_index, base, true);
+}
+
+//
+//
+//
+
+/**
+ * @brief Returns one face's atlas entry for a glyph, loading it if needed.
+ * @details Looks the glyph up in the face's variant at the active size, loads
+ * and caches it from that face when missing, and inserts it into the face's
+ * atlas. When the glyph is unavailable the face's `.notdef` entry is returned
+ * instead.
+ *
+ * @param font The font.
+ * @param face_index The face that should supply the glyph.
+ * @param glyph_id The glyph index within that face.
+ *
+ * @pre @p font has an active variant.
+ *
+ * @return The entry, or null when the face has no variant or no `.notdef`.
+ */
+static cheese_glyph_entry_t *
+cheese_font_entry_face(cheese_font_t *font, u32 face_index, u32 glyph_id) {
+  cheese_font_size_variant_t *variant =
+      cheese_font_variant_at(font, face_index, font->active_variant->font_size);
+  if (!variant)
+    return null;
+
+  ft_face_t face = cheese_font_face(font, face_index);
+
+  cheese_glyph_entry_t *entry = cheese_variant_find_entry(variant, glyph_id);
+  if (entry)
+    return entry;
+
+  if (cheese_variant_load_and_cache_glyph(variant, face, font->arena,
+                                          font->scratch, glyph_id, false)) {
+    entry = cheese_variant_find_entry(variant, glyph_id);
+    if (entry) {
+      if (cheese_atlas_try_insert(variant, font->renderer, entry))
+        return entry;
+      variant->atlas_dirty = true;
+      font->active_variant->atlas_dirty = true;
+    }
+  }
+
+  u32 notdef = FT_Get_Char_Index(face, 0);
+  if (notdef && glyph_id != notdef) {
+    entry = cheese_variant_find_entry(variant, notdef);
+
+    if (!entry && cheese_variant_load_and_cache_glyph(
+                      variant, face, font->arena, font->scratch, notdef, true))
+      entry = cheese_variant_find_entry(variant, notdef);
+
+    if (entry)
+      return entry;
+  }
+
+  return null;
+}
+
+//
+//
+//
+
+/**
+ * @brief Resolves the script of @p text from its first strong codepoint.
+ * @details Walks the UTF-8 codepoints in order and returns the script of the
+ * first one that is neither common, inherited nor unknown. Text made only of
+ * those resolves to common script.
+ *
+ * @param text The UTF-8 text to inspect.
+ *
+ * @return The script as an @c hb_script_t tag, or 0 for common script.
+ */
+static u32 cheese_font_script_for(const string *text) {
+  hb_unicode_funcs_t *funcs = hb_unicode_funcs_get_default();
+  for (u32 i = 0; i < (u32)text->len;
+       i = cheese_utf8_next((const cstr *)text->base, (u32)text->len, i)) {
+    u32 codepoint = cheese_font_codepoint_at(text, i);
+    hb_script_t script = hb_unicode_script(funcs, codepoint);
+    if (script != HB_SCRIPT_COMMON && script != HB_SCRIPT_INHERITED &&
+        script != HB_SCRIPT_UNKNOWN)
+      return (u32)script;
+  }
+  return 0;
+}
+
+//
+//
+//
+
+/**
+ * @brief Resolves the script override the next run is shaped with.
+ * @details A run shaped right-to-left resolves the script of its first strong
+ * codepoint, so a joined script such as Arabic shapes with its own joins;
+ * every other run keeps the legacy common-script path.
+ *
+ * @param font The font whose requested direction selects the path.
+ * @param text The UTF-8 text to shape.
+ *
+ * @return The script as an @c hb_script_t tag, or 0 for the legacy path.
+ */
+static u32 cheese_font_shape_script(const cheese_font_t *font,
+                                    const string *text) {
+  if (font->direction != CHEESE_TEXT_DIRECTION_RTL)
+    return 0;
+  return cheese_font_script_for(text);
 }
 
 //
@@ -485,54 +942,75 @@ static void cheese_font_build_sdf_variant(cheese_font_t *font) {
 
 /**
  * @brief Shapes @p text into a fresh HarfBuzz buffer.
- * @details Configures the buffer as left-to-right, common-script, English,
- * runs HarfBuzz once and returns the buffer through @p out. The caller owns it
- * and must destroy it.
+ * @details Shapes left-to-right with common script and English language,
+ * the legacy path every measurement uses, unless the font requests
+ * right-to-left shaping or a script override is given. The caller owns the
+ * returned buffer and must destroy it.
  *
  * @param font The font to shape with.
  * @param text The UTF-8 text to shape.
+ * @param script_override An @c hb_script_t tag to shape with, or 0 to use
+ * common script.
  * @param out Receives the shaped buffer.
+ *
  * @pre @p font has an active variant with a HarfBuzz font.
  */
 static void cheese_font_shape_buffer(cheese_font_t *font, const string *text,
-                                     hb_buffer_t **out) {
+                                     u32 script_override, hb_buffer_t **out) {
   hb_buffer_t *buf = hb_buffer_create();
   hb_buffer_add_utf8(buf, (const cstr *)text->base, (int)text->len, 0, -1);
-  hb_buffer_set_direction(buf, HB_DIRECTION_LTR);
-  hb_buffer_set_script(buf, HB_SCRIPT_COMMON);
+  b32 rtl = font->direction == CHEESE_TEXT_DIRECTION_RTL;
+  hb_buffer_set_direction(buf, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
+  hb_buffer_set_script(buf, script_override ? (hb_script_t)script_override
+                                            : HB_SCRIPT_COMMON);
   hb_buffer_set_language(buf, hb_language_from_string("en", -1));
   hb_shape(font->active_variant->hb_font, buf, NULL, 0);
   *out = buf;
 }
 
+//
+//
+//
+
 /**
- * @brief Accumulates a shaped run's advances into cumulative byte widths.
- * @details Walks the glyphs in cluster order, adding each advance as its byte
- * boundary is passed, so @c out[i] holds the width of the @c [0, i) prefix
- * scaled by @c font->scale. A substring's width is therefore
- * @c out[end] - out[start]. When @p out is null nothing is written.
+ * @brief Build cumulative byte widths from a shaped run.
+ * @details Walks byte offsets and consumes the glyphs that end at each offset,
+ * accumulating advances. One extra spacing is added per unique cluster.
  *
  * @param font The font the run was shaped with.
+ * @param text The text to build the widths for.
  * @param info Shaped glyph info.
  * @param pos Shaped glyph positions.
+ * @param overrides Glyph overrides for passed glyphs.
  * @param count Number of glyphs in @p info / @p pos.
  * @param len Length of the shaped text, in bytes.
  * @param out Receives @c len + 1 cumulative widths, or null to skip.
+ * @param spacing Extra logical pixels added after each cluster.
+ *
  * @return The total scaled width of the run.
  */
-static f32 cheese_font_fill_widths(cheese_font_t *font,
+static f32 cheese_font_fill_widths(cheese_font_t *font, const string *text,
                                    const hb_glyph_info_t *info,
-                                   const hb_glyph_position_t *pos, u32 count,
-                                   u32 len, f32 *out) {
+                                   const hb_glyph_position_t *pos,
+                                   const cheese_glyph_override_t *overrides,
+                                   u32 count, u32 len, f32 *out, f32 spacing) {
   f32 width = 0.0f;
+  f32 extra = 0.0f;
   u32 g = 0;
   for (u32 i = 0; i <= len; i++) {
-    while (g < count && info[g].cluster < i)
-      width += (f32)pos[g++].x_advance / 64.0f;
+    while (g < count && info[g].cluster < i) {
+      if (g == 0 || info[g].cluster != info[g - 1].cluster)
+        extra += spacing;
+      width += overrides
+                   ? overrides[g].advance
+                   : cheese_font_resolve_glyph(font, text, &info[g], &pos[g])
+                         .advance;
+      g++;
+    }
     if (out)
-      out[i] = width * font->scale;
+      out[i] = width * font->scale + extra;
   }
-  return width * font->scale;
+  return width * font->scale + extra;
 }
 
 /**
@@ -547,34 +1025,51 @@ static f32 cheese_font_fill_widths(cheese_font_t *font,
  * @param x Pen origin x, in pixels.
  * @param y Pen origin y (baseline), in pixels.
  * @param scale Extra scale multiplied with @c font->scale.
- * @param color Colour passed to every emitted quad.
+ * @param color Color passed to every emitted quad.
  * @param emit Receiver for each quad.
  * @param userdata Opaque pointer forwarded to @p emit.
  */
-static void cheese_font_emit_run(cheese_font_t *font,
+static void cheese_font_emit_run(cheese_font_t *font, const string *text,
                                  const hb_glyph_info_t *info,
-                                 const hb_glyph_position_t *pos, u32 count,
-                                 f32 x, f32 y, f32 scale, cheese_color_t color,
+                                 const hb_glyph_position_t *pos,
+                                 const cheese_glyph_override_t *overrides,
+                                 u32 count, f32 x, f32 y, f32 scale,
+                                 cheese_color_t color,
                                  cheese_glyph_emit_fn emit, void *userdata) {
-  cheese_font_size_variant_t *variant = font->active_variant;
-
   f32 cursor_x = x;
   f32 cursor_y = y;
   f32 s = scale * (font->scale > 0.0f ? font->scale : 1.0f);
+  u32 active_face = font->active_variant->face_index;
 
   for (u32 i = 0; i < count; i++) {
-    f32 x_advance = (f32)pos[i].x_advance / 64.0f;
-    f32 y_advance = (f32)pos[i].y_advance / 64.0f;
-    f32 x_offset = (f32)pos[i].x_offset / 64.0f;
-    f32 y_offset = (f32)pos[i].y_offset / 64.0f;
+    cheese_glyph_override_t override =
+        overrides ? overrides[i]
+                  : cheese_font_resolve_glyph(font, text, &info[i], &pos[i]);
 
-    cheese_glyph_t *glyph = cheese_font_get_glyph(font, info[i].codepoint);
-    if (!glyph || glyph->width == 0 || glyph->height == 0) {
+    b32 cluster_end = i + 1 == count || info[i + 1].cluster != info[i].cluster;
+    f32 x_advance = override.advance;
+    f32 y_advance = (f32)pos[i].y_advance / 64.0f;
+    f32 x_offset = override.face_index == active_face
+                       ? (f32)pos[i].x_offset / 64.0f
+                       : 0.0f;
+    f32 y_offset = override.face_index == active_face
+                       ? (f32)pos[i].y_offset / 64.0f
+                       : 0.0f;
+
+    cheese_glyph_entry_t *entry =
+        cheese_font_entry_face(font, override.face_index, override.glyph_id);
+    cheese_font_size_variant_t *variant = cheese_font_variant_at(
+        font, override.face_index, font->active_variant->font_size);
+    if (!entry || !variant || entry->glyph.width == 0 ||
+        entry->glyph.height == 0) {
       cursor_x += x_advance * s;
       cursor_y += y_advance * s;
+      if (cluster_end)
+        cursor_x += font->letter_spacing;
       continue;
     }
 
+    cheese_glyph_t *glyph = &entry->glyph;
     cheese_glyph_quad_t quad = {
         .x = cursor_x + (glyph->bearing_x + x_offset) * s,
         .y = cursor_y - (glyph->bearing_y + y_offset) * s,
@@ -587,10 +1082,17 @@ static void cheese_font_emit_run(cheese_font_t *font,
         .texture_id = variant->atlas_texture_id,
         .color = color,
     };
+
+    if (font->glyph_filter.fn)
+      font->glyph_filter.fn(font->glyph_filter_cheese, &quad, i, count,
+                            font->glyph_filter.userdata);
+
     emit(userdata, &quad);
 
     cursor_x += x_advance * s;
     cursor_y += y_advance * s;
+    if (cluster_end)
+      cursor_x += font->letter_spacing;
   }
 }
 
@@ -602,8 +1104,10 @@ static void cheese_font_emit_run(cheese_font_t *font,
  * @param font The font to shape with.
  * @param text The UTF-8 text to measure.
  * @param out Receives @c text->len + 1 cumulative widths, or null to skip.
- * @return The total scaled width of @p text.
+ *
  * @pre @p font has an active variant.
+ *
+ * @return The total scaled width of @p text.
  */
 static f32 cheese_font_shape_widths(cheese_font_t *font, const string *text,
                                     f32 *out) {
@@ -614,17 +1118,23 @@ static f32 cheese_font_shape_widths(cheese_font_t *font, const string *text,
     return 0.0f;
 
   hb_buffer_t *buf;
-  cheese_font_shape_buffer(font, text, &buf);
+  u32 script = cheese_font_shape_script(font, text);
+  cheese_font_shape_buffer(font, text, script, &buf);
 
   u32 count;
   hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buf, &count);
   hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buf, &count);
 
-  f32 width = cheese_font_fill_widths(font, info, pos, count, len, out);
+  f32 width = cheese_font_fill_widths(font, text, info, pos, null, count, len,
+                                      out, font->metric_letter_spacing);
 
   hb_buffer_destroy(buf);
   return width;
 }
+
+//
+//
+//
 
 /**
  * @brief Returns the cached shape of @p text, shaping on a miss.
@@ -636,9 +1146,11 @@ static f32 cheese_font_shape_widths(cheese_font_t *font, const string *text,
  *
  * @param font The font to shape with; the cache is updated in place.
  * @param text The UTF-8 text to shape.
+ *
+ * @pre @p font has an active variant.
+ *
  * @return The cache entry, or null when @p text is too long or the cache is
  *         unavailable (the caller then shapes directly).
- * @pre @p font has an active variant.
  */
 static cheese_font_width_entry_t *cheese_font_run_cached(cheese_font_t *font,
                                                          const string *text) {
@@ -651,15 +1163,21 @@ static cheese_font_width_entry_t *cheese_font_run_cached(cheese_font_t *font,
 
   cheese_font_size_variant_t *variant = font->active_variant;
   f32 scale = font->scale;
+  u32 script = cheese_font_shape_script(font, text);
 
   u64 hash = 14695981039346656037ull;
   for (u32 i = 0; i < len; i++) {
     hash ^= (u8)text->base[i];
     hash *= 1099511628211ull;
   }
+
   hash ^= (u64)(uintptr_t)variant;
   hash *= 1099511628211ull;
   hash ^= (u64)(i64)(scale * 100000.0f);
+  hash *= 1099511628211ull;
+  hash ^= (u64)font->direction;
+  hash *= 1099511628211ull;
+  hash ^= (u64)script;
   hash *= 1099511628211ull;
 
   for (u32 i = 0; i < font->width_cache_count; i++) {
@@ -673,7 +1191,7 @@ static cheese_font_width_entry_t *cheese_font_run_cached(cheese_font_t *font,
   }
 
   hb_buffer_t *buf;
-  cheese_font_shape_buffer(font, text, &buf);
+  cheese_font_shape_buffer(font, text, script, &buf);
 
   u32 count;
   hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buf, &count);
@@ -681,13 +1199,10 @@ static cheese_font_width_entry_t *cheese_font_run_cached(cheese_font_t *font,
 
   u64 need =
       (u64)(len + 1) * sizeof(f32) + (len > 0 ? len : 1) +
-      (u64)count * (sizeof(hb_glyph_info_t) + sizeof(hb_glyph_position_t));
-  if (font->width_cache_bytes + need > CHEESE_FONT_WIDTH_CACHE_BUDGET) {
-    arena_clear(font->shape_arena);
-    font->width_cache_count = 0;
-    font->width_cache_next = 0;
-    font->width_cache_bytes = 0;
-  }
+      (u64)count * (sizeof(hb_glyph_info_t) + sizeof(hb_glyph_position_t) +
+                    sizeof(cheese_glyph_override_t));
+  if (font->width_cache_bytes + need > CHEESE_FONT_WIDTH_CACHE_BUDGET)
+    cheese_font_shape_cache_clear(font);
 
   cheese_font_width_entry_t *e;
   if (font->width_cache_count < CHEESE_FONT_WIDTH_CACHE_SLOTS) {
@@ -710,17 +1225,154 @@ static cheese_font_width_entry_t *cheese_font_run_cached(cheese_font_t *font,
       arena_alloc(font->shape_arena, hb_glyph_info_t, (count > 0 ? count : 1));
   e->pos = arena_alloc(font->shape_arena, hb_glyph_position_t,
                        (count > 0 ? count : 1));
+  e->overrides = arena_alloc(font->shape_arena, cheese_glyph_override_t,
+                             (count > 0 ? count : 1));
   e->glyph_count = count;
   font->width_cache_bytes += need;
 
   if (count > 0) {
     memcpy(e->info, info, (u64)count * sizeof(hb_glyph_info_t));
     memcpy(e->pos, pos, (u64)count * sizeof(hb_glyph_position_t));
+    for (u32 i = 0; i < count; i++)
+      e->overrides[i] =
+          cheese_font_resolve_glyph(font, text, &info[i], &pos[i]);
   }
-  cheese_font_fill_widths(font, info, pos, count, len, e->widths);
 
+  cheese_font_fill_widths(font, text, info, pos, e->overrides, count, len,
+                          e->widths, 0.0f);
   hb_buffer_destroy(buf);
   return e;
+}
+
+//
+//
+//
+
+/**
+ * @brief Count distinct clusters in a HarfBuzz glyph run.
+ *
+ * @param info The glyph infos.
+ * @param count Number of glyphs.
+ *
+ * @return The number of distinct clusters.
+ */
+
+static u32 cheese_font_cluster_count(const hb_glyph_info_t *info, u32 count) {
+  u32 clusters = 0;
+  for (u32 i = 0; i < count; i++)
+    if (i == 0 || info[i].cluster != info[i - 1].cluster)
+      clusters++;
+  return clusters;
+}
+
+//
+//
+//
+
+/**
+ * @brief Repacks and re-uploads one variant's atlas.
+ * @details Transactional: on failure the variant keeps its previous texture,
+ * dimensions, glyph positions and UVs.
+ *
+ * @param font The font the variant belongs to.
+ * @param variant The variant to rebuild; skipped when not dirty.
+ *
+ * @pre The caller holds @c g_atlas_rebuilding.
+ */
+static void cheese_font_rebuild_variant(cheese_font_t *font,
+                                        cheese_font_size_variant_t *variant) {
+  if (!variant || !variant->atlas_dirty)
+    return;
+
+  u32 old_texture = variant->atlas_texture_id;
+  u32 old_width = variant->atlas_width;
+  u32 old_height = variant->atlas_height;
+  u64 count = da_len(variant->glyphs);
+
+  cheese_glyph_atlas_save_t *saved = arena_alloc(
+      font->scratch, cheese_glyph_atlas_save_t, (count > 0 ? count : 1));
+  for (u64 i = 0; i < count; i++) {
+    cheese_glyph_entry_t *entry = variant->glyphs[i];
+    saved[i] = (cheese_glyph_atlas_save_t){
+        .entry = entry,
+        .atlas_x = entry->atlas_x,
+        .atlas_y = entry->atlas_y,
+        .u0 = entry->glyph.u0,
+        .v0 = entry->glyph.v0,
+        .u1 = entry->glyph.u1,
+        .v1 = entry->glyph.v1,
+    };
+  }
+
+  if (!cheese_build_atlas(font->renderer, variant, font->scratch)) {
+    for (u64 i = 0; i < count; i++) {
+      cheese_glyph_atlas_save_t *save = &saved[i];
+      save->entry->atlas_x = save->atlas_x;
+      save->entry->atlas_y = save->atlas_y;
+      save->entry->glyph.u0 = save->u0;
+      save->entry->glyph.v0 = save->v0;
+      save->entry->glyph.u1 = save->u1;
+      save->entry->glyph.v1 = save->v1;
+    }
+    variant->atlas_texture_id = old_texture;
+    variant->atlas_width = old_width;
+    variant->atlas_height = old_height;
+    arena_clear(font->scratch);
+    variant->atlas_dirty = false;
+    return;
+  }
+
+  if (old_texture > 0)
+    font->renderer->delete_texture(font->renderer->userdata, old_texture);
+
+  variant->atlas_dirty = false;
+}
+
+//
+//
+//
+
+/**
+ * @brief Build a direction-independent cumulative advance from a shaped run.
+ * @details Adds each glyph's advance at its cluster's first byte and one
+ * letter spacing per distinct cluster, then turns the per-cluster sums into a
+ * running prefix in place, so `out[b] - out[a]` is the advance of the logical
+ * byte range `[a,b)` whatever the run's shaping direction.
+ *
+ * @param font The font the run was shaped with; its metric letter spacing is
+ * added.
+ * @param text The shaped text.
+ * @param info Shaped glyph info.
+ * @param pos Shaped glyph positions.
+ * @param overrides Glyph overrides for passed glyphs, or null to resolve.
+ * @param count Number of glyphs in @p info / @p pos.
+ * @param len Length of the shaped text, in bytes.
+ * @param out Receives @c len + 1 cumulative advances.
+ */
+static void cheese_font_prefix_from_glyphs(
+    cheese_font_t *font, const string *text, const hb_glyph_info_t *info,
+    const hb_glyph_position_t *pos, const cheese_glyph_override_t *overrides,
+    u32 count, u32 len, f32 *out) {
+  for (u32 i = 0; i <= len; i++)
+    out[i] = 0.0f;
+
+  f32 spacing = font->metric_letter_spacing;
+  for (u32 g = 0; g < count; g++) {
+    f32 advance =
+        overrides
+            ? overrides[g].advance
+            : cheese_font_resolve_glyph(font, text, &info[g], &pos[g]).advance;
+    out[info[g].cluster] += advance * font->scale;
+    if (g == 0 || info[g].cluster != info[g - 1].cluster)
+      out[info[g].cluster] += spacing;
+  }
+
+  f32 running = 0.0f;
+  for (u32 i = 0; i <= len; i++) {
+    f32 delta = out[i];
+    out[i] = running;
+    running += delta;
+  }
 }
 
 //
@@ -732,7 +1384,7 @@ b32 cheese_font_system_init(void) {
     return true;
 
   ft_error_t error;
-  ft_uint_t sdf_spread = 8;
+  ft_uint_t sdf_spread = 2;
 
   if ((error = FT_Init_FreeType(&g_ft_library)) != 0) {
     cheese_log_error("Failed to initialize FreeType: %s",
@@ -758,36 +1410,12 @@ void cheese_font_system_destroy(void) {
 }
 
 void cheese_font_rebuild_atlas(cheese_font_t *font) {
-  cheese_font_size_variant_t *variant = font->active_variant;
-  if (!variant || !font->renderer || !font->arena) {
-    cheese_log_error(
-        "cheese_font_rebuild_atlas: Invalid font, renderer, or arena");
-    return;
-  }
-
-  if (!variant->atlas_dirty)
-    return;
-
-  if (g_atlas_rebuilding)
+  if (!font || !font->renderer || !font->scratch || g_atlas_rebuilding)
     return;
 
   g_atlas_rebuilding = true;
-
-  if (!variant->atlas_dirty)
-    return;
-
-  if (variant->atlas_texture_id) {
-    font->renderer->delete_texture(font->renderer->userdata,
-                                   variant->atlas_texture_id);
-    variant->atlas_texture_id = 0;
-  }
-
-  if (!cheese_build_atlas(font->renderer, variant, font->scratch)) {
-    cheese_log_error("cheese_font_rebuild_atlas: Failed to rebuild font atlas");
-    return;
-  }
-
-  variant->atlas_dirty = false;
+  for (u64 i = 0; i < da_len(font->variants); i++)
+    cheese_font_rebuild_variant(font, font->variants[i]);
   g_atlas_rebuilding = false;
 }
 
@@ -811,6 +1439,16 @@ void cheese_font_repopulate_default_glyphs(cheese_font_t *font) {
   }
 }
 
+void cheese_font_shape_cache_clear(cheese_font_t *font) {
+  if (!font || !font->shape_arena)
+    return;
+
+  arena_clear(font->shape_arena);
+  font->width_cache_count = 0;
+  font->width_cache_next = 0;
+  font->width_cache_bytes = 0;
+}
+
 f32 cheese_font_measure_text(const cheese_font_t *font, const string *label) {
   if (!font || !font->active_variant || !label || label->len == 0)
     return 0.0f;
@@ -818,7 +1456,9 @@ f32 cheese_font_measure_text(const cheese_font_t *font, const string *label) {
   cheese_font_width_entry_t *e =
       cheese_font_run_cached((cheese_font_t *)font, label);
   if (e)
-    return e->widths[label->len];
+    return e->widths[label->len] +
+           font->metric_letter_spacing *
+               (f32)cheese_font_cluster_count(e->info, e->glyph_count);
 
   return cheese_font_shape_widths((cheese_font_t *)font, label, null);
 }
@@ -836,11 +1476,56 @@ void cheese_font_prefix_widths(const cheese_font_t *font, const string *text,
   cheese_font_width_entry_t *e =
       cheese_font_run_cached((cheese_font_t *)font, text);
   if (e) {
-    memcpy(out, e->widths, (len + 1) * sizeof(f32));
+    if (font->metric_letter_spacing == 0.0f) {
+      memcpy(out, e->widths, (len + 1) * sizeof(f32));
+      return;
+    }
+
+    f32 extra = 0.0f;
+    u32 g = 0;
+    for (u32 i = 0; i <= len; i++) {
+      while (g < e->glyph_count && e->info[g].cluster < i) {
+        if (g == 0 || e->info[g].cluster != e->info[g - 1].cluster)
+          extra += font->metric_letter_spacing;
+        g++;
+      }
+      out[i] = e->widths[i] + extra;
+    }
     return;
   }
 
   cheese_font_shape_widths((cheese_font_t *)font, text, out);
+}
+
+void cheese_font_advance_prefix(cheese_font_t *font, const string *text,
+                                f32 *out) {
+  if (!font || !font->active_variant || !text || !out)
+    return;
+
+  u32 len = (u32)text->len;
+  out[0] = 0.0f;
+  for (u32 i = 1; i <= len; i++)
+    out[i] = 0.0f;
+  if (len == 0)
+    return;
+
+  cheese_font_width_entry_t *e = cheese_font_run_cached(font, text);
+  if (e) {
+    cheese_font_prefix_from_glyphs(font, text, e->info, e->pos, e->overrides,
+                                   e->glyph_count, len, out);
+    return;
+  }
+
+  hb_buffer_t *buf;
+  cheese_font_shape_buffer(font, text, cheese_font_shape_script(font, text),
+                           &buf);
+
+  u32 count;
+  hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buf, &count);
+  hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buf, &count);
+
+  cheese_font_prefix_from_glyphs(font, text, info, pos, null, count, len, out);
+  hb_buffer_destroy(buf);
 }
 
 void cheese_font_shape_run(cheese_font_t *font, const string *text, f32 x,
@@ -855,27 +1540,69 @@ void cheese_font_shape_run(cheese_font_t *font, const string *text, f32 x,
 
   cheese_font_width_entry_t *e = cheese_font_run_cached(font, text);
   if (e) {
-    cheese_font_emit_run(font, e->info, e->pos, e->glyph_count, x, y, scale,
-                         color, emit, userdata);
+    cheese_font_emit_run(font, text, e->info, e->pos, e->overrides,
+                         e->glyph_count, x, y, scale, color, emit, userdata);
     return;
   }
 
   hb_buffer_t *buf = null;
-  cheese_font_shape_buffer(font, text, &buf);
+  cheese_font_shape_buffer(font, text, cheese_font_shape_script(font, text),
+                           &buf);
 
   u32 glyph_count;
   hb_glyph_info_t *glyph_info = hb_buffer_get_glyph_infos(buf, &glyph_count);
   hb_glyph_position_t *glyph_pos =
       hb_buffer_get_glyph_positions(buf, &glyph_count);
 
-  cheese_font_emit_run(font, glyph_info, glyph_pos, glyph_count, x, y, scale,
-                       color, emit, userdata);
+  cheese_font_emit_run(font, text, glyph_info, glyph_pos, null, glyph_count, x,
+                       y, scale, color, emit, userdata);
 
   hb_buffer_destroy(buf);
 }
-void cheese_font_set_size(cheese_font_t *font, u32 pixel_size) {
+
+void cheese_font_prepare_text(cheese_font_t *font, const cstr *text, u32 len,
+                              f32 content_scale) {
+  if (!font || !font->active_variant || !text || len == 0)
+    return;
+
+  u32 logical = font->active_variant->font_size;
+  u32 physical = logical;
+  if (!font->sdf && content_scale > 1.0f)
+    physical = (u32)((f32)logical * content_scale + 0.5f);
+
+  if (physical != logical)
+    cheese_font_set_size(font, physical);
+
+  string run = {.base = (u8 *)text, .len = len};
+
+  hb_buffer_t *buf = null;
+  cheese_font_shape_buffer(font, &run, cheese_font_shape_script(font, &run),
+                           &buf);
+
+  u32 count = 0;
+  hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buf, &count);
+  hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buf, &count);
+  for (u32 i = 0; i < count; i++) {
+    cheese_glyph_override_t override =
+        cheese_font_resolve_glyph(font, &run, &info[i], &pos[i]);
+    (void)cheese_font_entry_face(font, override.face_index, override.glyph_id);
+  }
+
+  hb_buffer_destroy(buf);
+
+  if (physical != logical)
+    cheese_font_set_size(font, logical);
+}
+
+void cheese_font_set_style(cheese_font_t *font, u32 pixel_size, f32 weight,
+                           b32 italic) {
   if (!font)
     return;
+
+  font->weight = weight;
+  font->italic = italic;
+
+  u32 face_index = cheese_font_pick_face(font, weight, italic);
 
   if (font->sdf) {
     if (!font->active_variant)
@@ -883,110 +1610,72 @@ void cheese_font_set_size(cheese_font_t *font, u32 pixel_size) {
     if (!font->active_variant)
       return;
 
+    cheese_font_size_variant_t *variant =
+        cheese_font_variant_at(font, face_index, font->base_size);
+    if (!variant)
+      variant =
+          cheese_font_variant_create(font, face_index, font->base_size, true);
+    if (!variant)
+      return;
+
+    font->active_variant = variant;
     font->logical_size = pixel_size;
     font->scale = (f32)pixel_size / (f32)font->base_size;
 
-    cheese_font_size_variant_t *var = font->active_variant;
-    var->ascender = (i32)((f32)font->base_ascender * font->scale + 0.5f);
-    var->descender = (i32)((f32)font->base_descender * font->scale + 0.5f);
-    var->line_height = (i32)((f32)font->base_line_height * font->scale + 0.5f);
+    // shortcut: SDF styled faces share the primary's base line metrics; store
+    // per-face base metrics when SDF line heights need to differ by style.
+    variant->ascender = (i32)((f32)font->base_ascender * font->scale + 0.5f);
+    variant->descender = (i32)((f32)font->base_descender * font->scale + 0.5f);
+    variant->line_height =
+        (i32)((f32)font->base_line_height * font->scale + 0.5f);
     return;
   }
 
   font->scale = 1.0f;
-  if (font->active_variant && font->active_variant->font_size == pixel_size)
+
+  if (font->active_variant && font->active_variant->face_index == face_index &&
+      font->active_variant->font_size == pixel_size)
+    return; // Already on this face's variant.
+
+  u32 face_count = cheese_font_face_count(font);
+  for (u32 i = 0; i < face_count; i++)
+    if (!cheese_font_variant_at(font, i, pixel_size))
+      cheese_font_variant_create(font, i, pixel_size, false);
+
+  cheese_font_size_variant_t *variant =
+      cheese_font_variant_at(font, face_index, pixel_size);
+  if (!variant)
     return;
 
-  // Search existing variants
-  for (u64 i = 0; i < da_len(font->variants); i++) {
-    if (font->variants[i]->font_size == pixel_size) {
-      font->active_variant = font->variants[i];
-      hb_font_set_scale(font->active_variant->hb_font, pixel_size * 64,
-                        pixel_size * 64);
-      if (font->active_variant->atlas_dirty)
-        cheese_font_rebuild_atlas(font);
-      return;
-    }
-  }
+  font->active_variant = variant;
+  if (variant->atlas_dirty)
+    cheese_font_rebuild_atlas(font);
+}
 
-  cheese_font_size_variant_t *var =
-      arena_alloc_zeroed(font->arena, cheese_font_size_variant_t, 1);
-  var->font_size = pixel_size;
-  var->arena = font->arena;
-
-  FT_Set_Pixel_Sizes(font->ft_face, 0, pixel_size);
-  var->hb_font = hb_ft_font_create(font->ft_face, NULL);
-  var->ascender = font->ft_face->size->metrics.ascender >> 6;
-  var->descender = font->ft_face->size->metrics.descender >> 6;
-  var->line_height = font->ft_face->size->metrics.height >> 6;
-  var->atlas_dirty = true;
-
-  da_new(font->arena, var->glyphs, 64);
-  da_new(font->arena, var->free_rects, 16);
-
-  arena_clear(font->scratch);
-
-  u32 nd = FT_Get_Char_Index(font->ft_face, 0);
-  cheese_variant_load_and_cache_glyph(var, font->ft_face, font->arena,
-                                      font->scratch, nd, true);
-  for (u32 cp = 32; cp <= 255; cp++) {
-    u32 gid = FT_Get_Char_Index(font->ft_face, cp);
-    if (gid)
-      cheese_variant_load_and_cache_glyph(var, font->ft_face, font->arena,
-                                          font->scratch, gid, false);
-  }
-
-  if (!cheese_build_atlas(font->renderer, var, font->scratch)) {
-    cheese_log_error("cheese_font_set_size: Failed to build atlas for size %u",
-                     pixel_size);
+void cheese_font_set_size(cheese_font_t *font, u32 pixel_size) {
+  if (!font)
     return;
-  }
-  var->atlas_dirty = false;
 
-  da_append(font->arena, font->variants, var);
-  hb_font_set_scale(var->hb_font, pixel_size * 64, pixel_size * 64);
-  font->active_variant = var;
-  cheese_log_debug(
-      "cheese_font_set_size: Created variant size %u (%llu glyphs)", pixel_size,
-      (u64)da_len(var->glyphs));
+  cheese_font_set_style(font, pixel_size, font->weight, font->italic);
+}
+
+u32 cheese_font_get_size(const cheese_font_t *font) {
+  if (!font)
+    return 0;
+
+  if (font->sdf)
+    return font->logical_size ? font->logical_size : font->default_size;
+
+  return font->active_variant ? font->active_variant->font_size
+                              : font->default_size;
 }
 
 cheese_glyph_t *cheese_font_get_glyph(cheese_font_t *font, u32 glyph_id) {
-  cheese_font_size_variant_t *var = font->active_variant;
-  if (!var)
+  if (!font || !font->active_variant)
     return null;
 
-  cheese_glyph_entry_t *entry = cheese_variant_find_entry(var, glyph_id);
-  if (entry) {
-    return &entry->glyph;
-  }
-
-  if (cheese_variant_load_and_cache_glyph(var, font->ft_face, font->arena,
-                                          font->scratch, glyph_id, false)) {
-    entry = cheese_variant_find_entry(var, glyph_id);
-    if (entry) {
-      if (!cheese_atlas_try_insert(var, font->renderer, entry))
-        var->atlas_dirty = true;
-      else
-        var->atlas_dirty = false;
-    }
-  }
-
-  u32 notdef_glyph_id = font->notdef_glyph_id;
-  if (notdef_glyph_id && glyph_id != notdef_glyph_id) {
-    entry = cheese_variant_find_entry(var, notdef_glyph_id);
-
-    if (!entry && cheese_variant_load_and_cache_glyph(
-                      var, font->ft_face, font->arena, font->scratch,
-                      notdef_glyph_id, true)) {
-      entry = cheese_variant_find_entry(var, notdef_glyph_id);
-    }
-
-    if (entry)
-      return &entry->glyph;
-  }
-
-  return null;
+  cheese_glyph_entry_t *entry = cheese_font_entry_face(font, 0, glyph_id);
+  return entry ? &entry->glyph : null;
 }
 
 cheese_font_t *cheese_load_font(cheese_renderer_t *renderer, arena_t *arena,
@@ -1028,9 +1717,13 @@ cheese_font_t *cheese_load_font(cheese_renderer_t *renderer, arena_t *arena,
                                          CHEESE_FONT_WIDTH_CACHE_SLOTS);
   font->default_size = font_size;
   font->scale = 1.0f;
+  font->direction = CHEESE_TEXT_DIRECTION_LTR;
   font->sdf = renderer ? renderer->sdf_text : false;
 
   da_new(arena, font->variants, 4);
+  da_new(arena, font->faces, 4);
+  da_append(arena, font->faces, ((cheese_font_face_t){ft_face, 400.0f, false}));
+  font->weight = 400.0f;
   FT_Set_Pixel_Sizes(ft_face, 0, font_size);
   font->notdef_glyph_id = FT_Get_Char_Index(ft_face, 0);
 
@@ -1039,6 +1732,62 @@ cheese_font_t *cheese_load_font(cheese_renderer_t *renderer, arena_t *arena,
   cheese_log_debug("cheese_load_font: Loaded font '%s' with size %u", path_cstr,
                    font_size);
   return font;
+}
+
+b32 cheese_font_add_face(cheese_font_t *font, const string *path, f32 weight,
+                         b32 italic) {
+  if (!font || !path || !g_ft_library)
+    return false;
+
+  cstr *path_cstr = string_to_cstr(path);
+  ft_error_t error;
+  ft_face_t face;
+  if ((error = FT_New_Face(g_ft_library, path_cstr, 0, &face)) != 0) {
+    cheese_log_error("cheese_font_add_face: Failed to load '%s': %s", path_cstr,
+                     FT_Error_String(error));
+    return false;
+  }
+
+  da_append(font->arena, font->faces,
+            ((cheese_font_face_t){face, weight, italic}));
+  u32 face_index = cheese_font_face_count(font) - 1;
+
+  u64 count = da_len(font->variants);
+  for (u64 i = 0; i < count; i++) {
+    cheese_font_size_variant_t *primary = font->variants[i];
+    if (primary->face_index != 0)
+      continue;
+    if (cheese_font_variant_at(font, face_index, primary->font_size))
+      continue;
+    cheese_font_variant_create(font, face_index, primary->font_size,
+                               primary->sdf);
+  }
+
+  cheese_font_shape_cache_clear(font);
+  cheese_log_debug("cheese_font_add_face: Added face %u from '%s'", face_index,
+                   path_cstr);
+  return true;
+}
+
+b32 cheese_font_add_fallback(cheese_font_t *font, const string *path) {
+  return cheese_font_add_face(font, path, 400.0f, false);
+}
+
+void cheese_font_set_face_style(cheese_font_t *font, u32 face_index, f32 weight,
+                                b32 italic) {
+  if (!font || face_index >= cheese_font_face_count(font))
+    return;
+
+  font->faces[face_index].weight = weight;
+  font->faces[face_index].italic = italic;
+}
+
+f32 cheese_font_get_weight(const cheese_font_t *font) {
+  return font ? font->weight : 0.0f;
+}
+
+b32 cheese_font_is_italic(const cheese_font_t *font) {
+  return font ? font->italic : false;
 }
 
 void cheese_font_destroy(cheese_renderer_t *renderer, cheese_font_t *font) {
@@ -1055,6 +1804,10 @@ void cheese_font_destroy(cheese_renderer_t *renderer, cheese_font_t *font) {
 
   if (font->ft_face)
     FT_Done_Face(font->ft_face);
+
+  for (u64 i = 1; i < da_len(font->faces); i++)
+    if (font->faces[i].ft_face)
+      FT_Done_Face(font->faces[i].ft_face);
 
   if (font->scratch)
     arena_free(font->scratch);

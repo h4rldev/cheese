@@ -66,6 +66,11 @@ void cheese_end_container(cheese_t *cheese);
 /**
  * @brief Open a scrollable viewport: children are offset by
  * @c (-scroll_x, -scroll_y) and clipped to the viewport.
+ * @details While the pointer is over the viewport and no inner widget (a nested
+ * viewport, list or text field) took this frame's wheel, the wheel moves the
+ * bound offsets by a quarter of the viewport per notch, clamped to the content
+ * extent. An axis with no bound value is not scrolled. Direction follows the
+ * list: a positive `scroll_y` notch scrolls toward the start.
  *
  * @param cheese The cheese context.
  * @param classes The style classes to apply.
@@ -78,6 +83,30 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
                          cheese_semantics_t semantics, f32 x, f32 y,
                          cheese_size_t w, cheese_size_t h,
                          cheese_value_t scroll_x, cheese_value_t scroll_y);
+
+//
+//
+//
+
+/**
+ * @brief Scroll the innermost open viewport so a rect is fully visible.
+ *
+ * @details Call between @ref cheese_begin_scroll and @ref cheese_end_scroll,
+ * passing the rect in the coordinates it was drawn at (the current scrolled
+ * space). The viewport's bound scroll values are moved the minimum distance
+ * that puts the rect inside, clamped to the content extent, and the change
+ * shows up on the next frame. An axis with no bound value is left alone, and
+ * the call is a no-op outside a viewport. When the innermost viewport cannot
+ * reach the rect because it is already at its clamp, the same rect bubbles out
+ * to the next viewport, so a row inside a nested list still scrolls the page.
+ *
+ * @param cheese The cheese context.
+ * @param x,y The rect's top-left, in the current scrolled coordinates.
+ * @param w,h The rect's size in pixels.
+ *
+ * @see cheese_begin_scroll
+ */
+void cheese_scroll_into_view(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h);
 
 //
 //

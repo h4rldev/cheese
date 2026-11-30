@@ -18,6 +18,7 @@
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
+#include <cheese/render/text.h>
 
 /***********************************/
 
@@ -108,18 +109,42 @@ static void clip_set(void *userdata, const cstr *text) {
 //
 //
 
-static void draw_label(cheese_t *cheese, cheese_font_t *font,
-                       const string *label, b32 selectable) {
+static void draw_label_at(cheese_t *cheese, cheese_font_t *font,
+                          const string *label, f32 x, f32 y, b32 selectable) {
   if (selectable) {
     cheese_style_t on = cheese_style_new();
-    cheese_style_set_selectable(&on, true);
+    cheese_style_set_selectable(cheese, &on, true);
     cheese_push_style(cheese, on);
   }
 
-  cheese_draw_text(cheese, 0.0f, 16.0f, label, font, 0xFFFFFFFF, 1.0f);
+  cheese_draw_text(cheese, x, y, label, font, 0xFFFFFFFF, 1.0f);
 
   if (selectable)
     cheese_pop_style(cheese);
+}
+
+//
+//
+//
+
+static void draw_label(cheese_t *cheese, cheese_font_t *font,
+                       const string *label, b32 selectable) {
+  draw_label_at(cheese, font, label, 0.0f, 16.0f, selectable);
+}
+
+//
+//
+//
+
+static void draw_volatile(cheese_t *cheese, cheese_font_t *font,
+                          const string *label) {
+  string copy = *label;
+
+  cheese_style_t on = cheese_style_new();
+  cheese_style_set_selectable(cheese, &on, true);
+  cheese_push_style(cheese, on);
+  cheese_draw_text(cheese, 0.0f, 16.0f, &copy, font, 0xFFFFFFFF, 1.0f);
+  cheese_pop_style(cheese);
 }
 
 //
@@ -149,6 +174,14 @@ int main(void) {
   cheese_set_clipboard(&cheese, null, clip_set, null);
 
   string label = {.base = (u8 *)"Hello world", .len = 11};
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
+  draw_volatile(&cheese, font, &label);
+  cheese_end(&cheese);
+  assert(cheese.text_run_count == 1 && "the run is recorded");
+  assert(cheese.text_runs[0].text->len == label.len &&
+         "the run keeps a frame copy of the descriptor");
 
   cheese_begin(&cheese, frame, font, &g_renderer,
                (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
@@ -200,6 +233,244 @@ int main(void) {
   assert(memcmp(g_copied, "Hello world", expected) == 0 &&
          "the copy is the selected text");
 
+  /* a double click selects the word under the pointer */
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 20.0f,
+                                .mouse_y = 16.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label(&cheese, font, &label, true);
+  cheese_end(&cheese);
+
+  cheese_begin(
+      &cheese, frame, font, &g_renderer,
+      (cheese_input_t){
+          .window_w = 800, .window_h = 600, .mouse_x = 20.0f, .mouse_y = 16.0f},
+      0.016f);
+  draw_label(&cheese, font, &label, true);
+  cheese_end(&cheese);
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 20.0f,
+                                .mouse_y = 16.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label(&cheese, font, &label, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.anchor == 0 && cheese.selection.focus == 5 &&
+         "a double click selects the word under the pointer");
+
+  string second = {.base = (u8 *)"second line", .len = 11};
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 16.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(cheese.text_run_count == 2 && "both lines are recorded");
+  assert(cheese.selection.anchor == 0 && cheese.selection.focus == 0 &&
+         "the multi-run press starts on the pressed line");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 40.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(cheese_selection_active(&cheese) &&
+         "dragging onto the next line extends the selection");
+  assert(cheese.selection.anchor == 0 && cheese.selection.focus == 12 &&
+         "the focus moved to the second run start");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 40.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT,
+                                .key_mods = CHEESE_MOD_CTRL,
+                                .key_events = {{.key = CHEESE_KEY_C}},
+                                .key_event_count = 1},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(g_copied && strcmp(g_copied, "Hello world\n") == 0 &&
+         "a cross-run copy joins the runs with a newline");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 300.0f,
+                                .mouse_y = 40.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.focus == 23 &&
+         "dragging past the end clamps to the run end");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 300.0f,
+                                .mouse_y = 40.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT,
+                                .key_mods = CHEESE_MOD_CTRL,
+                                .key_events = {{.key = CHEESE_KEY_C}},
+                                .key_event_count = 1},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(g_copied && strcmp(g_copied, "Hello world\nsecond line") == 0 &&
+         "the whole cross-run span is copied");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 300.0f,
+                                .mouse_y = 40.0f},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 40.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.anchor == 12 &&
+         "a press on the lower line anchors there");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 16.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.focus == 0 && "an upward drag reverses the span");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .key_mods = CHEESE_MOD_CTRL,
+                                .key_events = {{.key = CHEESE_KEY_C}},
+                                .key_event_count = 1},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(g_copied && strcmp(g_copied, "Hello world\n") == 0 &&
+         "a reversed span copies in draw order");
+
+  assert(g_copied && strcmp(g_copied, "Hello world\n") == 0 &&
+         "a reversed span copies in draw order");
+
+  /* a press far from the text does not grab the nearest run */
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 200.0f,
+                                .mouse_y = 200.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(!cheese.selection.active &&
+         "a press far from the text does not start a selection");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 16.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.active && "a press on a line starts a selection");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &second, 0.0f, 40.0f, true);
+  cheese_end(&cheese);
+
+  /* the press is generous near the text: past a ragged line end and just
+     below the last line both start a selection */
+  string short_line = {.base = (u8 *)"second", .len = 6};
+  f32 line_h = cheese_text_line_height(&cheese, null, font);
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 80.0f,
+                                .mouse_y = 16.0f + line_h,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &short_line, 0.0f, 16.0f + line_h, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.active && cheese.selection.anchor == 18 &&
+         "a press past a ragged line starts a selection clamped to the line");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &short_line, 0.0f, 16.0f + line_h, true);
+  cheese_end(&cheese);
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800,
+                                .window_h = 600,
+                                .mouse_x = 1.0f,
+                                .mouse_y = 16.0f + line_h + 10.0f,
+                                .mouse_buttons = CHEESE_MOUSE_LEFT},
+               0.016f);
+  draw_label_at(&cheese, font, &label, 0.0f, 16.0f, true);
+  draw_label_at(&cheese, font, &short_line, 0.0f, 16.0f + line_h, true);
+  cheese_end(&cheese);
+  assert(cheese.selection.active && cheese.selection.anchor == 12 &&
+         "a press just below the last line starts a selection");
+
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
+  draw_label(&cheese, font, &label, true);
+  cheese_end(&cheese);
+
   cheese_begin(&cheese, frame, font, &g_renderer,
                (cheese_input_t){.window_w = 800,
                                 .window_h = 600,
@@ -209,7 +480,8 @@ int main(void) {
                0.016f);
   draw_label(&cheese, font, &label, true);
   cheese_end(&cheese);
-  assert(!cheese.selection.active && "a press outside clears the selection");
+  assert(!cheese.selection.active &&
+         "a press far outside the text does not start a selection");
 
   cheese_begin(&cheese, frame, font, &g_renderer,
                (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);

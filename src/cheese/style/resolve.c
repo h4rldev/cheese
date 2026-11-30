@@ -129,8 +129,9 @@ void cheese_style_apply_classes(cheese_t *cheese, cheese_style_t *style,
   }
 }
 
-void cheese_style_apply_state(cheese_style_t *style, u32 state) {
-  if (!style)
+void cheese_style_apply_state(cheese_t *cheese, cheese_style_t *style,
+                              u32 state) {
+  if (!cheese || !style)
     return;
 
   cheese_color_t state_color = 0;
@@ -148,7 +149,7 @@ void cheese_style_apply_state(cheese_style_t *style, u32 state) {
     return;
   }
 
-  f32 alpha = cheese_style_state_layer_alpha(state);
+  f32 alpha = cheese_style_state_layer_alpha(cheese, style, state);
   if (alpha > 0.0f && style->state_layer_color && style->bg_color)
     style->bg_color =
         cheese_color_lerp(style->bg_color, style->state_layer_color, alpha);

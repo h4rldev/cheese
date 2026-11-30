@@ -25,7 +25,7 @@ typedef struct {
  * @param style The style to search.
  * @param prop The property id.
  *
- * @return A pointer to the entry, or @c null when absent.
+ * @return A pointer to the entry, or null when absent.
  */
 cheese_prop_t *cheese_style_prop_find(cheese_style_t *style, u32 prop);
 

@@ -36,6 +36,16 @@ u32 cheese_style_prop_register(cheese_t *cheese, const cstr *name,
 void cheese_style_prop_register_core(cheese_t *cheese) {
   if (!cheese)
     return;
+  static const char *const side_width[4] = {
+      CHEESE_PROP_BORDER_LEFT_WIDTH, CHEESE_PROP_BORDER_TOP_WIDTH,
+      CHEESE_PROP_BORDER_RIGHT_WIDTH, CHEESE_PROP_BORDER_BOTTOM_WIDTH};
+  static const char *const side_color[4] = {
+      CHEESE_PROP_BORDER_LEFT_COLOR, CHEESE_PROP_BORDER_TOP_COLOR,
+      CHEESE_PROP_BORDER_RIGHT_COLOR, CHEESE_PROP_BORDER_BOTTOM_COLOR};
+  static const char *const corner_color[4] = {
+      CHEESE_PROP_BORDER_TOP_LEFT_COLOR, CHEESE_PROP_BORDER_TOP_RIGHT_COLOR,
+      CHEESE_PROP_BORDER_BOTTOM_RIGHT_COLOR,
+      CHEESE_PROP_BORDER_BOTTOM_LEFT_COLOR};
 
   cheese->core_props.border_color = cheese_style_prop_register(
       cheese, CHEESE_PROP_BORDER_COLOR, CHEESE_PROP_COLOR);
@@ -43,6 +53,25 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_BORDER_WIDTH, CHEESE_PROP_F32);
   cheese->core_props.border_sides = cheese_style_prop_register(
       cheese, CHEESE_PROP_BORDER_SIDES, CHEESE_PROP_U32);
+
+  for (u32 i = 0; i < 4; i++) {
+    cheese->core_props.border_side_width[i] =
+        cheese_style_prop_register(cheese, side_width[i], CHEESE_PROP_F32);
+    cheese->core_props.border_side_color[i] =
+        cheese_style_prop_register(cheese, side_color[i], CHEESE_PROP_COLOR);
+    cheese->core_props.border_corner_color[i] =
+        cheese_style_prop_register(cheese, corner_color[i], CHEESE_PROP_COLOR);
+  }
+
+  cheese->core_props.border_dash = cheese_style_prop_register(
+      cheese, CHEESE_PROP_BORDER_DASH, CHEESE_PROP_F32);
+  cheese->core_props.border_gap = cheese_style_prop_register(
+      cheese, CHEESE_PROP_BORDER_GAP, CHEESE_PROP_F32);
+  cheese->core_props.border_dash_offset = cheese_style_prop_register(
+      cheese, CHEESE_PROP_BORDER_DASH_OFFSET, CHEESE_PROP_F32);
+  cheese->core_props.border_painter = cheese_style_prop_register(
+      cheese, CHEESE_PROP_BORDER_PAINTER, CHEESE_PROP_PTR);
+
   cheese->core_props.focus_ring_color = cheese_style_prop_register(
       cheese, CHEESE_PROP_FOCUS_RING_COLOR, CHEESE_PROP_COLOR);
   cheese->core_props.focus_ring_width = cheese_style_prop_register(
@@ -51,8 +80,52 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_FOCUS_RING_OFFSET, CHEESE_PROP_F32);
   cheese->core_props.bg_gradient = cheese_style_prop_register(
       cheese, CHEESE_PROP_BG_GRADIENT, CHEESE_PROP_PTR);
+  cheese->core_props.bg_blur =
+      cheese_style_prop_register(cheese, CHEESE_PROP_BG_BLUR, CHEESE_PROP_F32);
+  cheese->core_props.bg_paint =
+      cheese_style_prop_register(cheese, CHEESE_PROP_BG_PAINT, CHEESE_PROP_PTR);
   cheese->core_props.opacity =
       cheese_style_prop_register(cheese, CHEESE_PROP_OPACITY, CHEESE_PROP_F32);
+  cheese->core_props.draw_filter = cheese_style_prop_register(
+      cheese, CHEESE_PROP_DRAW_FILTER, CHEESE_PROP_PTR);
+  cheese->core_props.text_align = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_ALIGN, CHEESE_PROP_I32);
+  cheese->core_props.text_decoration = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_DECORATION, CHEESE_PROP_U32);
+  cheese->core_props.text_line_height = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_LINE_HEIGHT, CHEESE_PROP_F32);
+  cheese->core_props.text_letter_spacing = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_LETTER_SPACING, CHEESE_PROP_F32);
+  cheese->core_props.text_weight = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_WEIGHT, CHEESE_PROP_F32);
+  cheese->core_props.text_style = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_STYLE, CHEESE_PROP_I32);
+  cheese->core_props.text_direction = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_DIRECTION, CHEESE_PROP_I32);
+  cheese->core_props.text_glyph = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TEXT_GLYPH, CHEESE_PROP_PTR);
+  cheese->core_props.cursor =
+      cheese_style_prop_register(cheese, CHEESE_PROP_CURSOR, CHEESE_PROP_I32);
+  cheese->core_props.selectable = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SELECTABLE, CHEESE_PROP_U32);
+
+  cheese->core_props.state_hover_alpha = cheese_style_prop_register(
+      cheese, CHEESE_PROP_STATE_HOVER_ALPHA, CHEESE_PROP_F32);
+  cheese->core_props.state_focus_alpha = cheese_style_prop_register(
+      cheese, CHEESE_PROP_STATE_FOCUS_ALPHA, CHEESE_PROP_F32);
+  cheese->core_props.state_pressed_alpha = cheese_style_prop_register(
+      cheese, CHEESE_PROP_STATE_PRESSED_ALPHA, CHEESE_PROP_F32);
+  cheese->core_props.state_disabled_alpha = cheese_style_prop_register(
+      cheese, CHEESE_PROP_STATE_DISABLED_ALPHA, CHEESE_PROP_F32);
+
+  cheese->core_props.shadow_color = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SHADOW_COLOR, CHEESE_PROP_COLOR);
+  cheese->core_props.shadow_blur = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SHADOW_BLUR, CHEESE_PROP_F32);
+  cheese->core_props.shadow_offset_x = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SHADOW_OFFSET_X, CHEESE_PROP_F32);
+  cheese->core_props.shadow_offset_y = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SHADOW_OFFSET_Y, CHEESE_PROP_F32);
 }
 
 void cheese_style_prop_set(cheese_t *cheese, cheese_style_t *style, u32 prop,
@@ -83,6 +156,12 @@ void cheese_style_prop_set_u32(cheese_t *cheese, cheese_style_t *style,
                         (cheese_prop_t){.kind = CHEESE_PROP_U32, .u32 = value});
 }
 
+void cheese_style_prop_set_i32(cheese_t *cheese, cheese_style_t *style,
+                               u32 prop, i32 value) {
+  cheese_style_prop_set(cheese, style, prop,
+                        (cheese_prop_t){.kind = CHEESE_PROP_I32, .i32 = value});
+}
+
 void cheese_style_prop_set_gradient(cheese_t *cheese, cheese_style_t *style,
                                     u32 prop, cheese_gradient_t gradient) {
   if (!cheese || !style || prop == 0 || !cheese->frame_arena)
@@ -93,6 +172,59 @@ void cheese_style_prop_set_gradient(cheese_t *cheese, cheese_style_t *style,
   *copy = gradient;
 
   cheese_style_prop_set(cheese, style, prop,
+                        (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
+}
+
+void cheese_style_prop_set_paint(cheese_t *cheese, cheese_style_t *style,
+                                 u32 prop, cheese_paint_t paint) {
+  if (!cheese || !style || prop == 0 || !cheese->frame_arena)
+    return;
+
+  cheese_paint_t *copy = arena_alloc(cheese->frame_arena, cheese_paint_t, 1);
+  *copy = paint;
+
+  cheese_style_prop_set(cheese, style, prop,
+                        (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
+}
+
+void cheese_style_prop_set_glyph(cheese_t *cheese, cheese_style_t *style,
+                                 u32 prop, cheese_glyph_filter_t filter) {
+  if (!cheese || !style || prop == 0 || !cheese->frame_arena)
+    return;
+
+  cheese_glyph_filter_t *copy =
+      arena_alloc(cheese->frame_arena, cheese_glyph_filter_t, 1);
+  *copy = filter;
+
+  cheese_style_prop_set(cheese, style, prop,
+                        (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
+}
+
+void cheese_style_prop_set_draw_filter(cheese_t *cheese, cheese_style_t *style,
+                                       u32 prop,
+                                       cheese_primitive_filter_t filter) {
+  if (!cheese || !style || prop == 0 || !cheese->frame_arena)
+    return;
+
+  cheese_primitive_filter_t *copy =
+      arena_alloc(cheese->frame_arena, cheese_primitive_filter_t, 1);
+  *copy = filter;
+
+  cheese_style_prop_set(cheese, style, prop,
+                        (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
+}
+
+void cheese_style_prop_set_border_painter(cheese_t *cheese,
+                                          cheese_style_t *style,
+                                          cheese_border_painter_t painter) {
+  if (!cheese || !style || !cheese->frame_arena)
+    return;
+
+  cheese_border_painter_t *copy =
+      arena_alloc(cheese->frame_arena, cheese_border_painter_t, 1);
+  *copy = painter;
+
+  cheese_style_prop_set(cheese, style, cheese->core_props.border_painter,
                         (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
 }
 
@@ -144,6 +276,30 @@ u32 cheese_style_prop_get_u32(const cheese_style_t *style, u32 prop,
   return fallback;
 }
 
+i32 cheese_style_prop_get_i32(const cheese_style_t *style, u32 prop,
+                              i32 fallback) {
+  cheese_prop_t value;
+  if (cheese_style_prop_get(style, prop, &value) &&
+      value.kind == CHEESE_PROP_I32)
+    return value.i32;
+
+  return fallback;
+}
+
+void cheese_style_prop_remove(cheese_style_t *style, u32 prop) {
+  if (!style || prop == 0)
+    return;
+
+  for (u32 i = 0; i < style->prop_count; i++) {
+    if (style->props[i].id != prop)
+      continue;
+
+    style->props[i] = style->props[style->prop_count - 1];
+    style->prop_count--;
+    return;
+  }
+}
+
 cheese_gradient_t cheese_style_prop_get_gradient(const cheese_style_t *style,
                                                  u32 prop,
                                                  cheese_gradient_t fallback) {
@@ -152,6 +308,16 @@ cheese_gradient_t cheese_style_prop_get_gradient(const cheese_style_t *style,
       value.kind == CHEESE_PROP_PTR) {
     return *(cheese_gradient_t *)value.ptr;
   }
+
+  return fallback;
+}
+
+cheese_paint_t cheese_style_prop_get_paint(const cheese_style_t *style,
+                                           u32 prop, cheese_paint_t fallback) {
+  cheese_prop_t value;
+  if (cheese_style_prop_get(style, prop, &value) &&
+      value.kind == CHEESE_PROP_PTR)
+    return *(cheese_paint_t *)value.ptr;
 
   return fallback;
 }

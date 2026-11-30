@@ -62,11 +62,16 @@ b32 cheese_atlas_alloc(cheese_font_size_variant_t *variant, u32 w, u32 h,
       fr->w -= w;
     } else {
       u32 orig_h = fr->h;
-      cheese_rect_t right = {fr->x + (i32)w, fr->y, fr->w - w, orig_h};
+      i32 orig_x = fr->x;
+      i32 orig_y = fr->y;
+      u32 orig_w = fr->w;
+      cheese_rect_t right = {orig_x + (i32)w, orig_y, orig_w - w, orig_h};
       da_append(variant->arena, variant->free_rects, right);
+      fr = &variant->free_rects[i];
+      fr->x = orig_x;
       fr->w = w;
       fr->h = orig_h - h;
-      fr->y += (i32)h;
+      fr->y = orig_y + (i32)h;
     }
 
     return true;

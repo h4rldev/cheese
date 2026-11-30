@@ -216,7 +216,7 @@ void cheese_pop_layout(cheese_t *cheese);
  * @param anchor The corner/edge to anchor to (@ref CHEESE_ANCHOR_FLOW = none).
  * @param dx,dy Inset from the anchored edges (positive moves inward).
  *
- * @pre @c cheese must be valid and cannot be `null`.
+ * @pre @c cheese must be valid and cannot be null.
  */
 void cheese_push_anchor(cheese_t *cheese, cheese_anchor_t anchor, f32 dx,
                         f32 dy);

@@ -7,6 +7,7 @@
 
 #include <cheese/types.h>
 
+#include <cheese/core/anim.h>
 #include <cheese/core/init.h>
 
 #include <cheese/style.h>
@@ -44,13 +45,14 @@ int main(void) {
   cheese_style_resolve(&cheese, &style, null);
   assert(style.bg_color == 1);
 
-  cheese_style_apply_state(&style, CHEESE_STATE_HOVERED);
+  cheese_style_apply_state(&cheese, &style, CHEESE_STATE_HOVERED);
   assert(style.bg_color == 2);
-  cheese_style_apply_state(&style, CHEESE_STATE_PRESSED);
+  cheese_style_apply_state(&cheese, &style, CHEESE_STATE_PRESSED);
   assert(style.bg_color == 3);
-  cheese_style_apply_state(&style, CHEESE_STATE_HOVERED | CHEESE_STATE_PRESSED);
+  cheese_style_apply_state(&cheese, &style,
+                           CHEESE_STATE_HOVERED | CHEESE_STATE_PRESSED);
   assert(style.bg_color == 3 && "pressed outranks hover");
-  cheese_style_apply_state(&style,
+  cheese_style_apply_state(&cheese, &style,
                            CHEESE_STATE_DISABLED | CHEESE_STATE_PRESSED);
   assert(style.bg_color == 4 && "disabled outranks pressed");
 
@@ -58,14 +60,14 @@ int main(void) {
   cheese_style_set_bg_color(&layered, cheese_color_rgb(0, 0, 0));
   cheese_style_set_state_layer_color(&layered, cheese_color_rgb(255, 255, 255));
 
-  cheese_style_apply_state(&layered, CHEESE_STATE_HOVERED);
+  cheese_style_apply_state(&cheese, &layered, CHEESE_STATE_HOVERED);
   assert(layered.bg_color == cheese_color_rgb(20, 20, 20) &&
          "hover blends the state layer at 8%");
 
   cheese_style_t pressed = cheese_style_new();
   cheese_style_set_bg_color(&pressed, cheese_color_rgb(0, 0, 0));
   cheese_style_set_state_layer_color(&pressed, cheese_color_rgb(255, 255, 255));
-  cheese_style_apply_state(&pressed, CHEESE_STATE_PRESSED);
+  cheese_style_apply_state(&cheese, &pressed, CHEESE_STATE_PRESSED);
   assert(pressed.bg_color == cheese_color_rgb(30, 30, 30) &&
          "pressed blends the state layer at 12%");
 
@@ -74,9 +76,50 @@ int main(void) {
   cheese_style_set_hover_color(&explicit, cheese_color_rgb(9, 9, 9));
   cheese_style_set_state_layer_color(&explicit,
                                      cheese_color_rgb(255, 255, 255));
-  cheese_style_apply_state(&explicit, CHEESE_STATE_HOVERED);
+  cheese_style_apply_state(&cheese, &explicit, CHEESE_STATE_HOVERED);
   assert(explicit.bg_color == cheese_color_rgb(9, 9, 9) &&
-         "an explicit state colour wins over the layer");
+         "an explicit state color wins over the layer");
+
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_HOVERED) == 0.08f &&
+         "hover defaults to 8%");
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_FOCUSED) == 0.10f &&
+         "focus defaults to 10%");
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_PRESSED) == 0.12f &&
+         "pressed defaults to 12%");
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_DISABLED) == 0.12f &&
+         "disabled defaults to 12%");
+  assert(cheese_style_state_layer_alpha(&cheese, &layered, 0) == 0.0f &&
+         "no state has no layer");
+
+  cheese_style_set_state_alpha(&cheese, &layered, CHEESE_STATE_HOVERED, 0.0f);
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_HOVERED) == 0.0f &&
+         "a set alpha of 0 is real, not inherit");
+  cheese_style_set_state_alpha(&cheese, &layered, CHEESE_STATE_PRESSED, 0.5f);
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_PRESSED) == 0.5f &&
+         "a set alpha overrides the default");
+  cheese_style_set_state_alpha_inherit(&cheese, &layered, CHEESE_STATE_PRESSED);
+  assert(cheese_style_state_layer_alpha(&cheese, &layered,
+                                        CHEESE_STATE_PRESSED) == 0.12f &&
+         "inherit restores the default");
+
+  cheese_style_t flat = cheese_style_new();
+  cheese_style_set_bg_color(&flat, 0x000000FF);
+  cheese_style_set_state_layer_color(&flat, cheese_color_rgb(255, 255, 255));
+  cheese_style_set_state_alpha(&cheese, &flat, CHEESE_STATE_HOVERED, 0.0f);
+  cheese_style_apply_state(&cheese, &flat, CHEESE_STATE_HOVERED);
+  assert(flat.bg_color == 0x000000FF &&
+         "a 0 hover alpha leaves the flat bg (win98 look)");
+  cheese_style_apply_state(&cheese, &flat, CHEESE_STATE_PRESSED);
+  assert(flat.bg_color == cheese_color_lerp(0x000000FF,
+                                            cheese_color_rgb(255, 255, 255),
+                                            0.12f) &&
+         "the other states keep the default alpha");
 
   cheese_style_t first = cheese_style_new();
   cheese_style_set_bg_color(&first, 0x22);
@@ -127,7 +170,7 @@ int main(void) {
   assert(cheese_style_prop_get_u32(&resolved, thumb_radius, 99) == 99 &&
          "an f32 property does not answer a u32 read");
   assert(cheese_style_prop_get_f32(&resolved, thumb_color, -1.0f) == -1.0f &&
-         "a colour property does not answer an f32 read");
+         "a color property does not answer an f32 read");
 
   cheese_prop_t absent;
   assert(!cheese_style_prop_get(&resolved, 9999, &absent) &&
@@ -168,6 +211,44 @@ int main(void) {
   assert(cheese_style_get_margin_width(&boxed) == 13.0f &&
          cheese_style_get_margin_height(&boxed) == 13.0f &&
          "margin width/height sum the opposing edges");
+
+  cheese_style_t cursor_style = cheese_style_new();
+  cheese_style_set_cursor(&cheese, &cursor_style, CHEESE_CURSOR_HAND);
+  assert(cheese_style_get_cursor(&cheese, &cursor_style) ==
+             CHEESE_CURSOR_HAND &&
+         "cursor round-trips through the property bag");
+  cheese_style_set_cursor_inherit(&cheese, &cursor_style);
+  assert(cheese_style_get_cursor(&cheese, &cursor_style) == -1 &&
+         "an inherited cursor is absent");
+
+  cheese_style_t cursor_scope = cheese_style_new();
+  cheese_style_set_cursor(&cheese, &cursor_scope, CHEESE_CURSOR_HAND);
+  cheese_push_style(&cheese, cursor_scope);
+  cheese_style_t cursor_resolved;
+  cheese_style_resolve(&cheese, &cursor_resolved, null);
+  assert(cheese_style_get_cursor(&cheese, &cursor_resolved) ==
+             CHEESE_CURSOR_HAND &&
+         "a cursor property inherits through resolve");
+  cheese_pop_style(&cheese);
+
+  cheese_style_t selectable_style = cheese_style_new();
+  assert(!cheese_style_get_selectable(&cheese, &selectable_style));
+  cheese_style_set_selectable(&cheese, &selectable_style, true);
+  assert(cheese_style_get_selectable(&cheese, &selectable_style));
+  cheese_style_set_selectable_inherit(&cheese, &selectable_style);
+  assert(!cheese_style_get_selectable(&cheese, &selectable_style) &&
+         "an inherited selectable is absent");
+
+  cheese_style_t alpha_scope = cheese_style_new();
+  cheese_style_set_state_alpha(&cheese, &alpha_scope, CHEESE_STATE_HOVERED,
+                               0.25f);
+  cheese_push_style(&cheese, alpha_scope);
+  cheese_style_t alpha_resolved;
+  cheese_style_resolve(&cheese, &alpha_resolved, null);
+  assert(cheese_style_state_layer_alpha(&cheese, &alpha_resolved,
+                                        CHEESE_STATE_HOVERED) == 0.25f &&
+         "a state alpha inherits through resolve");
+  cheese_pop_style(&cheese);
 
   cheese_end(&cheese);
   arena_free(frame);

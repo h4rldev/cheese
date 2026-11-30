@@ -41,21 +41,23 @@ int main(void) {
 
   cheese_style_t s;
   cheese_style_resolve_scoped(&cheese, &s, CHEESE_ROLE_LABEL, null, null);
-  assert(!cheese_style_get_selectable(&s) && "selectable is off by default");
+  assert(!cheese_style_get_selectable(&cheese, &s) &&
+         "selectable is off by default");
 
   cheese_style_t on = cheese_style_new();
-  cheese_style_set_selectable(&on, true);
+  cheese_style_set_selectable(&cheese, &on, true);
   cheese_push_style(&cheese, on);
 
   cheese_style_resolve_scoped(&cheese, &s, CHEESE_ROLE_LABEL, null, null);
-  assert(cheese_style_get_selectable(&s) && "inherits from the scope");
-  assert(cheese_style_get_selectable(cheese_current_style(&cheese)) &&
+  assert(cheese_style_get_selectable(&cheese, &s) && "inherits from the scope");
+  assert(cheese_style_get_selectable(&cheese, cheese_current_style(&cheese)) &&
          "the cached draw-time style reflects the widget");
 
   cheese_style_t off = cheese_style_new();
-  cheese_style_set_selectable(&off, false);
+  cheese_style_set_selectable(&cheese, &off, false);
   cheese_style_resolve_scoped(&cheese, &s, CHEESE_ROLE_LABEL, null, &off);
-  assert(!cheese_style_get_selectable(&s) && "explicit wins over inherited");
+  assert(!cheese_style_get_selectable(&cheese, &s) &&
+         "explicit wins over inherited");
 
   cheese_pop_style(&cheese);
   cheese_end(&cheese);

@@ -84,7 +84,7 @@ static void draw_ui(cheese_t *c, cheese_font_t *font,
     {
       // Draws within the panel's bounds.
       if (cheese_button_auto(c, null, (cheese_semantics_t){0},
-                             cheese_val_str("Play"), font))
+                             cheese_val_str("Play")))
         play();
     }
     cheese_end_container(c);
@@ -106,8 +106,9 @@ while (!window_should_close()) {
   poll_events();                             // fills mouse and keys
 
   cheese_input_t in = build_input();
-  in.window_w = drawable_w;                  // the draw target size
+  in.window_w = drawable_w;                  // draw target, physical pixels
   in.window_h = drawable_h;
+  in.content_scale = display_scale;          // physical / logical (1 on 1x)
 
   cheese_input(&cheese, in);                 // app thread
   if (cheese_needs_frame(&cheese)) {         // input or bound state changed
@@ -223,8 +224,7 @@ cheese_checkbox_auto(&cheese, null, (cheese_semantics_t){.key = "w"},
 A slider, bound to an f32 in `0..1`:
 
 ```c
-cheese_slider_auto(&cheese, null, (cheese_semantics_t){.key = "vol"},
-                   cheese_val_state(volume));
+cheese_slider_auto(&cheese, null, (cheese_semantics_t){.key = "vol"});
 ```
 
 A single-line text field. The caret and scroll state is caller-owned, so it
@@ -238,6 +238,10 @@ cheese_text_input_auto(&cheese, null, (cheese_semantics_t){.key = "q"},
 ```
 
 The field supports the usual editing keys (selection, Ctrl+A/C/X/V, undo).
+A masked field (a password) or a field with `state.ime_disabled = true` never
+requests the platform IME and ignores IME preedit/commit/delete input; the text
+still edits normally.
+
 A wrapped, scrollable text area with a scrollbar next to it. The field and the
 scrollbar share the same bound scroll value, and the field publishes its
 extents:

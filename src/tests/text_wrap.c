@@ -11,6 +11,7 @@
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+#include <cheese/core/selection.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
 
@@ -168,8 +169,7 @@ int main(void) {
   assert(id != 0 && "the field emits a semantics node");
 
   cheese.focus_id = id;
-  wrap_state.caret = wrap_state.anchor =
-      (i32)strlen(cheese_state_get_str(text));
+  wrap_state.caret = (i32)strlen(cheese_state_get_str(text));
 
   cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
   cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
@@ -202,7 +202,8 @@ int main(void) {
                     cheese_val_state(wtext), &wstate, cheese_val_f32(0.0f),
                     CHEESE_TEXT_INPUT_LINE, font);
   cheese_end(&cheese);
-  assert(wstate.click_count == 1 && wstate.anchor == wstate.caret &&
+  assert(wstate.select.click_count == 1 &&
+         !cheese_text_select_has(&wstate.select) &&
          "a single click only places the caret");
 
   cheese_begin(&cheese, frame, font, &g_renderer, release, 0.016f);
@@ -216,8 +217,11 @@ int main(void) {
                     cheese_val_state(wtext), &wstate, cheese_val_f32(0.0f),
                     CHEESE_TEXT_INPUT_LINE, font);
   cheese_end(&cheese);
-  assert(wstate.click_count == 2 && wstate.anchor == 0 && wstate.caret == 5 &&
+  assert(wstate.select.click_count == 2 &&
+         cheese_text_select_start(&wstate.select) == 0 &&
+         cheese_text_select_end(&wstate.select) == 5 &&
          "a double click selects the word");
+  ;
 
   cheese_begin(&cheese, frame, font, &g_renderer, release, 0.016f);
   cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 200.0f, 24.0f,
@@ -230,7 +234,9 @@ int main(void) {
                     cheese_val_state(wtext), &wstate, cheese_val_f32(0.0f),
                     CHEESE_TEXT_INPUT_LINE, font);
   cheese_end(&cheese);
-  assert(wstate.click_count == 3 && wstate.anchor == 0 && wstate.caret == 11 &&
+  assert(wstate.select.click_count == 3 &&
+         cheese_text_select_start(&wstate.select) == 0 &&
+         cheese_text_select_end(&wstate.select) == 11 &&
          "a triple click selects the line");
 
   cheese_state_t *phtext = cheese_state_str(cheese.store, "ph", "");
@@ -281,9 +287,9 @@ int main(void) {
                     cheese_val_state(mltext), &mldrag, cheese_val_f32(0.0f),
                     CHEESE_TEXT_INPUT_MULTILINE, font);
   cheese_end(&cheese);
-  assert(mldrag.anchor == 0 && mldrag.caret == 3 &&
+  assert(cheese_text_select_start(&mldrag.select) == 0 &&
+         cheese_text_select_end(&mldrag.select) == 3 &&
          "a drag across lines selects the newline too");
-
   cheese_clear_frame_needed(&cheese);
   u32 blink_prop = cheese_style_prop_register(&cheese, CHEESE_PROP_CARET_BLINK,
                                               CHEESE_PROP_F32);

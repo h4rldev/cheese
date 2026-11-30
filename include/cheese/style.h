@@ -8,6 +8,7 @@
 
 /***********************************/
 
+#include <cheese/style/align.h>
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
 #include <cheese/style/theme.h>

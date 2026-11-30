@@ -16,7 +16,13 @@
  * box). @c tint modulates the texture (0 = none). A texture with @c id 0 draws
  * the style background instead, so an async decode can show a placeholder.
  *
- * @param semantics @c name is the alt text.
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit; @c name is the alt text.
+ * @param x,y,w,h The destination box.
+ * @param texture The uploaded texture; an id of 0 draws the background.
+ * @param fit How the texture fills the box.
+ * @param tint A modulation color, or 0 for the texture's own colors.
  */
 void cheese_image(cheese_t *cheese, const cstr *classes,
                   cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
@@ -29,8 +35,15 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
 
 /**
  * @brief An image placed by the current layout, sized to the texture aspect.
+ * @details Allocates a box through the current layout whose height follows the
+ * texture's aspect ratio, then draws it like @ref cheese_image.
  *
- * @see cheese_image
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit; @c name is the alt text.
+ * @param texture The uploaded texture; an id of 0 draws the background.
+ * @param fit How the texture fills the box.
+ * @param tint A modulation color, or 0 for the texture's own colors.
  */
 void cheese_image_auto(cheese_t *cheese, const cstr *classes,
                        cheese_semantics_t semantics, cheese_texture_t texture,

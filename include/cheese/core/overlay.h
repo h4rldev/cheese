@@ -28,11 +28,36 @@
  * @param draw The deferred draw callback.
  * @param userdata Passed through to @c draw.
  *
- * @pre @c cheese must be valid and cannot be `null`.
- * @pre @c draw must be valid and cannot be `null`.
+ * @pre @c cheese must be valid and cannot be null.
+ * @pre @c draw must be valid and cannot be null.
  */
 void cheese_overlay(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
                     cheese_overlay_draw_fn draw, void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief Queue a deferred draw that does not block the pointer beneath it.
+ * @details Exactly like @ref cheese_overlay (same z-order, same clip, same
+ * layout), except the rect is never published as the frame's overlay bounds, so
+ * the pointer keeps reaching the tree underneath. Use it for anything that
+ * follows the cursor or mirrors content the pointer must keep interacting with
+ * (drag ghosts, hover previews, tooltips); a popover that must swallow clicks
+ * belongs to @ref cheese_overlay instead.
+ *
+ * @param cheese The cheese context.
+ * @param x,y The overlay's top-left position.
+ * @param w,h The overlay's size; content is clipped to it.
+ * @param draw The deferred draw callback.
+ * @param userdata Passed through to @c draw.
+ *
+ * @pre @c cheese must be valid and cannot be null.
+ * @pre @c draw must be valid and cannot be null.
+ */
+void cheese_overlay_passthrough(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
+                                cheese_overlay_draw_fn draw, void *userdata);
 
 //
 //
@@ -46,17 +71,23 @@ void cheese_overlay(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
  * the callback receives a window-sized layout, and can use
  * @ref cheese_begin_container + widgets for its content.
  *
+ * The scrim resolves @ref CHEESEE_ROLE_NONE with @c classes, so a class
+ * carrying @ref bg_color, and/or @ref bg/blur styles it (a backgrop-blurred
+ * scrim included); With none it falls back to a flat half-transparent black.
+ *
  * @param cheese The cheese context.
+ * @param classes The scrim's style classes, or null.
  * @param x,y The panel's top-left position.
  * @param w,h The panel's size.
  * @param draw The deferred draw callback.
  * @param userdata Passed through to @c draw.
  *
- * @pre @c cheese must be valid and cannot be `null`.
- * @pre @c draw must be valid and cannot be `null`.
+ * @pre @c cheese must be valid and cannot be null.
+ * @pre @c draw must be valid and cannot be null.
  */
-void cheese_overlay_modal(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
-                          cheese_overlay_draw_fn draw, void *userdata);
+void cheese_overlay_modal(cheese_t *cheese, const cstr *classes, f32 x, f32 y,
+                          f32 w, f32 h, cheese_overlay_draw_fn draw,
+                          void *userdata);
 
 //
 //
@@ -93,7 +124,7 @@ void cheese_popup_close(cheese_popup_t *popup);
  * @details The behaviour every popover repeats: Escape, a click outside
  * @c bounds, and the open-this-frame guard. Call it from the popup's overlay
  * draw callback (where the cursor is live) with the popup's screen rect. On a
- * dismissal it clears @c popup->open and returns true.
+ * dismissal it clears @c popup->open and returns True.
  *
  * @param cheese The cheese context.
  * @param popup The popup's state.

@@ -16,7 +16,7 @@
  *
  * @param cheese The cheese context.
  *
- * @pre @c cheese must be valid and cannot be `null`.
+ * @pre @c cheese must be valid and cannot be null.
  */
 void cheese_semantics_begin(cheese_t *cheese);
 
@@ -53,9 +53,9 @@ u64 cheese_semantics_peek_id(cheese_t *cheese, cheese_semantics_t semantics,
  * @param state @ref cheese_semantics_state_t bits.
  * @param bounds The widget's screen rectangle.
  *
- * @return The new node's index, or -1.
+ * @pre @c cheese must be valid and cannot be null.
  *
- * @pre @c cheese must be valid and cannot be `null`.
+ * @return The new node's index, or -1.
  */
 i32 cheese_semantics_emit(cheese_t *cheese, cheese_semantics_t semantics,
                           cheese_role_t fallback_role,
@@ -77,9 +77,9 @@ i32 cheese_semantics_emit(cheese_t *cheese, cheese_semantics_t semantics,
  * @param fallback_name Name used when @c semantics.name is null.
  * @param bounds The node's screen rectangle.
  *
- * @return The new node's index, or -1.
+ * @pre @c cheese must be valid and cannot be null.
  *
- * @pre @c cheese must be valid and cannot be `null`.
+ * @return The new node's index, or -1.
  */
 i32 cheese_semantics_begin_node(cheese_t *cheese, cheese_semantics_t semantics,
                                 cheese_role_t fallback_role,
@@ -250,6 +250,8 @@ void cheese_semantics_snapshot_disable(cheese_t *cheese);
  * @brief Rebuild the snapshot from the current frame's tree.
  * @details Called by @ref cheese_end when a snapshot arena is set; a no-op
  * otherwise.
+ *
+ * @param cheese The cheese context.
  */
 void cheese_semantics_snapshot_capture(cheese_t *cheese);
 
@@ -276,6 +278,8 @@ void cheese_semantics_snapshot_begin(cheese_t *cheese,
 
 /**
  * @brief Unlock the snapshot opened by @ref cheese_semantics_snapshot_begin.
+ *
+ * @param cheese The cheese context.
  */
 void cheese_semantics_snapshot_end(cheese_t *cheese);
 

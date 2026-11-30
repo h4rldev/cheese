@@ -42,12 +42,57 @@ i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
 
 /**
  * @brief A dropdown placed by the current layout, filling its width.
+ * @details Places the trigger with the current layout and draws it like
+ * @ref cheese_dropdown.
  *
- * @see cheese_dropdown
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit.
+ * @param selected The i32 selection binding.
+ * @param items The item labels.
+ * @param count Number of items.
+ * @param state The caller-owned popup state.
+ * @param font The font to render with.
+ *
+ * @return The (possibly changed) selection.
  */
 i32 cheese_dropdown_auto(cheese_t *cheese, const cstr *classes,
                          cheese_semantics_t semantics, cheese_value_t selected,
                          const cstr *const *items, u32 count,
                          cheese_popup_t *state, cheese_font_t *font);
+
+//
+//
+//
+
+/**
+ * @brief Set the dropdown panel padding.
+ * @details Sets the widget-owned `"dropdown/panel/pad"` property on @p style.
+ * It pads the panel around the rows and sets the panel height; the default is
+ * 4.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param pad The padding in logical pixels.
+ */
+void cheese_dropdown_set_panel_pad(cheese_t *cheese, cheese_style_t *style,
+                                   f32 pad);
+
+//
+//
+//
+
+/**
+ * @brief Set the dropdown row's vertical padding.
+ * @details Sets the widget-owned `"dropdown/row/pad_y"` property on @p style.
+ * The row height is the font line height plus twice this value; the default is
+ * 4.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param pad The padding in logical pixels.
+ */
+void cheese_dropdown_set_row_pad(cheese_t *cheese, cheese_style_t *style,
+                                 f32 pad);
 
 #endif // !CHEESE_WIDGETS_DROPDOWN_H

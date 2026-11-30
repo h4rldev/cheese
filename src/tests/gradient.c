@@ -130,16 +130,16 @@ int main(void) {
              .top_left == 0xDEAD);
 
   reset_counts();
-  cheese_draw_rect_gradient(&cheese, (cheese_corners_t){0}, 0, 0, 10, 10, g);
+  cheese_draw_rect(&cheese, (cheese_corners_t){0}, 0, 0, 10, 10, g);
   assert(g_gradient_calls == 1 && g_rect_calls == 0);
   assert(g_gradient.top_left == g.top_left);
   assert(g_gradient.bottom_right == g.bottom_right);
 
   reset_counts();
   cheese_begin(&cheese, frame, null, &g_flat_renderer, input, 0.016f);
-  cheese_draw_rect_gradient(&cheese, (cheese_corners_t){0}, 0, 0, 10, 10, g);
+  cheese_draw_rect(&cheese, (cheese_corners_t){0}, 0, 0, 10, 10, g);
   assert(g_gradient_calls == 0 && g_rect_calls == 1);
-  assert(g_rect_color == g.top_left && "fallback uses the top-left colour");
+  assert(g_rect_color == g.top_left && "fallback uses the top-left color");
 
   reset_counts();
   cheese_begin(&cheese, frame, null, &g_gradient_renderer, input, 0.016f);

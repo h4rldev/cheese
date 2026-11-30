@@ -1,24 +1,117 @@
 /***********************************/
 
+#include <math.h>
+
 #include <cheese/log.h>
 #include <cheese/types.h>
 
 #include <cheese/core/anim.h>
 #include <cheese/core/selection.h>
+#include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 
 #include <cheese/style/prop.h>
 #include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
+#include <cheese/render/text.h>
 
 /***********************************/
 
-/** @brief Scale a colour's alpha channel by @p alpha. */
-static cheese_color_t cheese_color_scale_alpha(cheese_color_t color,
-                                               f32 alpha) {
+/** @brief Maximum chords a full border ring can be built from. */
+#define CHEESE_BORDER_MAX_RUNS 40
+
+/** @brief Vertices per border triangle batch (a multiple of 3). */
+#define CHEESE_BORDER_BATCH_VERTS 240
+
+/** @brief One in-flight border triangle batch. */
+typedef struct {
+  cheese_t *cheese;
+  f32 scale;
+  cheese_vertex_t *verts;
+  u32 count;
+  u32 capacity;
+} cheese_border_batch_t;
+
+/** @brief Default ring part ids (one per side and per corner). */
+enum {
+  CHEESE_BORDER_PART_TOP,
+  CHEESE_BORDER_PART_TOP_RIGHT,
+  CHEESE_BORDER_PART_RIGHT,
+  CHEESE_BORDER_PART_BOTTOM_RIGHT,
+  CHEESE_BORDER_PART_BOTTOM,
+  CHEESE_BORDER_PART_BOTTOM_LEFT,
+  CHEESE_BORDER_PART_LEFT,
+  CHEESE_BORDER_PART_TOP_LEFT,
+};
+
+//
+//
+//
+
+/** @brief Scale a color's alpha channel by @p alpha. */
+static cheese_color_t cheese_draw_color_scale_alpha(cheese_color_t color,
+                                                    f32 alpha) {
   u32 a = (u32)((f32)((color >> 24) & 0xFF) * alpha + 0.5f);
   return (color & 0x00FFFFFFu) | (a << 24);
+}
+
+//
+//
+//
+
+/**
+ * @brief The frame's content scale, defaulting to 1.
+ *
+ * @param cheese The cheese context.
+ *
+ * @return The scale factor.
+ */
+
+static f32 cheese_draw_scale(cheese_t *cheese) {
+  return cheese->content_scale > 0.0f ? cheese->content_scale : 1.0f;
+}
+
+//
+//
+//
+
+/** @brief Request one more frame when a draw inserted a new glyph.
+ *
+ *  @details A renderer may defer the atlas region upload to the next frame
+ *  (the SDL backends do, to avoid breaking a GPU render pass mid-frame); the
+ *  glyph drawn this frame then samples its not-yet-uploaded (transparent)
+ *  region, so the frame must be drawn again to show it.
+ *
+ *  @param cheese The cheese context.
+ *  @param font The font the text was drawn with.
+ */
+static void cheese_draw_font_note_glyphs_added(cheese_t *cheese,
+                                               cheese_font_t *font) {
+  cheese_font_size_variant_t *variant = font ? font->active_variant : null;
+  if (!variant || !variant->glyphs_added)
+    return;
+  variant->glyphs_added = false;
+  cheese_request_frame(cheese);
+}
+
+//
+//
+//
+
+/**
+ * @brief Multiply all four corner radii by a scale.
+ *
+ * @param c The corners.
+ * @param s The scale factor.
+ *
+ * @return The scaled corners.
+ */
+
+static cheese_corners_t cheese_draw_scale_corners(cheese_corners_t c, f32 s) {
+  return (cheese_corners_t){c.top_left * s, c.top_right * s, c.bottom_left * s,
+                            c.bottom_right * s};
 }
 
 //
@@ -35,19 +128,31 @@ static void cheese_draw_fill_impl(cheese_t *cheese, const cheese_style_t *style,
     return;
   }
 
+  cheese_paint_t paint = {0};
+  if (cheese->core_props.bg_paint)
+    paint = cheese_style_prop_get_paint(style, cheese->core_props.bg_paint,
+                                        (cheese_paint_t){0});
+
+  cheese_color_t draw_flat = flat;
+  if (paint.kind == CHEESE_PAINT_SOLID)
+    draw_flat = paint.solid;
+
   cheese_gradient_t g = {0};
   if (gradient_prop)
     g = cheese_style_prop_get_gradient(style, gradient_prop,
                                        (cheese_gradient_t){0});
+  if (paint.kind == CHEESE_PAINT_GRADIENT)
+    g = paint.gradient;
 
-  if (!g.top_left && !g.top_right && !g.bottom_right && !g.bottom_left) {
-    cheese_draw_rect(cheese, style->corner_radius, x, y, w, h,
-                     cheese_color_scale_alpha(flat, alpha));
-    return;
-  }
+  b32 has_gradient =
+      g.top_left || g.top_right || g.bottom_right || g.bottom_left;
+  if (paint.kind == CHEESE_PAINT_GRADIENT)
+    has_gradient = true;
+  else if (paint.kind == CHEESE_PAINT_SOLID)
+    has_gradient = false;
 
-  f32 tint = cheese_style_state_layer_alpha(state);
-  if (tint > 0.0f && style->state_layer_color) {
+  f32 tint = cheese_style_state_layer_alpha(cheese, style, state);
+  if (has_gradient && tint > 0.0f && style->state_layer_color) {
     g.top_left = cheese_color_lerp(g.top_left, style->state_layer_color, tint);
     g.top_right =
         cheese_color_lerp(g.top_right, style->state_layer_color, tint);
@@ -57,12 +162,642 @@ static void cheese_draw_fill_impl(cheese_t *cheese, const cheese_style_t *style,
         cheese_color_lerp(g.bottom_left, style->state_layer_color, tint);
   }
 
-  g.top_left = cheese_color_scale_alpha(g.top_left, alpha);
-  g.top_right = cheese_color_scale_alpha(g.top_right, alpha);
-  g.bottom_right = cheese_color_scale_alpha(g.bottom_right, alpha);
-  g.bottom_left = cheese_color_scale_alpha(g.bottom_left, alpha);
+  if (has_gradient) {
+    g.top_left = cheese_draw_color_scale_alpha(g.top_left, alpha);
+    g.top_right = cheese_draw_color_scale_alpha(g.top_right, alpha);
+    g.bottom_right = cheese_draw_color_scale_alpha(g.bottom_right, alpha);
+    g.bottom_left = cheese_draw_color_scale_alpha(g.bottom_left, alpha);
+  }
 
-  cheese_draw_rect_gradient(cheese, style->corner_radius, x, y, w, h, g);
+  cheese_color_t flat_scaled = cheese_draw_color_scale_alpha(draw_flat, alpha);
+
+  if (paint.kind == CHEESE_PAINT_CUSTOM && paint.custom) {
+    cheese_paint_ctx_t ctx = {
+        .x = x,
+        .y = y,
+        .w = w,
+        .h = h,
+        .radius = style->corner_radius,
+        .flat = flat_scaled,
+        .gradient = g,
+        .style = style,
+        .state = state,
+        .alpha = alpha,
+    };
+    if (paint.custom(cheese, &ctx, paint.userdata))
+      return;
+  }
+
+  if (!has_gradient)
+    g = cheese_gradient_solid(flat_scaled);
+
+  cheese_draw_rect(cheese, style->corner_radius, x, y, w, h, g);
+}
+
+//
+//
+//
+
+/** @brief Send the batch to the renderer and reset it. */
+static void cheese_draw_border_flush(cheese_border_batch_t *batch) {
+  if (batch->count == 0)
+    return;
+  batch->cheese->renderer->draw_triangles(batch->cheese->renderer->userdata,
+                                          batch->verts, batch->count);
+  batch->count = 0;
+}
+
+//
+//
+//
+
+/** @brief Append one triangle, flushing first when the batch would overflow. */
+static void cheese_draw_border_tri(cheese_border_batch_t *batch, f32 x0, f32 y0,
+                                   f32 x1, f32 y1, f32 x2, f32 y2,
+                                   cheese_color_t color) {
+  if (batch->count + 3 > batch->capacity)
+    cheese_draw_border_flush(batch);
+
+  f32 s = batch->scale;
+  batch->verts[batch->count++] = (cheese_vertex_t){x0 * s, y0 * s, color};
+  batch->verts[batch->count++] = (cheese_vertex_t){x1 * s, y1 * s, color};
+  batch->verts[batch->count++] = (cheese_vertex_t){x2 * s, y2 * s, color};
+}
+
+//
+//
+//
+
+/** @brief Append a quad (wound @c a-b-c-d) as two triangles. */
+static void cheese_draw_border_quad(cheese_border_batch_t *batch, f32 ax,
+                                    f32 ay, f32 bx, f32 by, f32 cx, f32 cy,
+                                    f32 dx, f32 dy, cheese_color_t color) {
+  cheese_draw_border_tri(batch, ax, ay, bx, by, cx, cy, color);
+  cheese_draw_border_tri(batch, ax, ay, cx, cy, dx, dy, color);
+}
+
+//
+//
+//
+
+/** @brief Append one run to @p runs, advancing the arc-length cursor @p s. */
+static void cheese_border_push_run(cheese_border_run_t *runs, u32 *count,
+                                   u32 cap, f32 ox0, f32 oy0, f32 ox1, f32 oy1,
+                                   f32 ix0, f32 iy0, f32 ix1, f32 iy1, f32 *s,
+                                   cheese_color_t color, u32 part) {
+  if (*count >= cap)
+    return;
+
+  cheese_border_run_t *run = &runs[*count];
+  run->outer_x0 = ox0;
+  run->outer_y0 = oy0;
+  run->outer_x1 = ox1;
+  run->outer_y1 = oy1;
+  run->inner_x0 = ix0;
+  run->inner_y0 = iy0;
+  run->inner_x1 = ix1;
+  run->inner_y1 = iy1;
+  run->s0 = *s;
+  *s += hypotf(ox1 - ox0, oy1 - oy0);
+  run->s1 = *s;
+  run->color = color;
+  run->part = part;
+  (*count)++;
+}
+
+//
+//
+//
+
+/** @brief Append one corner arc as chords, blending @p ca/@p cb at mid-angle.
+ */
+static void cheese_border_push_arc(cheese_border_run_t *runs, u32 *count,
+                                   u32 cap, f32 cx, f32 cy, f32 ro, f32 a0,
+                                   f32 a1, f32 isx, f32 isy, f32 iex, f32 iey,
+                                   cheese_color_t ca, cheese_color_t cb, f32 *s,
+                                   u32 part) {
+  if (ro <= 0.0f)
+    return;
+
+  f32 dsx = isx - cx, dsy = isy - cy;
+  f32 dex = iex - cx, dey = iey - cy;
+  f32 ri0 = hypotf(dsx, dsy);
+  f32 ri1 = hypotf(dex, dey);
+  if (dsx * cosf(a0) + dsy * sinf(a0) < 0.0f)
+    ri0 = -ri0;
+  if (dex * cosf(a1) + dey * sinf(a1) < 0.0f)
+    ri1 = -ri1;
+
+  const u32 seg = 8;
+  f32 pox = cx + ro * cosf(a0), poy = cy + ro * sinf(a0), pix = isx, piy = isy;
+  for (u32 i = 0; i <= seg; i++) {
+    f32 t = (f32)i / (f32)seg;
+    f32 a = a0 + t * (a1 - a0);
+    f32 ox = cx + ro * cosf(a);
+    f32 oy = cy + ro * sinf(a);
+
+    f32 ix, iy;
+    if (i == 0) {
+      ix = isx;
+      iy = isy;
+    } else if (i == seg) {
+      ix = iex;
+      iy = iey;
+    } else {
+      f32 ri = ri0 + t * (ri1 - ri0);
+      ix = cx + ri * cosf(a);
+      iy = cy + ri * sinf(a);
+    }
+
+    if (i > 0)
+      cheese_border_push_run(runs, count, cap, pox, poy, ox, oy, pix, piy, ix,
+                             iy, s, t <= 0.5f ? ca : cb, part);
+    pox = ox;
+    poy = oy;
+    pix = ix;
+    piy = iy;
+  }
+}
+
+//
+//
+//
+
+/** @brief Build @p ring's path into @p runs, returning the run count. */
+static u32 cheese_border_build_runs(const cheese_border_ring_t *ring, f32 x,
+                                    f32 y, f32 w, f32 h,
+                                    cheese_border_run_t *runs, u32 cap) {
+  if (w <= 0.0f || h <= 0.0f)
+    return 0;
+
+  u32 sides = ring->sides ? ring->sides : CHEESE_SIDE_ALL;
+
+  // L, T, R, B widths, clamped so opposite sides never overrun the box.
+  f32 wl = ring->width[0] > 0 ? ring->width[0] : 0.0f;
+  f32 wt = ring->width[1] > 0 ? ring->width[1] : 0.0f;
+  f32 wr = ring->width[2] > 0 ? ring->width[2] : 0.0f;
+  f32 wb = ring->width[3] > 0 ? ring->width[3] : 0.0f;
+  if (wl + wr > w && wl + wr > 0) {
+    f32 s = w / (wl + wr);
+    wl *= s;
+    wr *= s;
+  }
+  if (wt + wb > h && wt + wb > 0) {
+    f32 s = h / (wt + wb);
+    wt *= s;
+    wb *= s;
+  }
+
+  cheese_color_t cl = ring->color[0], ct = ring->color[1], cr = ring->color[2],
+                 cb = ring->color[3];
+
+  f32 top_left = ring->radius.top_left > 0 ? ring->radius.top_left : 0.0f;
+  f32 top_right = ring->radius.top_right > 0 ? ring->radius.top_right : 0.0f;
+  f32 bottom_right =
+      ring->radius.bottom_right > 0 ? ring->radius.bottom_right : 0.0f;
+  f32 bottom_left =
+      ring->radius.bottom_left > 0 ? ring->radius.bottom_left : 0.0f;
+
+  f32 sc = 1.0f;
+  if (top_left + top_right > w && top_left + top_right > 0)
+    sc = min(sc, w / (top_left + top_right));
+  if (bottom_left + bottom_right > w && bottom_left + bottom_right > 0)
+    sc = min(sc, w / (bottom_left + bottom_right));
+  if (top_left + bottom_left > h && top_left + bottom_left > 0)
+    sc = min(sc, h / (top_left + bottom_left));
+  if (top_right + bottom_right > h && top_right + bottom_right > 0)
+    sc = min(sc, h / (top_right + bottom_right));
+  top_left *= sc;
+  top_right *= sc;
+  bottom_left *= sc;
+  bottom_right *= sc;
+
+  u32 n = 0;
+  f32 s = 0.0f;
+
+  if (sides & CHEESE_SIDE_TOP)
+    cheese_border_push_run(runs, &n, cap, x + top_left, y, x + w - top_right, y,
+                           x + top_left, y + wt, x + w - top_right, y + wt, &s,
+                           ct, CHEESE_BORDER_PART_TOP);
+  if (sides & (CHEESE_SIDE_TOP | CHEESE_SIDE_RIGHT))
+    cheese_border_push_arc(runs, &n, cap, x + w - top_right, y + top_right,
+                           top_right, -0.5f * (f32)M_PI, 0.0f,
+                           x + w - top_right, y + wt, x + w - wr, y + top_right,
+                           ring->corner_color[1] ? ring->corner_color[1] : ct,
+                           ring->corner_color[1] ? ring->corner_color[1] : cr,
+                           &s, CHEESE_BORDER_PART_TOP_RIGHT);
+  if (sides & CHEESE_SIDE_RIGHT)
+    cheese_border_push_run(runs, &n, cap, x + w, y + top_right, x + w,
+                           y + h - bottom_right, x + w - wr, y + top_right,
+                           x + w - wr, y + h - bottom_right, &s, cr,
+                           CHEESE_BORDER_PART_RIGHT);
+  if (sides & (CHEESE_SIDE_RIGHT | CHEESE_SIDE_BOTTOM))
+    cheese_border_push_arc(runs, &n, cap, x + w - bottom_right,
+                           y + h - bottom_right, bottom_right, 0.0f,
+                           0.5f * (f32)M_PI, x + w - wr, y + h - bottom_right,
+                           x + w - bottom_right, y + h - wb,
+                           ring->corner_color[2] ? ring->corner_color[2] : cr,
+                           ring->corner_color[2] ? ring->corner_color[2] : cb,
+                           &s, CHEESE_BORDER_PART_BOTTOM_RIGHT);
+  if (sides & CHEESE_SIDE_BOTTOM)
+    cheese_border_push_run(runs, &n, cap, x + w - bottom_right, y + h,
+                           x + bottom_left, y + h, x + w - bottom_right,
+                           y + h - wb, x + bottom_left, y + h - wb, &s, cb,
+                           CHEESE_BORDER_PART_BOTTOM);
+  if (sides & (CHEESE_SIDE_BOTTOM | CHEESE_SIDE_LEFT))
+    cheese_border_push_arc(
+        runs, &n, cap, x + bottom_left, y + h - bottom_left, bottom_left,
+        0.5f * (f32)M_PI, (f32)M_PI, x + bottom_left, y + h - wb, x + wl,
+        y + h - bottom_left, ring->corner_color[3] ? ring->corner_color[3] : cb,
+        ring->corner_color[3] ? ring->corner_color[3] : cl, &s,
+        CHEESE_BORDER_PART_BOTTOM_LEFT);
+  if (sides & CHEESE_SIDE_LEFT)
+    cheese_border_push_run(runs, &n, cap, x, y + h - bottom_left, x,
+                           y + top_left, x + wl, y + h - bottom_left, x + wl,
+                           y + top_left, &s, cl, CHEESE_BORDER_PART_LEFT);
+  if (sides & (CHEESE_SIDE_LEFT | CHEESE_SIDE_TOP))
+    cheese_border_push_arc(runs, &n, cap, x + top_left, y + top_left, top_left,
+                           (f32)M_PI, 1.5f * (f32)M_PI, x + wl, y + top_left,
+                           x + top_left, y + wt,
+                           ring->corner_color[0] ? ring->corner_color[0] : cl,
+                           ring->corner_color[0] ? ring->corner_color[0] : ct,
+                           &s, CHEESE_BORDER_PART_TOP_LEFT);
+
+  return n;
+}
+
+//
+//
+//
+
+/** @brief The style's custom border painter, or null when absent. */
+static const cheese_border_painter_t *
+cheese_draw_border_painter(cheese_t *cheese, const cheese_style_t *style) {
+  cheese_prop_t value;
+  if (!cheese->core_props.border_painter ||
+      !cheese_style_prop_get(style, cheese->core_props.border_painter,
+                             &value) ||
+      value.kind != CHEESE_PROP_PTR || !value.ptr)
+    return null;
+
+  const cheese_border_painter_t *painter = value.ptr;
+  return painter->draw ? painter : null;
+}
+
+//
+//
+//
+
+/** @brief Stroke @p ring with the style's dash/gap/phase properties. */
+static void cheese_draw_border_default(cheese_t *cheese,
+                                       const cheese_style_t *style,
+                                       const cheese_border_ring_t *ring, f32 x,
+                                       f32 y, f32 w, f32 h) {
+  f32 dash =
+      cheese_style_prop_get_f32(style, cheese->core_props.border_dash, 0.0f);
+  f32 gap =
+      cheese_style_prop_get_f32(style, cheese->core_props.border_gap, dash);
+  f32 phase = cheese_style_prop_get_f32(
+      style, cheese->core_props.border_dash_offset, 0.0f);
+
+  u32 count = 0;
+  const cheese_border_run_t *runs =
+      cheese_border_runs(cheese, ring, x, y, w, h, &count);
+  if (runs)
+    cheese_border_stroke(cheese, runs, count, dash, gap, phase);
+}
+
+//
+//
+//
+
+/**
+ * @brief Linearly interpolate two border metrics.
+ *
+ * @param a The start value.
+ * @param b The end value.
+ * @param t The interpolation factor.
+ *
+ * @return The interpolated value.
+ */
+
+static f32 cheese_draw_border_lerp(f32 a, f32 b, f32 t) {
+  return a + (b - a) * t;
+}
+
+//
+//
+//
+
+/** @brief Emit the band @p from..@p to across the run's @p s0..@p s1 span. */
+static void cheese_border_emit_span(cheese_border_batch_t *batch,
+                                    const cheese_border_run_t *run, f32 s0,
+                                    f32 s1, f32 from, f32 to) {
+  f32 len = run->s1 - run->s0;
+  if (len <= 0.0f)
+    return;
+
+  f32 ta = (s0 - run->s0) / len;
+  f32 tb = (s1 - run->s0) / len;
+
+  f32 oax = cheese_draw_border_lerp(run->outer_x0, run->outer_x1, ta);
+  f32 oay = cheese_draw_border_lerp(run->outer_y0, run->outer_y1, ta);
+  f32 obx = cheese_draw_border_lerp(run->outer_x0, run->outer_x1, tb);
+  f32 oby = cheese_draw_border_lerp(run->outer_y0, run->outer_y1, tb);
+  f32 iax = cheese_draw_border_lerp(run->inner_x0, run->inner_x1, ta);
+  f32 iay = cheese_draw_border_lerp(run->inner_y0, run->inner_y1, ta);
+  f32 ibx = cheese_draw_border_lerp(run->inner_x0, run->inner_x1, tb);
+  f32 iby = cheese_draw_border_lerp(run->inner_y0, run->inner_y1, tb);
+
+  f32 ax = cheese_draw_border_lerp(oax, iax, from);
+  f32 ay = cheese_draw_border_lerp(oay, iay, from);
+  f32 bx = cheese_draw_border_lerp(obx, ibx, from);
+  f32 by = cheese_draw_border_lerp(oby, iby, from);
+  f32 cx = cheese_draw_border_lerp(obx, ibx, to);
+  f32 cy = cheese_draw_border_lerp(oby, iby, to);
+  f32 dx = cheese_draw_border_lerp(oax, iax, to);
+  f32 dy = cheese_draw_border_lerp(oay, iay, to);
+
+  cheese_draw_border_quad(batch, ax, ay, bx, by, cx, cy, dx, dy, run->color);
+}
+
+//
+//
+//
+
+/**
+ * @brief Decorate a text run using its measured width and line height.
+ * @details Measures @p text at the font's active logical size and forwards
+ * the geometry to @ref cheese_draw_text_decoration. A null style/font or an
+ * empty run is a no-op.
+ *
+ * @param cheese The cheese context.
+ * @param style The current resolved style.
+ * @param x,y The run's pen position (baseline).
+ * @param text The drawn string.
+ * @param font The font the run was drawn with.
+ * @param color The run's color.
+ */
+static void cheese_draw_text_decorate(cheese_t *cheese,
+                                      const cheese_style_t *style, f32 x, f32 y,
+                                      const string *text,
+                                      const cheese_font_t *font,
+                                      cheese_color_t color) {
+  if (!style || !font || !font->active_variant || !text)
+    return;
+
+  f32 width = cheese_font_measure_text(font, text);
+  f32 line_height = (f32)font->active_variant->line_height;
+  cheese_draw_text_decoration(cheese, style, x, y, width, line_height, color);
+}
+
+//
+//
+//
+
+/**
+ * @brief Draw a style's shadow behind a rect.
+ * @details Reads the inherited `"shadow/color"`, `"shadow/blur"`,
+ * `"shadow/offset_x"` and `"shadow/offset_y"` core properties. When the
+ * color is present and non-transparent, it draws up to eight rounded rects,
+ * largest/faintest first, each expanded by a slice of the blur radius so the
+ * overlapping alphas approximate a soft falloff. A blur of 0 draws one hard
+ * offset rect. The caller draws the widget's own fill afterwards, covering
+ * the centre.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style carrying the shadow properties.
+ * @param x,y The shadowed rect's top-left corner.
+ * @param w,h The shadowed rect's size.
+ * @param alpha The frame's opacity multiplier.
+ */
+static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
+                               f32 x, f32 y, f32 w, f32 h, f32 alpha) {
+  if (!cheese || !style || !cheese->renderer || !cheese->renderer->draw_rect ||
+      alpha <= 0.0f)
+    return;
+
+  cheese_color_t color =
+      cheese_style_prop_get_color(style, cheese->core_props.shadow_color, 0);
+  if (((color >> 24) & 0xFF) == 0)
+    return;
+
+  f32 blur =
+      cheese_style_prop_get_f32(style, cheese->core_props.shadow_blur, 0.0f);
+  if (blur < 0.0f)
+    blur = 0.0f;
+
+  u32 layers = blur > 0.0f ? (u32)(blur + 0.5f) : 1;
+  if (layers < 1)
+    layers = 1;
+  if (layers > 8)
+    layers = 8;
+
+  f32 off_x = cheese_style_prop_get_f32(
+      style, cheese->core_props.shadow_offset_x, 0.0f);
+  f32 off_y = cheese_style_prop_get_f32(
+      style, cheese->core_props.shadow_offset_y, 0.0f);
+
+  f32 layer_alpha = alpha / (f32)layers;
+  cheese_color_t layer_color =
+      cheese_draw_color_scale_alpha(color, layer_alpha);
+
+  for (u32 i = 0; i < layers; i++) {
+    f32 pad = blur * (f32)(layers - i) / (f32)layers;
+    cheese_corners_t radius = style->corner_radius;
+    if (radius.top_left < 0.0f)
+      radius.top_left = 0.0f;
+    if (radius.top_right < 0.0f)
+      radius.top_right = 0.0f;
+    if (radius.bottom_left < 0.0f)
+      radius.bottom_left = 0.0f;
+    if (radius.bottom_right < 0.0f)
+      radius.bottom_right = 0.0f;
+    radius.top_left += pad;
+    radius.top_right += pad;
+    radius.bottom_left += pad;
+    radius.bottom_right += pad;
+
+    cheese_draw_rect(cheese, radius, x + off_x - pad, y + off_y - pad,
+                     w + pad * 2.0f, h + pad * 2.0f,
+                     cheese_gradient_solid(layer_color));
+  }
+}
+
+//
+//
+//
+
+/**
+ * @brief The style's per-glyph filter, or an empty filter when absent.
+ * @details Reads the inherited `"text/glyph"` core property. @ref
+ * cheese_draw_text installs it on the font around the renderer draw call, so
+ * every backend's @ref cheese_font_shape_run emission passes through it.
+ *
+ * @param cheese The active frame.
+ * @param style The resolved style, or null.
+ *
+ * @return The filter, or a null filter.
+ */
+static cheese_glyph_filter_t
+cheese_draw_glyph_filter(cheese_t *cheese, const cheese_style_t *style) {
+  cheese_prop_t value;
+  if (!style || !cheese->core_props.text_glyph ||
+      !cheese_style_prop_get(style, cheese->core_props.text_glyph, &value) ||
+      value.kind != CHEESE_PROP_PTR)
+    return (cheese_glyph_filter_t){0};
+
+  return *(cheese_glyph_filter_t *)value.ptr;
+}
+
+//
+//
+//
+
+/** @brief Offer a non-text primitive to the resolved draw filter.
+ *
+ *  @details Reads the inherited `"draw/filter"` property from the current
+ *  style and calls it with @p primitive. Draw calls made from inside the
+ *  filter re-enter the public helpers with @c draw_filter_depth non-zero, so
+ *  they skip the filter and cannot recurse.
+ *
+ *  @param cheese The active frame.
+ *  @param primitive The primitive to offer (logical coordinates).
+ *
+ *  @return True when the filter handled it (the caller draws nothing).
+ */
+static b32 cheese_draw_filter_primitive(cheese_t *cheese,
+                                        cheese_primitive_t *primitive) {
+  if (!cheese || cheese->draw_filter_depth > 0 ||
+      !cheese->core_props.draw_filter)
+    return false;
+
+  cheese_prop_t value;
+  if (!cheese_style_prop_get(cheese_current_style(cheese),
+                             cheese->core_props.draw_filter, &value) ||
+      value.kind != CHEESE_PROP_PTR)
+    return false;
+
+  cheese_primitive_filter_t filter = *(cheese_primitive_filter_t *)value.ptr;
+  if (!filter.fn)
+    return false;
+
+  cheese->draw_filter_depth++;
+  b32 handled = filter.fn(cheese, primitive, filter.userdata);
+  cheese->draw_filter_depth--;
+  return handled;
+}
+
+//
+//
+//
+
+/**
+ * @brief Draw one already-laid-out text run through the renderer.
+ * @details The caller owns direction and selection: this draws exactly the
+ * bytes it is given as one run, with the pen at @p x, @p y. It applies the
+ * current style's font size, `"text/weight"`, `"text/style"` and
+ * `"text/letter_spacing"` to @p font, installs the inherited `"text/glyph"`
+ * filter, scales the pen and the size by the frame's content scale, draws the
+ * run's underline/strikethrough through @ref cheese_draw_text_decorate, and
+ * restores every mutated font field before returning. An SDF font or a frame
+ * at scale 1 draws at the logical size directly; a raster font draws at the
+ * device size and then restores the logical one. A missing renderer or
+ * `draw_text` slot logs and returns. Selection is recorded by
+ * @ref cheese_draw_text_ex, once per logical run, so a bidi or soft-wrapped
+ * line drawn through several calls does not record it twice.
+ *
+ * @param cheese The cheese context.
+ * @param x,y The run's pen position (baseline), in logical pixels.
+ * @param text The bytes to draw.
+ * @param font The font to draw with.
+ * @param color The run's color.
+ * @param scale The caller's glyph scale, multiplied by the content scale.
+ *
+ * @pre @p cheese has a renderer with a `draw_text` slot.
+ */
+static void cheese_draw_text_run(cheese_t *cheese, f32 x, f32 y,
+                                 const string *text, cheese_font_t *font,
+                                 cheese_color_t color, f32 scale) {
+  if (!cheese || !cheese->renderer || !cheese->renderer->draw_text) {
+    cheese_log_error(
+        "cheese_draw_text_run: Invalid renderer or missing draw callback");
+    return;
+  }
+
+  f32 old_metric_spacing = font ? font->metric_letter_spacing : 0.0f;
+  f32 old_device_spacing = font ? font->letter_spacing : 0.0f;
+  u32 old_size = font ? cheese_font_get_size(font) : 0;
+  f32 old_weight = font ? cheese_font_get_weight(font) : 0.0f;
+  b32 old_italic = font ? cheese_font_is_italic(font) : false;
+
+  f32 s = cheese_draw_scale(cheese);
+  cheese_style_t *style = cheese_current_style(cheese);
+
+  cheese_glyph_filter_t old_glyph_filter = {0};
+  cheese_t *old_glyph_cheese = null;
+  if (font) {
+    old_glyph_filter = font->glyph_filter;
+    old_glyph_cheese = font->glyph_filter_cheese;
+    font->glyph_filter = cheese_draw_glyph_filter(cheese, style);
+    font->glyph_filter_cheese = font->glyph_filter.fn ? cheese : null;
+  }
+
+  u32 logical_size = 0;
+  if (style && font) {
+    logical_size = style->font_size ? style->font_size : font->default_size;
+    cheese_font_set_style(font, logical_size,
+                          cheese_text_weight(cheese, style, old_weight),
+                          cheese_text_italic(cheese, style, old_italic));
+    f32 spacing = cheese_style_prop_get_f32(
+        style, cheese->core_props.text_letter_spacing, 0.0f);
+    font->metric_letter_spacing = spacing;
+    font->letter_spacing = spacing * s;
+  }
+
+  if (s == 1.0f || !font || !logical_size) {
+    cheese->renderer->draw_text(cheese->renderer->userdata, x * s, y * s, text,
+                                font, color, scale * s);
+    cheese_draw_font_note_glyphs_added(cheese, font);
+    cheese_draw_text_decorate(cheese, style, x, y, text, font, color);
+
+    if (font) {
+      cheese_font_set_style(font, old_size, old_weight, old_italic);
+      font->metric_letter_spacing = old_metric_spacing;
+      font->letter_spacing = old_device_spacing;
+      font->glyph_filter = old_glyph_filter;
+      font->glyph_filter_cheese = old_glyph_cheese;
+    }
+    return;
+  }
+
+  if (font->sdf) {
+    cheese->renderer->draw_text(cheese->renderer->userdata, x * s, y * s, text,
+                                font, color, scale * s);
+    cheese_draw_font_note_glyphs_added(cheese, font);
+    cheese_draw_text_decorate(cheese, style, x, y, text, font, color);
+    cheese_font_set_style(font, old_size, old_weight, old_italic);
+    font->metric_letter_spacing = old_metric_spacing;
+    font->letter_spacing = old_device_spacing;
+    font->glyph_filter = old_glyph_filter;
+    font->glyph_filter_cheese = old_glyph_cheese;
+    return;
+  }
+
+  cheese_font_set_size(font, (u32)((f32)logical_size * s + 0.5f));
+  cheese->renderer->draw_text(cheese->renderer->userdata, x * s, y * s, text,
+                              font, color, scale);
+  cheese_draw_font_note_glyphs_added(cheese, font);
+  cheese_font_set_size(font, logical_size);
+  cheese_draw_text_decorate(cheese, style, x, y, text, font, color);
+
+  if (font) {
+    cheese_font_set_style(font, old_size, old_weight, old_italic);
+    font->metric_letter_spacing = old_metric_spacing;
+    font->letter_spacing = old_device_spacing;
+    font->glyph_filter = old_glyph_filter;
+    font->glyph_filter_cheese = old_glyph_cheese;
+  }
 }
 
 //
@@ -80,37 +815,62 @@ void cheese_flush_draws(cheese_t *cheese) {
 }
 
 void cheese_draw_rect(cheese_t *cheese, cheese_corners_t radius, f32 x, f32 y,
-                      f32 w, f32 h, cheese_color_t color) {
-  if (!cheese || !cheese->renderer || !cheese->renderer->draw_rect) {
-    cheese_log_error(
-        "cheese_draw_rect: Invalid renderer or missing draw callback");
-    return;
-  }
-
-  cheese->renderer->draw_rect(cheese->renderer->userdata, radius, x, y, w, h,
-                              color);
-}
-
-void cheese_draw_rect_gradient(cheese_t *cheese, cheese_corners_t radius, f32 x,
-                               f32 y, f32 w, f32 h, cheese_gradient_t colors) {
+                      f32 w, f32 h, cheese_gradient_t colors) {
   if (!cheese || !cheese->renderer) {
-    cheese_log_error("cheese_draw_rect_gradient: Invalid renderer");
+    cheese_log_error("cheese_draw_rect: Invalid renderer");
     return;
   }
 
-  if (cheese->renderer->draw_rect_gradient) {
-    cheese->renderer->draw_rect_gradient(cheese->renderer->userdata, radius, x,
-                                         y, w, h, colors);
+  cheese_primitive_t primitive = {
+      .kind = CHEESE_PRIMITIVE_RECT,
+      .rect =
+          {.radius = radius, .x = x, .y = y, .w = w, .h = h, .colors = colors},
+  };
+  if (cheese_draw_filter_primitive(cheese, &primitive))
+    return;
+
+  f32 s = cheese_draw_scale(cheese);
+  cheese_corners_t r = cheese_draw_scale_corners(primitive.rect.radius, s);
+  cheese_gradient_t c = primitive.rect.colors;
+
+  if (!(c.top_left & 0xFF000000u) && !(c.top_right & 0xFF000000u) &&
+      !(c.bottom_right & 0xFF000000u) && !(c.bottom_left & 0xFF000000u))
+    return;
+
+  b32 solid = c.top_left == c.top_right && c.top_left == c.bottom_right &&
+              c.top_left == c.bottom_left;
+
+  if (!solid && cheese->renderer->draw_rect_gradient) {
+    cheese->renderer->draw_rect_gradient(
+        cheese->renderer->userdata, r, primitive.rect.x * s,
+        primitive.rect.y * s, primitive.rect.w * s, primitive.rect.h * s, c);
     return;
   }
 
   if (cheese->renderer->draw_rect)
-    cheese->renderer->draw_rect(cheese->renderer->userdata, radius, x, y, w, h,
-                                colors.top_left);
+    cheese->renderer->draw_rect(cheese->renderer->userdata, r,
+                                primitive.rect.x * s, primitive.rect.y * s,
+                                primitive.rect.w * s, primitive.rect.h * s,
+                                c.top_left);
 }
 
 void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
                     f32 w, f32 h, cheese_color_t flat, u32 state, f32 alpha) {
+  if (cheese && style && cheese->core_props.bg_blur) {
+    f32 blur =
+        cheese_style_prop_get_f32(style, cheese->core_props.bg_blur, 0.0f);
+    if (blur > 0.0f && cheese->renderer &&
+        cheese->renderer->effects.backdrop_blur) {
+      f32 s = cheese_draw_scale(cheese);
+      f32 bx, by, bw, bh;
+      cheese_transform_aabb(cheese->transform, x, y, w, h, &bx, &by, &bw, &bh);
+      cheese->renderer->effects.backdrop_blur(
+          cheese->renderer->userdata, bx * s, by * s, bw * s, bh * s,
+          cheese_draw_scale_corners(style->corner_radius, s), blur * s);
+    }
+  }
+
+  cheese_draw_shadow(cheese, style, x, y, w, h, alpha);
   cheese_draw_fill_impl(cheese, style, x, y, w, h, flat,
                         cheese ? cheese->core_props.bg_gradient : 0, state,
                         alpha);
@@ -123,32 +883,196 @@ void cheese_draw_fill(cheese_t *cheese, const cheese_style_t *style, f32 x,
                         alpha);
 }
 
-void cheese_draw_border(cheese_t *cheese, const cheese_style_t *style, f32 x,
-                        f32 y, f32 w, f32 h) {
-  if (!cheese || !cheese->renderer || !cheese->renderer->draw_border || !style)
-    return;
+u32 cheese_border_ring_resolve(cheese_t *cheese, const cheese_style_t *style,
+                               cheese_border_ring_t *out) {
+  if (!cheese || !style || !out)
+    return 0;
 
-  f32 width =
+  f32 def_w =
       cheese_style_prop_get_f32(style, cheese->core_props.border_width, -1.0f);
-  if (width <= 0.0f)
-    return;
-
+  cheese_color_t def_c =
+      cheese_style_prop_get_color(style, cheese->core_props.border_color, 0);
   u32 sides =
       cheese_style_prop_get_u32(style, cheese->core_props.border_sides, 0);
   if (sides == 0)
     sides = CHEESE_SIDE_ALL;
 
-  cheese_color_t color =
-      cheese_style_prop_get_color(style, cheese->core_props.border_color, 0);
+  *out = (cheese_border_ring_t){0};
+  out->radius = style->corner_radius;
+  for (u32 i = 0; i < 4; i++) {
+    out->width[i] = cheese_style_prop_get_f32(
+        style, cheese->core_props.border_side_width[i], def_w);
+    out->color[i] = cheese_style_prop_get_color(
+        style, cheese->core_props.border_side_color[i], def_c);
+    out->corner_color[i] = cheese_style_prop_get_color(
+        style, cheese->core_props.border_corner_color[i], 0);
+    if (out->width[i] <= 0.0f)
+      sides &= ~(1u << i);
+  }
 
-  cheese->renderer->draw_border(cheese->renderer->userdata,
-                                style->corner_radius, x, y, w, h, width, sides,
-                                color);
+  out->sides = sides;
+  return sides;
+}
+
+const cheese_border_run_t *cheese_border_runs(cheese_t *cheese,
+                                              const cheese_border_ring_t *ring,
+                                              f32 x, f32 y, f32 w, f32 h,
+                                              u32 *count) {
+  if (count)
+    *count = 0;
+  if (!cheese || !ring || !count || !cheese->frame_arena)
+    return null;
+
+  cheese_border_run_t *runs = arena_alloc(
+      cheese->frame_arena, cheese_border_run_t, CHEESE_BORDER_MAX_RUNS);
+  u32 n =
+      cheese_border_build_runs(ring, x, y, w, h, runs, CHEESE_BORDER_MAX_RUNS);
+  if (n == 0)
+    return null;
+
+  *count = n;
+  return runs;
+}
+
+void cheese_border_stroke(cheese_t *cheese, const cheese_border_run_t *runs,
+                          u32 count, f32 dash, f32 gap, f32 phase) {
+  cheese_border_stroke_band(cheese, runs, count, 0.0f, 1.0f, dash, gap, phase);
+}
+
+void cheese_border_stroke_band(cheese_t *cheese,
+                               const cheese_border_run_t *runs, u32 count,
+                               f32 from, f32 to, f32 dash, f32 gap, f32 phase) {
+  if (!cheese || !cheese->renderer || !cheese->renderer->draw_triangles ||
+      !runs || count == 0)
+    return;
+
+  if (from > to) {
+    f32 t = from;
+    from = to;
+    to = t;
+  }
+  from = max(0.0f, min(1.0f, from));
+  to = max(0.0f, min(1.0f, to));
+  if (from == to)
+    return;
+
+  cheese_vertex_t verts[CHEESE_BORDER_BATCH_VERTS];
+  cheese_border_batch_t batch = {
+      .cheese = cheese,
+      .scale = cheese_draw_scale(cheese),
+      .verts = verts,
+      .count = 0,
+      .capacity = CHEESE_BORDER_BATCH_VERTS,
+  };
+
+  if (dash <= 0.0f) {
+    for (u32 i = 0; i < count; i++) {
+      const cheese_border_run_t *run = &runs[i];
+      if (run->s1 > run->s0)
+        cheese_border_emit_span(&batch, run, run->s0, run->s1, from, to);
+    }
+    cheese_draw_border_flush(&batch);
+    return;
+  }
+
+  f32 span = dash + (gap > 0.0f ? gap : 0.0f);
+
+  u32 i = 0;
+  while (i < count) {
+    u32 part = runs[i].part;
+    u32 j = i;
+    while (j + 1 < count && runs[j + 1].part == part)
+      j++;
+
+    f32 length = runs[j].s1 - runs[i].s0;
+    f32 cycle = span;
+    f32 run_dash = dash;
+    if (length > 0.0f && span > 0.0f) {
+      f32 cycles = roundf(length / span);
+      if (cycles < 1.0f)
+        cycles = 1.0f;
+      cycle = length / cycles;
+      run_dash = min(dash, max(0.0f, cycle - (gap > 0.0f ? gap : 0.0f)));
+    }
+    if (cycle <= 0.0f) {
+      i = j + 1;
+      continue;
+    }
+
+    f32 start_phase = runs[i].s0 + (cycle - run_dash) * 0.5f + phase;
+    for (u32 k = i; k <= j; k++) {
+      const cheese_border_run_t *run = &runs[k];
+      if (run->s1 <= run->s0)
+        continue;
+
+      f32 first = floorf((run->s0 - start_phase) / cycle);
+      for (f32 start = start_phase + first * cycle; start < run->s1;
+           start += cycle) {
+        f32 a = max(run->s0, start);
+        f32 b = min(run->s1, start + run_dash);
+        if (b > a)
+          cheese_border_emit_span(&batch, run, a, b, from, to);
+      }
+    }
+
+    i = j + 1;
+  }
+
+  cheese_draw_border_flush(&batch);
+}
+
+void cheese_draw_triangles(cheese_t *cheese, const cheese_vertex_t *vertices,
+                           u32 count) {
+  if (!cheese || !cheese->renderer || !cheese->renderer->draw_triangles ||
+      !vertices || count == 0 || !cheese->frame_arena)
+    return;
+
+  cheese_vertex_t *scaled =
+      arena_alloc(cheese->frame_arena, cheese_vertex_t, count);
+  for (u32 i = 0; i < count; i++)
+    scaled[i] = vertices[i];
+
+  cheese_primitive_t primitive = {
+      .kind = CHEESE_PRIMITIVE_TRIANGLES,
+      .triangles = {.vertices = scaled, .count = count},
+  };
+
+  if (cheese_draw_filter_primitive(cheese, &primitive))
+    return;
+
+  f32 s = cheese_draw_scale(cheese);
+  for (u32 i = 0; i < count; i++) {
+    scaled[i].x *= s;
+    scaled[i].y *= s;
+  }
+
+  cheese->renderer->draw_triangles(cheese->renderer->userdata, scaled, count);
+}
+
+void cheese_draw_border(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                        f32 y, f32 w, f32 h) {
+  if (!cheese || !cheese->renderer || !cheese->renderer->draw_triangles ||
+      !style)
+    return;
+
+  cheese_border_ring_t ring;
+  if (cheese_border_ring_resolve(cheese, style, &ring) == 0)
+    return;
+
+  const cheese_border_painter_t *painter =
+      cheese_draw_border_painter(cheese, style);
+  if (painter) {
+    painter->draw(cheese, style, &ring, x, y, w, h, painter->userdata);
+    return;
+  }
+
+  cheese_draw_border_default(cheese, style, &ring, x, y, w, h);
 }
 
 void cheese_draw_focus_ring(cheese_t *cheese, const cheese_style_t *style,
                             f32 x, f32 y, f32 w, f32 h) {
-  if (!cheese || !style || !cheese->renderer || !cheese->renderer->draw_border)
+  if (!cheese || !style || !cheese->renderer ||
+      !cheese->renderer->draw_triangles)
     return;
 
   f32 width = cheese_style_prop_get_f32(
@@ -163,16 +1087,32 @@ void cheese_draw_focus_ring(cheese_t *cheese, const cheese_style_t *style,
   if (off < 0.0f)
     off = 0.0f;
 
-  cheese_corners_t radius = {
+  cheese_border_ring_t ring = {0};
+  for (u32 i = 0; i < 4; i++) {
+    ring.width[i] = width;
+    ring.color[i] = color;
+  }
+  ring.radius = (cheese_corners_t){
       max(0.0f, style->corner_radius.top_left + off),
       max(0.0f, style->corner_radius.top_right + off),
       max(0.0f, style->corner_radius.bottom_left + off),
       max(0.0f, style->corner_radius.bottom_right + off),
   };
+  ring.sides = CHEESE_SIDE_ALL;
 
-  cheese->renderer->draw_border(cheese->renderer->userdata, radius, x - off,
-                                y - off, w + off * 2.0f, h + off * 2.0f, width,
-                                CHEESE_SIDE_ALL, color);
+  x -= off;
+  y -= off;
+  w += off * 2.0f;
+  h += off * 2.0f;
+
+  const cheese_border_painter_t *painter =
+      cheese_draw_border_painter(cheese, style);
+  if (painter) {
+    painter->draw(cheese, style, &ring, x, y, w, h, painter->userdata);
+    return;
+  }
+
+  cheese_draw_border_default(cheese, style, &ring, x, y, w, h);
 }
 
 void cheese_draw_texture(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
@@ -183,8 +1123,23 @@ void cheese_draw_texture(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
     return;
   }
 
-  cheese->renderer->draw_texture(cheese->renderer->userdata, x, y, w, h,
-                                 texture_id, color);
+  f32 s = cheese_draw_scale(cheese);
+  cheese_primitive_t primitive = {
+      .kind = CHEESE_PRIMITIVE_TEXTURE,
+      .texture = {.x = x,
+                  .y = y,
+                  .w = w,
+                  .h = h,
+                  .texture_id = texture_id,
+                  .color = color},
+  };
+  if (cheese_draw_filter_primitive(cheese, &primitive))
+    return;
+
+  cheese->renderer->draw_texture(
+      cheese->renderer->userdata, primitive.texture.x * s,
+      primitive.texture.y * s, primitive.texture.w * s, primitive.texture.h * s,
+      primitive.texture.texture_id, primitive.texture.color);
 }
 
 cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
@@ -235,8 +1190,23 @@ void cheese_draw_line(cheese_t *cheese, f32 x1, f32 y1, f32 x2, f32 y2,
     return;
   }
 
-  cheese->renderer->draw_line(cheese->renderer->userdata, x1, y1, x2, y2,
-                              thickness, color);
+  f32 s = cheese_draw_scale(cheese);
+  cheese_primitive_t primitive = {
+      .kind = CHEESE_PRIMITIVE_LINE,
+      .line = {.x1 = x1,
+               .y1 = y1,
+               .x2 = x2,
+               .y2 = y2,
+               .thickness = thickness,
+               .color = color},
+  };
+  if (cheese_draw_filter_primitive(cheese, &primitive))
+    return;
+
+  cheese->renderer->draw_line(
+      cheese->renderer->userdata, primitive.line.x1 * s, primitive.line.y1 * s,
+      primitive.line.x2 * s, primitive.line.y2 * s,
+      primitive.line.thickness * s, primitive.line.color);
 }
 
 void cheese_draw_arc(cheese_t *cheese, f32 cx, f32 cy, f32 radius,
@@ -248,29 +1218,125 @@ void cheese_draw_arc(cheese_t *cheese, f32 cx, f32 cy, f32 radius,
     return;
   }
 
-  cheese->renderer->draw_arc(cheese->renderer->userdata, cx, cy, radius,
-                             start_angle, end_angle, thickness, color);
+  f32 s = cheese_draw_scale(cheese);
+  cheese_primitive_t primitive = {
+      .kind = CHEESE_PRIMITIVE_ARC,
+      .arc = {.cx = cx,
+              .cy = cy,
+              .radius = radius,
+              .start_angle = start_angle,
+              .end_angle = end_angle,
+              .thickness = thickness,
+              .color = color},
+  };
+  if (cheese_draw_filter_primitive(cheese, &primitive))
+    return;
+
+  cheese->renderer->draw_arc(cheese->renderer->userdata, primitive.arc.cx * s,
+                             primitive.arc.cy * s, primitive.arc.radius * s,
+                             primitive.arc.start_angle, primitive.arc.end_angle,
+                             primitive.arc.thickness * s, primitive.arc.color);
 }
 
-void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,
-                      cheese_font_t *font, cheese_color_t color, f32 scale) {
+void cheese_draw_text_decoration(cheese_t *cheese, const cheese_style_t *style,
+                                 f32 x, f32 baseline_y, f32 width,
+                                 f32 line_height, cheese_color_t color) {
+  if (!cheese || !style || width <= 0.0f || line_height <= 0.0f)
+    return;
+
+  u32 decoration = cheese_style_prop_get_u32(
+      style, cheese->core_props.text_decoration, CHEESE_TEXT_DECORATION_NONE);
+  if (decoration == CHEESE_TEXT_DECORATION_NONE)
+    return;
+
+  f32 thickness = line_height * 0.06f;
+  if (thickness < 1.0f)
+    thickness = 1.0f;
+
+  if (decoration & CHEESE_TEXT_DECORATION_UNDERLINE) {
+    f32 underline_y = baseline_y + line_height * 0.08f;
+    if (underline_y < baseline_y + 1.0f)
+      underline_y = baseline_y + 1.0f;
+    cheese_draw_line(cheese, x, underline_y, x + width, underline_y, thickness,
+                     color);
+  }
+
+  if (decoration & CHEESE_TEXT_DECORATION_STRIKETHROUGH) {
+    f32 strike_y = baseline_y - line_height * 0.3f;
+    cheese_draw_line(cheese, x, strike_y, x + width, strike_y, thickness,
+                     color);
+  }
+}
+
+void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
+                         cheese_font_t *font, cheese_color_t color, f32 scale,
+                         cheese_text_direction_t direction) {
   if (!cheese || !cheese->renderer || !cheese->renderer->draw_text) {
     cheese_log_error(
-        "cheese_draw_text: Invalid renderer or missing draw callback");
+        "cheese_draw_text_ex: Invalid renderer or missing draw callback");
     return;
   }
 
   cheese_style_t *style = cheese_current_style(cheese);
-  if (style && font) {
-    u32 target_size = style->font_size ? style->font_size : font->default_size;
-    cheese_font_set_size(font, target_size);
+  b32 bidi = font && text &&
+             cheese_text_has_bidi((const cstr *)text->base, (u32)text->len);
+
+  if (!bidi && direction != CHEESE_TEXT_DIRECTION_RTL) {
+    if (style && font && cheese_style_get_selectable(cheese, style))
+      cheese_selection_record(cheese, text, font, x, y, null, direction);
+
+    cheese_draw_text_run(cheese, x, y, text, font, color, scale);
+    return;
   }
 
-  if (style && cheese_style_get_selectable(style))
-    cheese_selection_record(cheese, text, font, x, y);
+  if (!font || !text) {
+    cheese_draw_text_run(cheese, x, y, text, font, color, scale);
+    return;
+  }
 
-  cheese->renderer->draw_text(cheese->renderer->userdata, x, y, text, font,
-                              color, scale);
+  u32 old_size = cheese_font_get_size(font);
+  f32 old_weight = cheese_font_get_weight(font);
+  b32 old_italic = cheese_font_is_italic(font);
+  cheese_text_direction_t old_direction = font->direction;
+
+  u32 logical_size =
+      style && style->font_size ? style->font_size : font->default_size;
+  cheese_font_set_style(font, logical_size,
+                        cheese_text_weight(cheese, style, old_weight),
+                        cheese_text_italic(cheese, style, old_italic));
+
+  cheese_text_layout_t *layout = cheese_text_layout(
+      cheese, font, (const cstr *)text->base, (u32)text->len, 0.0f, direction);
+
+  if (style && cheese_style_get_selectable(cheese, style))
+    cheese_selection_record(cheese, text, font, x, y, layout, direction);
+
+  if (layout->line_count > 0) {
+    const cheese_text_line_t *line = &layout->lines[0];
+
+    for (u32 i = 0; i < line->visual_count; i++) {
+      const cheese_text_visual_t *visual =
+          &layout->visuals[line->visual_start + i];
+      string slice = {(u8 *)(text->base + visual->start),
+                      visual->end - visual->start};
+
+      font->direction = (visual->level & 1) ? CHEESE_TEXT_DIRECTION_RTL
+                                            : CHEESE_TEXT_DIRECTION_LTR;
+      cheese_draw_text_run(cheese, x + visual->x, y, &slice, font, color,
+                           scale);
+    }
+  }
+
+  font->direction = old_direction;
+  cheese_font_set_style(font, old_size, old_weight, old_italic);
+}
+
+void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,
+                      cheese_font_t *font, cheese_color_t color, f32 scale) {
+  cheese_text_direction_t direction = cheese_text_direction(
+      cheese, cheese_current_style(cheese), CHEESE_TEXT_DIRECTION_AUTO);
+
+  cheese_draw_text_ex(cheese, x, y, text, font, color, scale, direction);
 }
 
 void cheese_push_clip(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h) {
@@ -280,7 +1346,33 @@ void cheese_push_clip(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h) {
     return;
   }
 
-  cheese->renderer->push_clip(cheese->renderer->userdata, x, y, w, h);
+  f32 s = cheese_draw_scale(cheese);
+  cheese->renderer->push_clip(cheese->renderer->userdata, x * s, y * s, w * s,
+                              h * s);
+}
+
+void cheese_push_clip_rounded(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
+                              cheese_corners_t radius) {
+  if (!cheese || !cheese->renderer) {
+    cheese_log_error("cheese_push_clip_rounded: Invalid renderer");
+    return;
+  }
+
+  f32 s = cheese_draw_scale(cheese);
+  if (cheese->renderer->push_clip_rounded) {
+    cheese->renderer->push_clip_rounded(cheese->renderer->userdata, x * s,
+                                        y * s, w * s, h * s,
+                                        cheese_draw_scale_corners(radius, s));
+    return;
+  }
+
+  if (cheese->renderer->push_clip) {
+    cheese->renderer->push_clip(cheese->renderer->userdata, x * s, y * s, w * s,
+                                h * s);
+    return;
+  }
+
+  cheese_log_error("cheese_push_clip_rounded: renderer has no clip callback");
 }
 
 void cheese_pop_clip(cheese_t *cheese) {

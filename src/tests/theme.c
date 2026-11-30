@@ -10,6 +10,7 @@
 #include <cheese/core/init.h>
 #include <cheese/core/semantics.h>
 
+#include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
 #include <cheese/style/theme.h>
 #include <cheese/style/value.h>
@@ -42,18 +43,10 @@ static void stub_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
 //
 //
 
-static void stub_border(void *userdata, cheese_corners_t radius, f32 x, f32 y,
-                        f32 w, f32 h, f32 thickness, u32 sides,
-                        cheese_color_t color) {
+static void stub_triangles(void *userdata, const cheese_vertex_t *vertices,
+                           u32 count) {
   (void)userdata;
-  (void)radius;
-  (void)x;
-  (void)y;
-  (void)w;
-  (void)h;
-  (void)thickness;
-  (void)sides;
-  g_last_border = color;
+  g_last_border = count > 0 ? vertices[0].color : 0;
 }
 
 //
@@ -64,7 +57,7 @@ static cheese_renderer_t g_renderer = {
     .flush_deferred = stub,
     .flush_draws = stub,
     .draw_rect = stub_rect,
-    .draw_border = stub_border,
+    .draw_triangles = stub_triangles,
 };
 
 int main(void) {
@@ -96,7 +89,7 @@ int main(void) {
 
   cheese_style_t hovered_style;
   cheese_style_resolve(&cheese, &hovered_style, CHEESE_CLASS_BUTTON);
-  cheese_style_apply_state(&hovered_style, CHEESE_STATE_HOVERED);
+  cheese_style_apply_state(&cheese, &hovered_style, CHEESE_STATE_HOVERED);
   assert(hovered_style.bg_color != dark.primary &&
          "hover applies the M3 state layer");
 
@@ -105,36 +98,31 @@ int main(void) {
   assert(checkbox_style.corner_radius.top_left == dark.radius_sm &&
          "the built-in checkbox class is registered");
 
+  cheese_style_t input_style;
+  cheese_style_resolve(&cheese, &input_style, CHEESE_CLASS_TEXT_INPUT);
+  assert(cheese_style_prop_get_color(
+             &input_style, cheese.core_props.border_color, 0) == dark.outline &&
+         "the text input border comes from the token table");
+  assert(cheese_style_prop_get_f32(&input_style, cheese.core_props.border_width,
+                                   -1.0f) == 1.0f);
+
+  cheese_style_t tabs_style;
+  cheese_style_resolve(&cheese, &tabs_style, CHEESE_CLASS_TABS);
+  assert(cheese_style_prop_get_i32(&tabs_style, cheese.core_props.text_align,
+                                   -1) == CHEESE_ALIGN_CENTER &&
+         "the tabs alignment comes from the token table");
+
+  cheese_style_t dropdown_style;
+  cheese_style_resolve(&cheese, &dropdown_style, CHEESE_CLASS_DROPDOWN);
+  assert(cheese_style_get_cursor(&cheese, &dropdown_style) ==
+             CHEESE_CURSOR_POINTER &&
+         "the dropdown cursor comes from the token table");
+
   g_last_rect = 0;
   cheese_button(&cheese, null, (cheese_semantics_t){0}, 0.0f, 0.0f, 100.0f,
                 40.0f, cheese_val_str(""), null, 0, 0, 0);
   assert(g_last_rect == dark.primary &&
          "a bare button resolves its built-in role class");
-
-  assert(cheese_theme_color(&cheese, "accent", 0xDEAD) == 0xDEAD &&
-         "missing variables fall back");
-
-  cheese_theme_set_color(&cheese, "accent", 0xABCDEF);
-  assert(cheese_theme_color(&cheese, "accent", 0) == 0xABCDEF);
-
-  cheese_theme_set_color(&cheese, "accent", 0x123456);
-  assert(cheese_theme_color(&cheese, "accent", 0) == 0x123456 &&
-         "a set overwrites");
-
-  cheese_theme_set_f32(&cheese, "radius", 8.0f);
-  assert(cheese_theme_f32(&cheese, "radius", 0.0f) == 8.0f);
-
-  cheese_theme_set_u32(&cheese, "font", 20);
-  assert(cheese_theme_u32(&cheese, "font", 0) == 20);
-
-  cheese_theme_set_b32(&cheese, "compact", true);
-  assert(cheese_theme_b32(&cheese, "compact", false) &&
-         "a b32 variable round-trips");
-  assert(cheese_theme_b32(&cheese, "missing", true) &&
-         "a missing b32 variable falls back");
-
-  assert(cheese_theme_f32(&cheese, "accent", 1.5f) == 1.5f &&
-         "a mistyped lookup falls back");
 
   cheese_style_t bare_role;
   cheese_style_resolve_scoped(&cheese, &bare_role, CHEESE_ROLE_BUTTON, null,

@@ -22,6 +22,14 @@
 static u32 progress_prop_track_opacity;
 static u32 progress_prop_fill_opacity;
 static u32 progress_prop_fill_gradient;
+static u32 progress_prop_track_color;
+static u32 progress_prop_fill_color;
+
+/**
+ * @brief Register the progress bar's widget-owned style props once.
+ *
+ * @param cheese The cheese context.
+ */
 
 static void cheese_progress_props(cheese_t *cheese) {
   if (progress_prop_track_opacity)
@@ -33,6 +41,10 @@ static void cheese_progress_props(cheese_t *cheese) {
       cheese, "progress/fill/opacity", CHEESE_PROP_F32);
   progress_prop_fill_gradient = cheese_style_prop_register(
       cheese, "progress/fill/gradient", CHEESE_PROP_PTR);
+  progress_prop_track_color = cheese_style_prop_register(
+      cheese, "progress/track/color", CHEESE_PROP_COLOR);
+  progress_prop_fill_color = cheese_style_prop_register(
+      cheese, "progress/fill/color", CHEESE_PROP_COLOR);
 }
 
 //
@@ -58,11 +70,13 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
 
   cheese_progress_props(cheese);
 
-  cheese_color_t track_color = style.bg_color;
+  cheese_color_t track_color = cheese_style_prop_get_color(
+      &style, progress_prop_track_color, style.bg_color);
   if (track_color == 0)
     track_color = cheese_color_rgba(40, 40, 40, 255);
 
-  cheese_color_t fill_color = style.text_color;
+  cheese_color_t fill_color = cheese_style_prop_get_color(
+      &style, progress_prop_fill_color, style.text_color);
   if (fill_color == 0)
     fill_color = cheese_color_rgba(255, 255, 255, 255);
 
@@ -104,4 +118,22 @@ void cheese_progress_set_fill_gradient(cheese_t *cheese, cheese_style_t *style,
   cheese_progress_props(cheese);
   cheese_style_prop_set_gradient(cheese, style, progress_prop_fill_gradient,
                                  gradient);
+}
+
+void cheese_progress_set_track_color(cheese_t *cheese, cheese_style_t *style,
+                                     cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_progress_props(cheese);
+  cheese_style_prop_set_color(cheese, style, progress_prop_track_color, color);
+}
+
+void cheese_progress_set_fill_color(cheese_t *cheese, cheese_style_t *style,
+                                    cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_progress_props(cheese);
+  cheese_style_prop_set_color(cheese, style, progress_prop_fill_color, color);
 }

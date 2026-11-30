@@ -14,9 +14,16 @@
  * step.
  * @details Maps the pointer's x across the scope's `[x, x + w]` to a value in
  * `[0, 1]` while the scope owns the pointer, and steps by @c step on Left/Right
- * while the scope is focused. Writes the bound value and returns it, so a leaf
- * can supply its own track/knob/marker drawing without re-deriving the
- * interaction.
+ * while the scope is focused. Writes the bound value, so a leaf can supply its
+ * own track/knob/marker drawing without re-deriving the interaction.
+ *
+ * @param cheese The cheese context.
+ * @param scope The widget scope from @ref cheese_widget_begin.
+ * @param value The value binding to read and write.
+ * @param step How far one arrow key moves the value.
+ * @param editing Whether the scope currently has keyboard focus.
+ *
+ * @return The (possibly changed) value.
  */
 f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
                         cheese_value_t value, f32 step, b32 editing);
@@ -31,6 +38,12 @@ f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
  * left/right arrows when focused all write the bound state. The value is
  * clamped and reported on the semantics node.
  *
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit.
+ * @param x,y,w,h The slider's box.
+ * @param value The value binding.
+ *
  * @return The (possibly changed) value.
  */
 f32 cheese_slider(cheese_t *cheese, const cstr *classes,
@@ -41,7 +54,18 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
 //
 //
 
-/** @brief A slider placed by the current layout, filling its width. */
+/**
+ * @brief A slider placed by the current layout, filling its width.
+ * @details Places the slider with the current layout and draws it like
+ * @ref cheese_slider.
+ *
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit.
+ * @param value The value binding.
+ *
+ * @return The (possibly changed) value.
+ */
 f32 cheese_slider_auto(cheese_t *cheese, const cstr *classes,
                        cheese_semantics_t semantics, cheese_value_t value);
 
@@ -52,8 +76,8 @@ f32 cheese_slider_auto(cheese_t *cheese, const cstr *classes,
 /**
  * @brief Set the slider fill's gradient.
  * @details Sets the widget-owned `"slider/fill/gradient"` property on
- * @p style; the filled portion draws it instead of its flat colour. The track
- * keeps the core `"bg/gradient"`, so a background gradient never colours the
+ * @p style; the filled portion draws it instead of its flat color. The track
+ * keeps the core `"bg/gradient"`, so a background gradient never colors the
  * fill. The gradient spans the fill rect.
  *
  * @param cheese The cheese context.
@@ -62,5 +86,114 @@ f32 cheese_slider_auto(cheese_t *cheese, const cstr *classes,
  */
 void cheese_slider_set_fill_gradient(cheese_t *cheese, cheese_style_t *style,
                                      cheese_gradient_t gradient);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider track's color.
+ * @details Sets the widget-owned `"slider/track/color"` property on @p style.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The track color.
+ */
+void cheese_slider_set_track_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider fill's color.
+ * @details Sets the widget-owned `"slider/fill/color"` property on @p style.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The fill color.
+ */
+void cheese_slider_set_fill_color(cheese_t *cheese, cheese_style_t *style,
+                                  cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider thumb's color.
+ * @details Sets the widget-owned `"slider/thumb/color"` property on @p style.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The thumb color.
+ */
+void cheese_slider_set_thumb_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider thumb's corner radius.
+ * @details Sets the widget-owned `"slider/thumb/radius"` property on @p style;
+ * absent, the thumb uses the style's corner radius.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param radius The uniform thumb radius.
+ */
+void cheese_slider_set_thumb_radius(cheese_t *cheese, cheese_style_t *style,
+                                    f32 radius);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider thumb's square size.
+ * @details Sets the widget-owned `"slider/thumb/size"` property on @p style;
+ * absent, the thumb is `h * 1.6f`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param size The thumb edge length.
+ */
+void cheese_slider_set_thumb_size(cheese_t *cheese, cheese_style_t *style,
+                                  f32 size);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider track's opacity multiplier.
+ * @details Sets the widget-owned `"slider/track/opacity"` property on @p style;
+ * absent, it falls back to the core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_slider_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                     f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider fill's opacity multiplier.
+ * @details Sets the widget-owned `"slider/fill/opacity"` property on @p style;
+ * absent, it falls back to the core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_slider_set_fill_opacity(cheese_t *cheese, cheese_style_t *style,
+                                    f32 opacity);
 
 #endif // !CHEESE_WIDGETS_SLIDER_H

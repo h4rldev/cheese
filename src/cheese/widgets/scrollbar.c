@@ -10,8 +10,11 @@
 #include <cheese/core/layout.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
+#include <cheese/core/transform.h>
 
+#include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 
@@ -31,9 +34,55 @@ typedef struct {
   f32 max_scroll;
 } cheese_scrollbar_layout_t;
 
+static u32 scrollbar_prop_track_color;
+static u32 scrollbar_prop_thumb_color;
+static u32 scrollbar_prop_track_opacity;
+static u32 scrollbar_prop_thumb_opacity;
+static u32 scrollbar_prop_thickness;
+
 //
 //
 //
+
+/**
+ * @brief Register the scrollbar's widget-owned style props once.
+ *
+ * @param cheese The cheese context.
+ */
+
+static void cheese_scrollbar_props(cheese_t *cheese) {
+  if (scrollbar_prop_track_color)
+    return;
+
+  scrollbar_prop_track_color = cheese_style_prop_register(
+      cheese, "scrollbar/track/color", CHEESE_PROP_COLOR);
+  scrollbar_prop_thumb_color = cheese_style_prop_register(
+      cheese, "scrollbar/thumb/color", CHEESE_PROP_COLOR);
+  scrollbar_prop_track_opacity = cheese_style_prop_register(
+      cheese, "scrollbar/track/opacity", CHEESE_PROP_F32);
+  scrollbar_prop_thumb_opacity = cheese_style_prop_register(
+      cheese, "scrollbar/thumb/opacity", CHEESE_PROP_F32);
+  scrollbar_prop_thickness = cheese_style_prop_register(
+      cheese, "scrollbar/thickness", CHEESE_PROP_F32);
+}
+
+//
+//
+//
+
+/**
+ * @brief Resolve track, thumb and scroll geometry for one axis.
+ * @details The thumb is clamped to a minimum size and its position maps the
+ * scroll offset across the remaining track.
+ *
+ * @param w The scrollbar's width.
+ * @param h The scrollbar's height.
+ * @param viewport The visible extent along the axis.
+ * @param content The total scrollable extent.
+ * @param scroll The current offset.
+ * @param axis Whether the scrollbar is vertical or horizontal.
+ * @param out Filled with the resolved geometry.
+ */
 
 static void cheese_scrollbar_layout(f32 w, f32 h, f32 viewport, f32 content,
                                     f32 scroll, cheese_scrollbar_axis_t axis,
@@ -82,9 +131,10 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
     cheese_scrollbar_layout_t l;
     cheese_scrollbar_layout(scope->w, scope->h, viewport, content, v, axis, &l);
 
-    f32 pointer = axis == CHEESE_SCROLLBAR_VERTICAL
-                      ? cheese->mouse_y - scope->y
-                      : cheese->mouse_x - scope->x;
+    f32 mouse_x, mouse_y;
+    cheese_mouse_local(cheese, &mouse_x, &mouse_y);
+    f32 pointer = axis == CHEESE_SCROLLBAR_VERTICAL ? mouse_y - scope->y
+                                                    : mouse_x - scope->x;
     f32 target = pointer - l.thumb * 0.5f;
     next = l.travel > 0.0f ? (target / l.travel) * l.max_scroll : 0.0f;
   } else if (editing) {
@@ -102,7 +152,18 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
       next += viewport;
   }
 
+  f32 wanted = next;
   next = min(max_scroll, max(0.0f, next));
+  if (next != wanted) {
+    if (axis == CHEESE_SCROLLBAR_VERTICAL) {
+      cheese->overscroll_y = wanted - next;
+      cheese->overscroll_state_y = scroll.state;
+    } else {
+      cheese->overscroll_x = wanted - next;
+      cheese->overscroll_state_x = scroll.state;
+    }
+  }
+
   if (next != v) {
     v = next;
     cheese_value_set_f32(scroll, v);
@@ -129,12 +190,13 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_SCROLLBAR, classes,
                               null);
-  cheese_style_apply_state(&style, state);
+  cheese_style_apply_state(cheese, &style, state);
 
-  if (scope.hovered)
-    cheese_cursor_request(cheese, style.cursor >= 0
-                                      ? (cheese_cursor_t)style.cursor
-                                      : CHEESE_CURSOR_DEFAULT);
+  if (scope.hovered) {
+    i32 cursor = cheese_style_get_cursor(cheese, &style);
+    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
+                                              : CHEESE_CURSOR_DEFAULT);
+  }
 
   b32 editing = cheese->edit_id && cheese->edit_id == scope.id;
   u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
@@ -175,12 +237,25 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_SCROLLBAR, null, value_str,
                      state, &scope);
 
-  cheese_color_t track_color =
-      style.bg_color ? style.bg_color : cheese_color_rgb(40, 40, 40);
-  cheese_color_t thumb_color =
-      style.text_color ? style.text_color : cheese_color_rgb(255, 255, 255);
+  cheese_scrollbar_props(cheese);
 
-  cheese_draw_rect(cheese, radius, x, y, w, h, track_color);
+  cheese_color_t track_color = cheese_style_prop_get_color(
+      &style, scrollbar_prop_track_color, style.bg_color);
+  if (track_color == 0)
+    track_color = cheese_color_rgb(40, 40, 40);
+  cheese_color_t thumb_color = cheese_style_prop_get_color(
+      &style, scrollbar_prop_thumb_color, style.text_color);
+  if (thumb_color == 0)
+    thumb_color = cheese_color_rgb(255, 255, 255);
+
+  f32 whole =
+      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 track_alpha =
+      cheese_style_prop_get_f32(&style, scrollbar_prop_track_opacity, whole);
+  f32 thumb_alpha =
+      cheese_style_prop_get_f32(&style, scrollbar_prop_thumb_opacity, whole);
+
+  cheese_draw_fill(cheese, &style, x, y, w, h, track_color, 0, 0, track_alpha);
 
   f32 tx = x, ty = y, tw = w, th = h;
   if (axis == CHEESE_SCROLLBAR_VERTICAL) {
@@ -191,7 +266,8 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
     tw = l.thumb;
   }
 
-  cheese_draw_rect(cheese, radius, tx, ty, tw, th, thumb_color);
+  cheese_draw_fill(cheese, &style, tx, ty, tw, th, thumb_color, 0, 0,
+                   thumb_alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);
 
   return v;
@@ -203,13 +279,22 @@ f32 cheese_scrollbar_auto(cheese_t *cheese, const cstr *classes,
                           cheese_scrollbar_axis_t axis) {
   cheese_layout_t *layout = cheese_current_layout(cheese);
 
+  cheese_style_t style;
+  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_SCROLLBAR, classes,
+                              null);
+  cheese_scrollbar_props(cheese);
+  f32 thickness = cheese_style_prop_get_f32(&style, scrollbar_prop_thickness,
+                                            CHEESE_SCROLLBAR_THICKNESS);
+  if (thickness < 0.0f)
+    thickness = 0.0f;
+
   f32 w, h;
   if (axis == CHEESE_SCROLLBAR_VERTICAL) {
-    w = CHEESE_SCROLLBAR_THICKNESS;
+    w = thickness;
     h = layout->height > 0.0f ? layout->height : 100.0f;
   } else {
     w = layout->width > 0.0f ? layout->width : 100.0f;
-    h = CHEESE_SCROLLBAR_THICKNESS;
+    h = thickness;
   }
 
   f32 x, y;
@@ -217,4 +302,51 @@ f32 cheese_scrollbar_auto(cheese_t *cheese, const cstr *classes,
 
   return cheese_scrollbar(cheese, classes, semantics, x, y, w, h, scroll,
                           viewport, content, axis);
+}
+
+void cheese_scrollbar_set_track_color(cheese_t *cheese, cheese_style_t *style,
+                                      cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_scrollbar_props(cheese);
+  cheese_style_prop_set_color(cheese, style, scrollbar_prop_track_color, color);
+}
+
+void cheese_scrollbar_set_thumb_color(cheese_t *cheese, cheese_style_t *style,
+                                      cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_scrollbar_props(cheese);
+  cheese_style_prop_set_color(cheese, style, scrollbar_prop_thumb_color, color);
+}
+
+void cheese_scrollbar_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                        f32 opacity) {
+  if (!cheese || !style)
+    return;
+
+  cheese_scrollbar_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, scrollbar_prop_track_opacity,
+                            opacity);
+}
+
+void cheese_scrollbar_set_thumb_opacity(cheese_t *cheese, cheese_style_t *style,
+                                        f32 opacity) {
+  if (!cheese || !style)
+    return;
+
+  cheese_scrollbar_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, scrollbar_prop_thumb_opacity,
+                            opacity);
+}
+
+void cheese_scrollbar_set_thickness(cheese_t *cheese, cheese_style_t *style,
+                                    f32 thickness) {
+  if (!cheese || !style)
+    return;
+
+  cheese_scrollbar_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, scrollbar_prop_thickness, thickness);
 }

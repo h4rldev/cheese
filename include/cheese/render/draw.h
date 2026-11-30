@@ -21,30 +21,18 @@ void cheese_flush_draws(cheese_t *cheese);
 //
 
 /**
- * @brief Draw a rounded rectangle.
+ * @brief Draw a rounded rectangle, solid or gradient.
+ * @details Four equal corner colors take the renderer's solid fast path;
+ * differing corners take its gradient path. Use @ref cheese_gradient_solid for
+ * a flat fill.
  *
  * @param cheese The cheese context.
  * @param radius Per-corner radius.
  * @param x,y,w,h The rect.
- * @param color The fill colour.
+ * @param colors The four corner colors.
  */
 void cheese_draw_rect(cheese_t *cheese, cheese_corners_t radius, f32 x, f32 y,
-                      f32 w, f32 h, cheese_color_t color);
-
-//
-//
-//
-
-/**
- * @brief Draw a rounded rectangle with a linear gradient.
- *
- * @param cheese The cheese context.
- * @param radius Per-corner radius.
- * @param x,y,w,h The rect.
- * @param colors The gradient colours.
- */
-void cheese_draw_rect_gradient(cheese_t *cheese, cheese_corners_t radius, f32 x,
-                               f32 y, f32 w, f32 h, cheese_gradient_t colors);
+                      f32 w, f32 h, cheese_gradient_t colors);
 
 //
 //
@@ -55,14 +43,23 @@ void cheese_draw_rect_gradient(cheese_t *cheese, cheese_corners_t radius, f32 x,
  * @details Uses the `"bg/gradient"` property (see @ref
  * cheese_core_style_props_t) when present, tinting each of its four corners by
  * the style's `state_layer_color` at the alpha for @p state (see @ref
- * cheese_state_layer_alpha); otherwise draws @p flat. This is the standard
+ * cheese_state_layer_alpha); otherwise draws @p flat. The inherited
+ * `"bg/paint"` property takes precedence: a solid paint replaces @p flat, a
+ * gradient paint replaces the corners (an explicit all-transparent gradient
+ * stays transparent), and a custom paint callback receives a @ref
+ * cheese_paint_ctx_t with ready-to-draw colors; returning False from the
+ * callback falls back to the default flat/gradient fill. This is the standard
  * widget-background fill: pass the same @p state the caller gave @ref
- * cheese_style_apply_state, and the flat @c bg_color it left behind.
+ * cheese_style_apply_state, and the flat @c bg_color it left behind. When the
+ * `"bg/blur"` property is set (a pixel radius) and the renderer implements @c
+ * effects.backdrop_blur, the backdrop behind the rect is blurred first, so the
+ * fill composites over frosted glass. A renderer without that slot ignores it
+ * and the fill alone is the fallback.
  *
  * @param cheese The cheese context.
  * @param style The resolved style (read for its gradient and state layer).
  * @param x,y,w,h The rect.
- * @param flat The plain fill colour when no gradient is set.
+ * @param flat The plain fill color when no gradient is set.
  * @param state The interaction-state bits, for the state-layer tint.
  * @param alpha Multiply the resolved opacity by this.
  */
@@ -81,12 +78,16 @@ void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
  * a slider fill, a selected tab) never inherits the background gradient. Pass
  * the widget's own `"<widget>/<part>/gradient"` id, or `0` for a plain flat
  * fill. The `state_layer_color` tint is applied to the gradient corners at the
- * alpha for @p state, as in @ref cheese_draw_bg.
+ * alpha for @p state, as in @ref cheese_draw_bg. The inherited `"bg/paint"`
+ * property takes precedence over both: solid replaces @p flat, gradient
+ * replaces the corners (explicitly, even when transparent), and custom receives
+ * a @ref cheese_paint_ctx_t with ready-to-draw colors, falling back to the
+ * default fill when the callback returns False.
  *
  * @param cheese The cheese context.
  * @param style The resolved style.
  * @param x,y,w,h The rect.
- * @param flat The fill colour when @p gradient_prop is unset.
+ * @param flat The fill color when @p gradient_prop is unset.
  * @param gradient_prop The part's gradient property id, or `0`.
  * @param state The interaction-state bits, for the state-layer tint.
  * @param alpha Multiply the resolved opacity by this.
@@ -100,11 +101,141 @@ void cheese_draw_fill(cheese_t *cheese, const cheese_style_t *style, f32 x,
 //
 
 /**
+ * @brief Resolve a style's border properties into a ring.
+ * @details Reads `"border/width"`, `"border/sides"` and `"border/color"`, the
+ * per-side overrides (`"border/{left,top,right,bottom}/{width,color}"`) and the
+ * per-corner arc colors
+ * (`"border/{top_left,top_right,bottom_right,bottom_left}/color"`); see @ref
+ * cheese_core_style_props_t. The ring follows @c style->corner_radius, and a
+ * side whose resolved width is <= 0 is removed from the mask. Use it to inspect
+ * or hand-build a custom border (@ref cheese_border_runs,
+ * @ref cheese_border_stroke); @ref cheese_draw_border does this internally.
+ *
+ * @param cheese The cheese context (for the core property ids).
+ * @param style The resolved style.
+ * @param out Filled with the resolved ring.
+ *
+ * @return The enabled @ref cheese_side_t mask, or `0` when nothing would draw.
+ */
+u32 cheese_border_ring_resolve(cheese_t *cheese, const cheese_style_t *style,
+                               cheese_border_ring_t *out);
+
+//
+//
+//
+
+/**
+ * @brief Build a ring's outlined path as a run array.
+ * @details Converts @p ring into the chords (@ref cheese_border_run_t) that
+ * trace its outer/inner band, in logical coordinates and in perimeter order
+ * (top, top-right arc, right, ...). Each side and each corner carries its own
+ * @c part id, so a dash pattern restarts at every side/corner boundary. The
+ * array is allocated from @c cheese's frame arena, so it lives for the rest of
+ * the frame; a full rounded ring is at most 40 runs. Feed the result to @ref
+ * cheese_border_stroke or @ref cheese_border_stroke_band, or walk it directly
+ * for a fully custom painter. Returns null when the box is degenerate or the
+ * ring resolves to nothing.
+ *
+ * @param cheese The cheese context (for the frame arena).
+ * @param ring The resolved ring.
+ * @param x,y,w,h The decorated rectangle.
+ * @param count Filled with the run count (`0` on failure).
+ *
+ * @return The runs, or null.
+ */
+const cheese_border_run_t *cheese_border_runs(cheese_t *cheese,
+                                              const cheese_border_ring_t *ring,
+                                              f32 x, f32 y, f32 w, f32 h,
+                                              u32 *count);
+
+//
+//
+//
+
+/**
+ * @brief Stroke a run path, optionally dashed.
+ * @details Each run is swept from its outer to its inner edge. When @p dash is
+ * positive the perimeter is walked using the runs' @c s0/@c s1 arc lengths,
+ * drawing @p dash logical pixels then skipping @p gap. The pattern restarts at
+ * every @c part, and each part's cycle is fitted so a whole number of cycles
+ * spans it; the dash is then capped so @p gap is kept, leaving an even half-gap
+ * at each of the part's ends. Edges and corners therefore share the same
+ * spacing; a corner too short for `dash + gap` gets a proportionally shorter
+ * dash rather than a tighter gap. @p phase shifts the pattern within each part,
+ * so adjacent widgets can align their dashes. @p dash <= 0 draws a solid ring.
+ * Equivalent to @ref cheese_border_stroke_band with `from = 0`, `to = 1`.
+ *
+ * @param cheese The cheese context.
+ * @param runs The run array from @ref cheese_border_runs.
+ * @param count The run count.
+ * @param dash Dash length in logical pixels (`<= 0` = solid).
+ * @param gap Gap length in logical pixels (a non-positive gap means no gap).
+ * @param phase Pattern offset in logical pixels.
+ */
+void cheese_border_stroke(cheese_t *cheese, const cheese_border_run_t *runs,
+                          u32 count, f32 dash, f32 gap, f32 phase);
+
+//
+//
+//
+
+/**
+ * @brief Stroke a run path across a fraction of its thickness, optionally
+ * dashed.
+ * @details Like @ref cheese_border_stroke, but fills only the band from
+ * @p from to @p to across each run's cross-section, where `0` is the outer edge
+ * and `1` the inner edge (arguments are swapped if reversed, then clamped to
+ * `0..1`). Two calls such as `(0, 1/3)` and `(2/3, 1)` draw a double border;
+ * any stripe pattern can be built the same way.
+ *
+ * @param cheese The cheese context.
+ * @param runs The run array from @ref cheese_border_runs.
+ * @param count The run count.
+ * @param from Outer cross-section fraction (`0` = outer edge).
+ * @param to Inner cross-section fraction (`1` = inner edge).
+ * @param dash Dash length in logical pixels (`<= 0` = solid).
+ * @param gap Gap length in logical pixels (a non-positive gap means no gap).
+ * @param phase Pattern offset in logical pixels.
+ */
+void cheese_border_stroke_band(cheese_t *cheese,
+                               const cheese_border_run_t *runs, u32 count,
+                               f32 from, f32 to, f32 dash, f32 gap, f32 phase);
+
+//
+//
+//
+
+/**
+ * @brief Draw raw triangles in logical coordinates.
+ * @details Scales every vertex by @c cheese->content_scale and forwards to the
+ * renderer's @c draw_triangles slot. The entry point for a custom
+ * @ref cheese_border_painter_fn that does not use the built-in run stroke.
+ *
+ * @param cheese The cheese context.
+ * @param vertices The triangles (three vertices each).
+ * @param count The vertex count; a multiple of three.
+ */
+void cheese_draw_triangles(cheese_t *cheese, const cheese_vertex_t *vertices,
+                           u32 count);
+
+//
+//
+//
+
+/**
  * @brief Draw a widget's border ring from its resolved style.
- * @details One draw: a rounded-rect ring whose thickness, sides and colour come
- * from the `"border/width"`, `"border/sides"` and `"border/color"` properties
- * (see @ref cheese_core_style_props_t), following @c style->corner_radius. A
- * no-op when the width is absent/0 or the renderer has no @c draw_border.
+ * @details Resolves the ring (see @ref cheese_border_ring_resolve) and draws
+ * it. When the style carries a `"border/painter"` property
+ * (@ref cheese_style_prop_set_border_painter) that painter is called instead,
+ * which allows any border shape or pattern at all. Otherwise the core strokes
+ * the ring, honouring `"border/dash"`, `"border/gap"` and
+ * `"border/dash_offset"` for dashed and dotted borders; a dash of `0` is a
+ * solid ring. A no-op when every side resolves to width <= 0 or the renderer
+ * has no @c draw_triangles slot.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style carrying the border properties.
+ * @param x,y,w,h The bordered box.
  */
 void cheese_draw_border(cheese_t *cheese, const cheese_style_t *style, f32 x,
                         f32 y, f32 w, f32 h);
@@ -117,9 +248,14 @@ void cheese_draw_border(cheese_t *cheese, const cheese_style_t *style, f32 x,
  * @brief Draw a widget's focus ring from its resolved style.
  * @details Reads the `"focus_ring/width"`, `"focus_ring/color"` and
  * `"focus_ring/offset"` properties (see @ref cheese_core_style_props_t); a
- * no-op unless the width is positive and the colour is set. Drawn that many
+ * no-op unless the width is positive and the color is set. Drawn that many
  * pixels outside `[x,y,w,h]`, following the widget's corner radius grown by the
  * offset. Call it while the widget is focused, after drawing its content.
+ * Custom painter affects focus rings as well.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style carrying the focus-ring properties.
+ * @param x,y,w,h The focused widget's box.
  */
 void cheese_draw_focus_ring(cheese_t *cheese, const cheese_style_t *style,
                             f32 x, f32 y, f32 w, f32 h);
@@ -134,7 +270,7 @@ void cheese_draw_focus_ring(cheese_t *cheese, const cheese_style_t *style,
  * @param cheese The cheese context.
  * @param x1,y1,x2,y2 The endpoints.
  * @param thickness The line width.
- * @param color The line colour.
+ * @param color The line color.
  */
 void cheese_draw_line(cheese_t *cheese, f32 x1, f32 y1, f32 x2, f32 y2,
                       f32 thickness, cheese_color_t color);
@@ -153,11 +289,36 @@ void cheese_draw_line(cheese_t *cheese, f32 x1, f32 y1, f32 x2, f32 y2,
  * @param radius The outer radius.
  * @param start_angle,end_angle The swept angles in radians.
  * @param thickness The band width, or `0` for a filled sector.
- * @param color The colour.
+ * @param color The color.
  */
 void cheese_draw_arc(cheese_t *cheese, f32 cx, f32 cy, f32 radius,
                      f32 start_angle, f32 end_angle, f32 thickness,
                      cheese_color_t color);
+//
+//
+//
+
+/**
+ * @brief Draw a text run's underline/strikethrough decoration.
+ * @details Reads the style's `"text/decoration"` core property (a
+ * @ref cheese_text_decoration_t bitmask) and strokes the requested lines in
+ * @p color. The caller supplies the run's width and line height, so the
+ * helper also works for text the caller draws itself; @ref cheese_draw_text
+ * calls it automatically using the current style. The underline sits just
+ * below @p baseline_y, the strikethrough at roughly the glyph midline, and
+ * the stroke is at least one logical pixel thick.
+ *
+ * @param cheese The cheese context.
+ * @param style The style carrying `"text/decoration"`.
+ * @param x The run's left edge.
+ * @param baseline_y The run's glyph baseline.
+ * @param width The run's width.
+ * @param line_height The font's logical line height.
+ * @param color The decoration color (usually the text color).
+ */
+void cheese_draw_text_decoration(cheese_t *cheese, const cheese_style_t *style,
+                                 f32 x, f32 baseline_y, f32 width,
+                                 f32 line_height, cheese_color_t color);
 
 //
 //
@@ -171,7 +332,7 @@ void cheese_draw_arc(cheese_t *cheese, f32 cx, f32 cy, f32 radius,
  * @param x,y The pen position (baseline).
  * @param text The string to draw.
  * @param font The font.
- * @param color The text colour.
+ * @param color The text color.
  * @param scale An extra scale on top of the font's logical size.
  */
 void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,
@@ -182,11 +343,42 @@ void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,
 //
 
 /**
+ * @brief Draw text with an explicit direction.
+ * @details @c y is the glyph baseline, not the top of the text. Text that
+ * needs bidi is laid out into visual runs and drawn run by run in display
+ * order, one renderer call each; text without bidi is drawn as one run.
+ * `CHEESE_TEXT_DIRECTION_AUTO` resolves each paragraph's direction from its
+ * first strong character, `_LTR` and `_RTL` force it.
+ *
+ * @param cheese The cheese context.
+ * @param x,y The pen position (baseline).
+ * @param text The string to draw.
+ * @param font The font.
+ * @param color The text color.
+ * @param scale An extra scale on top of the font's logical size.
+ * @param direction The paragraph direction, or `AUTO` to resolve it.
+ */
+void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
+                         cheese_font_t *font, cheese_color_t color, f32 scale,
+                         cheese_text_direction_t direction);
+
+//
+//
+//
+
+/**
  * @brief Upload RGBA8 pixels to the renderer and return a texture handle.
  * @details The pixels are non-premultiplied, row-major, top-left origin. This
  * is the seam an external decoder (Wuffs/SDL_image/stb/...) plugs into: it
  * produces an RGBA8 buffer, the consumer uploads once, then draws the handle
- * every frame. On failure @c id is 0.
+ * every frame.
+ *
+ * @param cheese The cheese context.
+ * @param width The texture width in pixels.
+ * @param height The texture height in pixels.
+ * @param rgba8 The pixel data, `width * height * 4` bytes.
+ *
+ * @return The texture handle, or an id of 0 on failure.
  */
 cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
                                        const u8 *rgba8);
@@ -201,7 +393,7 @@ cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
  * @param cheese The cheese context.
  * @param x,y,w,h The destination box.
  * @param texture_id The texture returned by @ref cheese_texture_upload.
- * @param color A tint, or `0` for the texture's own colours.
+ * @param color A tint, or `0` for the texture's own colors.
  */
 void cheese_draw_texture(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
                          u32 texture_id, cheese_color_t color);
@@ -229,6 +421,9 @@ void cheese_update_texture_region(cheese_t *cheese, u32 texture_id, i32 x,
 
 /**
  * @brief Release a texture returned by @ref cheese_texture_upload.
+ *
+ * @param cheese The cheese context.
+ * @param texture The texture handle to destroy; an id of 0 is a no-op.
  */
 void cheese_texture_destroy(cheese_t *cheese, cheese_texture_t texture);
 
@@ -243,6 +438,25 @@ void cheese_texture_destroy(cheese_t *cheese, cheese_texture_t texture);
  * @param x,y,w,h The clip rect.
  */
 void cheese_push_clip(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h);
+
+//
+//
+//
+
+/**
+ * @brief Push a rounded-rect clip that clips subsequent draws.
+ * @details Uses the renderer's `push_clip_rounded` slot when available so the
+ * backend can clip to the four corner radii; a backend without the slot falls
+ * back to the axis-aligned bounding rect via `push_clip`, which still clips
+ * the content but leaves square corners. The radii are logical pixels and the
+ * core scales them to device pixels before calling the backend.
+ *
+ * @param cheese The cheese context.
+ * @param x,y,w,h The clip rect.
+ * @param radius The per-corner radii.
+ */
+void cheese_push_clip_rounded(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
+                              cheese_corners_t radius);
 
 //
 //

@@ -26,25 +26,18 @@ static void stub_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
   (void)color;
 }
 
-static void stub_border(void *userdata, cheese_corners_t radius, f32 x, f32 y,
-                        f32 w, f32 h, f32 thickness, u32 sides,
-                        cheese_color_t color) {
+static void stub_triangles(void *userdata, const cheese_vertex_t *vertices,
+                           u32 count) {
   (void)userdata;
-  (void)radius;
-  (void)x;
-  (void)y;
-  (void)w;
-  (void)h;
-  (void)thickness;
-  (void)sides;
-  (void)color;
+  (void)vertices;
+  (void)count;
 }
 
 static cheese_renderer_t g_renderer = {
     .flush_deferred = stub,
     .flush_draws = stub,
     .draw_rect = stub_rect,
-    .draw_border = stub_border,
+    .draw_triangles = stub_triangles,
 };
 
 //

@@ -10,6 +10,8 @@
 
 #include <renderers/raylib.h>
 
+#include "cheese/core/state.h"
+#include "cheese/types.h"
 #include "gallery.h"
 
 /***********************************/
@@ -90,8 +92,11 @@ static cheese_input_t build_input(void) {
   cheese_input_t input = {0};
   input.mouse_x = (f32)GetMouseX();
   input.mouse_y = (f32)GetMouseY();
-  input.window_w = (f32)GetScreenWidth();
-  input.window_h = (f32)GetScreenHeight();
+  input.window_w = (f32)GetRenderWidth();
+  input.window_h = (f32)GetRenderHeight();
+  input.content_scale = GetScreenWidth() > 0
+                            ? (f32)GetRenderWidth() / (f32)GetScreenWidth()
+                            : 1.0f;
   input.scroll_y = GetMouseWheelMove();
   input.key_mods = current_mods();
 
@@ -164,10 +169,30 @@ static void cursor_callback(void *userdata, cheese_cursor_t cursor) {
 //
 //
 
+static const cstr *clipboard_get_callback(void *userdata) {
+  (void)userdata;
+  return GetClipboardText();
+}
+
+//
+//
+//
+
+static void clipboard_set_callback(void *userdata, const cstr *text) {
+  (void)userdata;
+  SetClipboardText(text);
+}
+
+//
+//
+//
+
 int main(int argc, char **argv) {
-  SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
+  SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI |
+                 FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
   InitWindow(800, 600, "cheese + raylib");
   SetWindowMinSize(400, 300);
+  SetTargetFPS(165);
 
   arena_t *persistent = arena_new(GiB(1), MiB(1));
   arena_t *frame_arena = arena_new(GiB(1), MiB(1));
@@ -186,7 +211,7 @@ int main(int argc, char **argv) {
 
   const cstr *font_path = argc > 1 ? argv[1]
                                    : "/run/current-system/sw/share/X11/fonts/"
-                                     "MapleMono-Regular.ttf";
+                                     "MapleMono-CN-Regular.ttf";
   cheese_font_t *font = cheese_load_font(
       &renderer, font_arena, string_from_cstr(font_arena, font_path), 20);
   if (!font) {
@@ -196,6 +221,8 @@ int main(int argc, char **argv) {
 
   cheese_t cheese = cheese_default(persistent);
   cheese_set_cursor_callback(&cheese, cursor_callback, null);
+  cheese_set_clipboard(&cheese, clipboard_get_callback, clipboard_set_callback,
+                       null);
 
   cheese_theme_t theme = cheese_theme_dark();
   cheese_theme_apply(&cheese, &theme);
@@ -208,13 +235,25 @@ int main(int argc, char **argv) {
     f32 now = (f32)GetTime();
     f32 dt = now - last_time;
     last_time = now;
+    if (dt > 0.1f)
+      dt = 0.1f;
+
+    cheese_input_t input = build_input();
+    cheese_input(&cheese, input);
+
+    if (!cheese_needs_frame(&cheese)) {
+      PollInputEvents();
+      WaitTime(0.01f);
+      continue;
+    }
+
+    cheese_clear_frame_needed(&cheese);
 
     gallery_tick(&gallery, dt);
 
     BeginDrawing();
     ClearBackground((Color){24, 24, 37, 255});
 
-    cheese_input_t input = build_input();
     cheese_begin(&cheese, frame_arena, font, &renderer, input, dt);
     gallery_draw(&cheese, &gallery);
     cheese_end(&cheese);

@@ -4,7 +4,7 @@ An immediate-mode GUI library for C. You rebuild the UI every frame with plain
 function calls, and cheese draws it through a renderer plugin.
 
 cheese is a standalone library. Its only dependency is
-[htils](https://github.com/anomalyco/htils), a general C utility library (arenas,
+[htils](https://github.com/h4rldev/htils), a general C utility library (arenas,
 strings, threading). cheese contains no windowing code and no graphics backend.
 You give it a `cheese_renderer_t` (a small vtable your chosen backend fills) and
 a `cheese_input_t` each frame; the cursor is the only thing it gives back.
@@ -23,15 +23,17 @@ works with anything that fills the vtable.
 
 ## Build
 
-cheese builds with [conjure](https://github.com/EddLabs/conjure). Profiles live
+cheese builds with [conjure](https://codeberg.org/h4rl/conjure). Profiles live
 in `conjure.kdl`:
 
 ```sh
 conjure as release build
 conjure as release-static build
 conjure as debug build
-conjure as debug test          # builds the headless test binaries
-./bin/theme/debug/theme        # tests are plain executables, run them yourself
+conjure as debug test           # builds and runs the headless tests
+conjure as debug test theme     # one test
+conjure as debug test --no-run  # build only
+./bin/theme/debug/theme         # tests are plain executables
 ```
 
 The release installs the library, headers and a pkg-config file. Link cheese
@@ -73,7 +75,7 @@ cheese_begin(&cheese, frame, font, &renderer, input, dt);
   cheese_begin_container_auto(&cheese, "panel", (cheese_semantics_t){0}, cheese_fill(), cheese_fill());
   {
     // Draws within the panel's bounds.
-    if (cheese_button_auto(&cheese, null, (cheese_semantics_t){0}, cheese_val_str("Play"), font))
+    if (cheese_button_auto(&cheese, null, (cheese_semantics_t){0}, cheese_val_str("Play")))
       play();
   }
   cheese_end_container(&cheese);
@@ -128,8 +130,9 @@ mods, and this frame's key events:
 cheese_input_t input = {
   .mouse_x = mx, .mouse_y = my, .mouse_buttons = buttons,
   .scroll_x = sx, .scroll_y = sy,
-  .window_w = drawable_w,   // size of the image being drawn this frame
+  .window_w = drawable_w,   // physical size of the image drawn this frame
   .window_h = drawable_h,
+  .content_scale = scale, // drawable pixels per logical pixel
   .key_mods = mods,
 };
 ```
@@ -155,6 +158,11 @@ cheese_set_cursor_callback(&cheese, on_cursor, &state);
 
 `input.window_w` and `input.window_h` must be the size of the image being drawn,
 not a window that may be mid-resize; the two disagree for a frame otherwise.
+They are physical (drawable) pixels; `mouse_x` / `mouse_y` are logical units, the
+same units layout uses. `content_scale` is the ratio between the two (drawable
+pixels per logical pixel, `<= 0` means 1): the logical root size is
+`window_w / content_scale`, and every draw is multiplied by the scale, so the
+same UI renders at the same physical size on a 1x and a 2x display.
 
 ## Widgets
 
@@ -171,7 +179,7 @@ themselves in the current layout.
     cheese_text_input[_auto]    str binding, caret and scroll state
     cheese_dropdown[_auto]      i32 index and items
     cheese_tab_bar[_auto]       i32 index and labels
-    cheese_list[_auto]          virtualized rows, f32 scroll
+    cheese_list[_variable][_auto]  virtualized rows, f32 scroll
     cheese_image[_auto]         cheese_texture_t
     cheese_scrollbar[_auto]     f32 pixel scroll, viewport and content
     cheese_begin_container[_auto] / cheese_end_container
@@ -197,15 +205,22 @@ Text editing is built on the shared `cheese_text_edit` core: caret and selection
 placement (click, drag, double and triple click, shift / word / line
 selection), Ctrl+A/C/X/V, Ctrl+Z and Ctrl+Shift+Z / Ctrl+Y undo-redo, and
 Ctrl+arrows with Ctrl+Backspace/Delete for word operations. The per-field
-`cheese_text_input_t` is caller-owned and carries caret, anchor, scroll, the
-undo ring, and the `placeholder` / `readonly` / `masked` flags. Caret look is
-styled by properties: `CHEESE_PROP_CARET_COLOR`, `_WIDTH`, `_STYLE` (bar,
-block, underline) and `_BLINK` (seconds; `0` is steady).
+`cheese_text_input_t` is caller-owned and carries caret, the shared
+`cheese_text_select_t` selection, scroll, the undo ring, and the
+`placeholder` / `readonly` / `masked` / `ime_disabled` flags. The IME is
+requested while editing for all variants; the composition is drawn in 
+place and wraps with the text. Masked fields and fields with `ime_disabled` 
+set never request the IME and ignore IME preedit/commit/delete input 
+(e.g. passwords). Caret look is styled by properties: 
+`CHEESE_PROP_CARET_COLOR`, `_WIDTH`, `_STYLE` (bar, block, underline) and 
+`_BLINK` (seconds; `0` is steady).
 
-Selectable text outside a text field is handled by a global selection layer:
-`cheese_draw_text` records a run whenever the resolved style is selectable
-(`cheese_style_set_selectable`), and press or drag over it selects. Copy is
-Ctrl+C, and the highlight is drawn by the next frame.
+Selectable text outside a text field uses the same selection state and the same
+gestures: `cheese_draw_text` records a run whenever the resolved style is
+selectable (`cheese_style_set_selectable`), click, drag, double click (word),
+triple click (line) and Shift+click select across runs, and Ctrl+C copies. A
+span over several runs is one virtual buffer joined by `\n`, so a copy of two
+labels pastes as two lines. The highlight is drawn by the next frame.
 
 ## Layout
 
@@ -254,10 +269,10 @@ cheese_state_dispatch(cheese.store);   // app thread, once per tick
 `cheese_style_t` is visual only and has two layers: a small universal
 vocabulary, and an open typed property bag for widget-owned fields.
 
-The vocabulary is what every widget needs: colours (`bg`, `hover`, `pressed`,
+The vocabulary is what every widget needs: colors (`bg`, `hover`, `pressed`,
 `disabled`, `focus`, `text`, `state_layer`), geometry (`corner_radius`,
 `padding`, `margin`), and the per-widget `font_size`, `cursor` and `selectable`.
-An unset field inherits: colours use `0`, floats use `-1.0f`, `font_size` uses
+An unset field inherits: colors use `0`, floats use `-1.0f`, `font_size` uses
 `0`, `cursor` and `selectable` use `-1`. Build with `cheese_style_new()` and
 setters, never a bare struct literal - a literal's zeros would wipe the inherit
 sentinels.
@@ -310,7 +325,7 @@ cheese_theme_apply(&cheese, &t);
 A widget with `classes = null` resolves its built-in role class
 (`CHEESE_CLASS_*`), so a bare widget is themed. Interactive states use M3 state
 layers (hover 8%, focus 10%, pressed and disabled 12%) unless you set explicit
-per-state colours. Focused widgets draw a focus ring. Presets and
+per-state colors. Focused widgets draw a focus ring. Presets and
 `cheese_theme_palette()` live in `cheese/core/theme.h`.
 
 ## Focus and edit mode
@@ -396,7 +411,7 @@ demo prints a staged breakdown at startup (arena -> window -> butter -> font).
 
 Check it on demand after building the release demo:
 
-    conjure as butter-wayland-release test
+    conjure as butter-wayland-release test --no-run
     scripts/budget.sh
 
 `scripts/budget.sh` runs the demo, samples `/proc/<pid>/smaps_rollup` once

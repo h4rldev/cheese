@@ -16,6 +16,8 @@
 #include <cheese/widgets/progress.h>
 #include <cheese/widgets/scrollbar.h>
 #include <cheese/widgets/slider.h>
+#include <cheese/widgets/splitter.h>
+#include <cheese/widgets/table.h>
 #include <cheese/widgets/tabs.h>
 #include <cheese/widgets/text.h>
 #include <cheese/widgets/toggle.h>

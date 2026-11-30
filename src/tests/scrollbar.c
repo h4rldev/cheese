@@ -146,6 +146,8 @@ int main(void) {
                        CHEESE_SCROLLBAR_VERTICAL);
   cheese_end(&cheese);
   assert(approx(v, 300.0f) && "PageDown clamps at the end");
+  assert(approx(cheese.overscroll_y, 40.0f) &&
+         "a blocked PageDown reports the blocked distance");
 
   cheese_input_t over_end = {
       .mouse_x = 5.0f,
@@ -159,6 +161,8 @@ int main(void) {
                        CHEESE_SCROLLBAR_VERTICAL);
   cheese_end(&cheese);
   assert(approx(v, 300.0f) && "a press near the end clamps to the range");
+  assert(approx(cheese.overscroll_y, 10.0f) &&
+         "a thumb dragged past the track reports the blocked distance");
 
   cheese_begin(&cheese, frame, null, &g_renderer, released, 0.016f);
   cheese_scrollbar(&cheese, null, sem, 0.0f, 0.0f, 10.0f, 100.0f,

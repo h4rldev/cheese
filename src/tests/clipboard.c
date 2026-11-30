@@ -60,25 +60,29 @@ int main(void) {
 
   strcpy(buf, "hello world");
   len = strlen(buf);
-  st = (cheese_text_input_t){.caret = 5, .anchor = 0};
+  st = (cheese_text_input_t){
+      .caret = 5, .select = {.anchor = 0, .focus = 5, .active = true}};
   assert(cheese_text_edit_copy(&cheese, &st, buf) && "copy selection");
   assert(strcmp(clip_buf, "hello") == 0);
 
-  st = (cheese_text_input_t){.caret = 2, .anchor = 2};
+  st = (cheese_text_input_t){
+      .caret = 2, .select = {.anchor = 2, .focus = 2, .active = true}};
   assert(!cheese_text_edit_copy(&cheese, &st, buf) && "no selection, no copy");
 
   strcpy(buf, "hello world");
   len = strlen(buf);
-  st = (cheese_text_input_t){.caret = 5, .anchor = 0};
+  st = (cheese_text_input_t){
+      .caret = 5, .select = {.anchor = 0, .focus = 5, .active = true}};
   assert(cheese_text_edit_cut(&cheese, &st, buf, sizeof(buf), &len));
   assert(strcmp(buf, " world") == 0 && "cut removes the selection");
   assert(strcmp(clip_buf, "hello") == 0);
-  assert(st.caret == 0 && st.anchor == 0);
+  assert(st.caret == 0 && st.select.anchor == 0 && st.select.focus == 0);
 
   strcpy(clip_buf, "XYZ");
   strcpy(buf, "ab");
   len = strlen(buf);
-  st = (cheese_text_input_t){.caret = 1, .anchor = 1};
+  st = (cheese_text_input_t){
+      .caret = 1, .select = {.anchor = 1, .focus = 1, .active = true}};
   assert(cheese_text_edit_paste(&cheese, &st, buf, sizeof(buf), &len, true));
   assert(strcmp(buf, "aXYZb") == 0 && "paste inserts at the caret");
   assert(st.caret == 4);
@@ -86,7 +90,8 @@ int main(void) {
   strcpy(clip_buf, "1\n2");
   strcpy(buf, "abc");
   len = strlen(buf);
-  st = (cheese_text_input_t){.caret = 3, .anchor = 0};
+  st = (cheese_text_input_t){
+      .caret = 3, .select = {.anchor = 0, .focus = 3, .active = true}};
   assert(cheese_text_edit_paste(&cheese, &st, buf, sizeof(buf), &len, false));
   assert(strcmp(buf, "12") == 0 && "newlines stripped when single-line");
 

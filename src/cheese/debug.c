@@ -7,9 +7,11 @@
 #include <cheese/types.h>
 
 #include <cheese/core/semantics.h>
-#include <cheese/render/font.h>
 
 #include <cheese/render/draw.h>
+#include <cheese/render/font.h>
+
+#include <cheese/style/theme.h>
 
 /***********************************/
 
@@ -17,8 +19,11 @@ void cheese_debug_overlay(cheese_t *cheese, cheese_font_t *font) {
   if (!cheese || !cheese->semantics_nodes)
     return;
 
-  cheese_color_t outline_color = cheese_color_rgba(255, 0, 200, 255);
-  cheese_color_t text_color = cheese_color_rgba(255, 255, 0, 255);
+  const cheese_theme_t *pal = cheese_theme_palette(cheese);
+  cheese_color_t outline_color =
+      pal ? pal->error : cheese_color_rgba(255, 0, 200, 255);
+  cheese_color_t text_color =
+      pal ? pal->on_surface : cheese_color_rgba(255, 255, 0, 255);
 
   u64 count = da_len(cheese->semantics_nodes);
   for (u64 i = 1; i < count; i++) {
@@ -56,7 +61,7 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   if (!cheese || !font || !metrics)
     return;
 
-  char row_buf[8][48];
+  char row_buf[9][48];
   snprintf(row_buf[0], sizeof(row_buf[0]), "CPU               %.1f %%",
            metrics->cpu_pct);
   snprintf(row_buf[1], sizeof(row_buf[1]), "GPU               %.1f %%",
@@ -65,18 +70,20 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
            metrics->fps);
   snprintf(row_buf[3], sizeof(row_buf[3]), "frame             %.2f ms",
            metrics->frame_ms);
-  snprintf(row_buf[4], sizeof(row_buf[4]), "GPU heap (global) %.1f / %.1f MiB",
+  snprintf(row_buf[4], sizeof(row_buf[8]), "draws             %u",
+           metrics->draws);
+  snprintf(row_buf[5], sizeof(row_buf[4]), "GPU heap (app)    %.1f / %.1f MiB",
            metrics->vram_used_mib, metrics->vram_total_mib);
-  snprintf(row_buf[5], sizeof(row_buf[5]), "GPU budget        %.1f MiB%s",
+  snprintf(row_buf[6], sizeof(row_buf[5]), "GPU budget        %.1f MiB%s",
            metrics->vram_budget_mib,
            metrics->memory_budget_valid ? "" : " (n/a)");
-  snprintf(row_buf[6], sizeof(row_buf[5]), "RSS               %.1f MiB",
+  snprintf(row_buf[7], sizeof(row_buf[5]), "RSS               %.1f MiB",
            metrics->rss_mib);
-  snprintf(row_buf[7], sizeof(row_buf[6]), "PSS               %.1f MiB",
+  snprintf(row_buf[8], sizeof(row_buf[6]), "PSS               %.1f MiB",
            metrics->pss_mib);
 
-  const u32 count = 8;
-  string *rows[8];
+  const u32 count = 9;
+  string *rows[9];
 
   f32 s = font->scale > 0.0f ? font->scale : 1.0f;
   f32 asc = (f32)font->base_ascender * s;
@@ -124,11 +131,15 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   }
 
   f32 baseline = py + pad + asc;
+  const cheese_theme_t *pal = cheese_theme_palette(cheese);
+  cheese_color_t panel = pal ? ((pal->background & 0x00FFFFFFu) | 0xD9000000u)
+                             : cheese_color_rgba(0, 0, 0, 51);
+  cheese_color_t text_color =
+      pal ? pal->on_surface : cheese_color_rgba(230, 230, 230, 255);
 
   cheese_draw_rect(cheese, (cheese_corners_t){4.0f, 4.0f, 4.0f, 4.0f}, px, py,
-                   w, h, cheese_color_rgba(0, 0, 0, 51));
+                   w, h, cheese_gradient_solid(panel));
 
-  cheese_color_t text_color = cheese_color_rgba(230, 230, 230, 255);
   for (u32 i = 0; i < count; i++)
     cheese_draw_text(cheese, px + pad, baseline + (f32)i * line_h, rows[i],
                      font, text_color, 1.0f);

@@ -16,9 +16,9 @@
  *
  * @param arena The persistent arena to allocate from.
  *
- * @return The new store.
+ * @pre @c arena must be valid and cannot be null.
  *
- * @pre @c arena must be valid and cannot be `null`.
+ * @return The new store.
  */
 cheese_state_store_t *cheese_state_store_new(arena_t *arena);
 
@@ -34,7 +34,7 @@ cheese_state_store_t *cheese_state_store_new(arena_t *arena);
  * @param state The value.
  * @param value The b32 to store.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @pre @c state must be valid and cannot be null.
  */
 void cheese_state_set_b32(cheese_state_t *state, b32 value);
 
@@ -50,7 +50,7 @@ void cheese_state_set_b32(cheese_state_t *state, b32 value);
  * @param state The value.
  * @param value The i32 to store.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @pre @c state must be valid and cannot be null.
  */
 void cheese_state_set_i32(cheese_state_t *state, i32 value);
 
@@ -66,7 +66,7 @@ void cheese_state_set_i32(cheese_state_t *state, i32 value);
  * @param state The value.
  * @param value The u32 to store.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @pre @c state must be valid and cannot be null.
  */
 void cheese_state_set_u32(cheese_state_t *state, u32 value);
 
@@ -82,7 +82,7 @@ void cheese_state_set_u32(cheese_state_t *state, u32 value);
  * @param state The value.
  * @param value The f32 to store.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @pre @c state must be valid and cannot be null.
  */
 void cheese_state_set_f32(cheese_state_t *state, f32 value);
 
@@ -98,7 +98,7 @@ void cheese_state_set_f32(cheese_state_t *state, f32 value);
  * @param state The value.
  * @param value The f64 to store.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @pre @c state must be valid and cannot be null.
  */
 void cheese_state_set_f64(cheese_state_t *state, f64 value);
 
@@ -115,7 +115,7 @@ void cheese_state_set_f64(cheese_state_t *state, f64 value);
  * @param state The value.
  * @param value The string to store; copied into the store's arena.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @pre @c state must be valid and cannot be null.
  */
 void cheese_state_set_str(cheese_state_t *state, const cstr *value);
 
@@ -129,9 +129,9 @@ void cheese_state_set_str(cheese_state_t *state, const cstr *value);
  *
  * @param state The value.
  *
- * @return The current b32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current b32.
  */
 b32 cheese_state_get_b32(const cheese_state_t *state);
 
@@ -146,9 +146,9 @@ b32 cheese_state_get_b32(const cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current i32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current i32.
  */
 i32 cheese_state_get_i32(const cheese_state_t *state);
 
@@ -163,9 +163,9 @@ i32 cheese_state_get_i32(const cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current u32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current u32.
  */
 u32 cheese_state_get_u32(const cheese_state_t *state);
 
@@ -180,9 +180,9 @@ u32 cheese_state_get_u32(const cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current f32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current f32.
  */
 f32 cheese_state_get_f32(const cheese_state_t *state);
 
@@ -197,9 +197,9 @@ f32 cheese_state_get_f32(const cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current f64.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current f64.
  */
 f64 cheese_state_get_f64(const cheese_state_t *state);
 
@@ -213,9 +213,9 @@ f64 cheese_state_get_f64(const cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current string.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current string.
  */
 const cstr *cheese_state_get_str(const cheese_state_t *state);
 
@@ -229,9 +229,9 @@ const cstr *cheese_state_get_str(const cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current b32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current b32.
  */
 b32 cheese_state_bind_b32(cheese_state_t *state);
 
@@ -245,9 +245,9 @@ b32 cheese_state_bind_b32(cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current i32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current i32.
  */
 i32 cheese_state_bind_i32(cheese_state_t *state);
 
@@ -261,9 +261,9 @@ i32 cheese_state_bind_i32(cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current u32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current u32.
  */
 u32 cheese_state_bind_u32(cheese_state_t *state);
 
@@ -277,9 +277,9 @@ u32 cheese_state_bind_u32(cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current f32.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current f32.
  */
 f32 cheese_state_bind_f32(cheese_state_t *state);
 
@@ -293,9 +293,9 @@ f32 cheese_state_bind_f32(cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current f64.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current f64.
  */
 f64 cheese_state_bind_f64(cheese_state_t *state);
 
@@ -309,9 +309,9 @@ f64 cheese_state_bind_f64(cheese_state_t *state);
  *
  * @param state The value.
  *
- * @return The current string.
+ * @pre @c state must be valid and cannot be null.
  *
- * @pre @c state must be valid and cannot be `null`.
+ * @return The current string.
  */
 const cstr *cheese_state_bind_str(cheese_state_t *state);
 
@@ -329,9 +329,9 @@ const cstr *cheese_state_bind_str(cheese_state_t *state);
  * @param name The value's name.
  * @param initial The value to create it with.
  *
- * @return The value, or null on a name/type conflict.
+ * @pre @c store and @c name must be valid and cannot be null.
  *
- * @pre @c store and @c name must be valid and cannot be `null`.
+ * @return The value, or null on a name/type conflict.
  */
 cheese_state_t *cheese_state_b32(cheese_state_store_t *store, const cstr *name,
                                  b32 initial);
@@ -350,9 +350,9 @@ cheese_state_t *cheese_state_b32(cheese_state_store_t *store, const cstr *name,
  * @param name The value's name.
  * @param initial The i32 to create it with.
  *
- * @return The value, or null on a name/type conflict.
+ * @pre @c store and @c name must be valid and cannot be null.
  *
- * @pre @c store and @c name must be valid and cannot be `null`.
+ * @return The value, or null on a name/type conflict.
  */
 cheese_state_t *cheese_state_i32(cheese_state_store_t *store, const cstr *name,
                                  i32 initial);
@@ -371,9 +371,9 @@ cheese_state_t *cheese_state_i32(cheese_state_store_t *store, const cstr *name,
  * @param name The value's name.
  * @param initial The u32 to create it with.
  *
- * @return The value, or null on a name/type conflict.
+ * @pre @c store and @c name must be valid and cannot be null.
  *
- * @pre @c store and @c name must be valid and cannot be `null`.
+ * @return The value, or null on a name/type conflict.
  */
 cheese_state_t *cheese_state_u32(cheese_state_store_t *store, const cstr *name,
                                  u32 initial);
@@ -392,9 +392,9 @@ cheese_state_t *cheese_state_u32(cheese_state_store_t *store, const cstr *name,
  * @param name The value's name.
  * @param initial The f32 to create it with.
  *
- * @return The value, or null on a name/type conflict.
+ * @pre @c store and @c name must be valid and cannot be null.
  *
- * @pre @c store and @c name must be valid and cannot be `null`.
+ * @return The value, or null on a name/type conflict.
  */
 cheese_state_t *cheese_state_f32(cheese_state_store_t *store, const cstr *name,
                                  f32 initial);
@@ -413,9 +413,9 @@ cheese_state_t *cheese_state_f32(cheese_state_store_t *store, const cstr *name,
  * @param name The value's name.
  * @param initial The f64 to create it with.
  *
- * @return The value, or null on a name/type conflict.
+ * @pre @c store and @c name must be valid and cannot be null.
  *
- * @pre @c store and @c name must be valid and cannot be `null`.
+ * @return The value, or null on a name/type conflict.
  */
 cheese_state_t *cheese_state_f64(cheese_state_store_t *store, const cstr *name,
                                  f64 initial);
@@ -435,9 +435,9 @@ cheese_state_t *cheese_state_f64(cheese_state_store_t *store, const cstr *name,
  * @param name The value's name.
  * @param initial The string to create it with; copied into the store's arena.
  *
- * @return The value, or null on a name/type conflict.
+ * @pre @c store and @c name must be valid and cannot be null.
  *
- * @pre @c store and @c name must be valid and cannot be `null`.
+ * @return The value, or null on a name/type conflict.
  */
 cheese_state_t *cheese_state_str(cheese_state_store_t *store, const cstr *name,
                                  const cstr *initial);
@@ -504,7 +504,7 @@ void cheese_state_clear_frame_needed(cheese_state_store_t *store);
  *
  * @param store The store.
  *
- * @pre @c store must be valid and cannot be `null`.
+ * @pre @c store must be valid and cannot be null.
  */
 void cheese_state_batch_begin(cheese_state_store_t *store);
 
@@ -533,9 +533,9 @@ void cheese_state_batch_end(cheese_state_store_t *store);
  * @param handler The callback to invoke on change.
  * @param userdata Passed through to @c handler.
  *
- * @return A subscription id (greater than 0), or 0 if it couldn't subscribe.
+ * @pre @c state and @c handler must be valid and cannot be null.
  *
- * @pre @c state and @c handler must be valid and cannot be `null`.
+ * @return A subscription id (greater than 0), or 0 if it couldn't subscribe.
  */
 u64 cheese_state_subscribe(cheese_state_t *state,
                            cheese_state_handler_t handler, void *userdata);
@@ -565,8 +565,9 @@ void cheese_state_unsubscribe(cheese_state_t *state, u64 id);
  *
  * @param store The store to dispatch.
  *
- * @pre @c store must be valid and cannot be `null`.
- * @pre Dispatch, state creation and (un)subscription share a thread; only the
+ * @pre
+ * - @c store must be valid and cannot be null.
+ * - Dispatch, state creation and (un)subscription share a thread; only the
  * get/set functions are cross-thread safe.
  */
 void cheese_state_dispatch(cheese_state_store_t *store);

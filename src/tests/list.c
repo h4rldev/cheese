@@ -50,7 +50,23 @@ static void item(cheese_t *cheese, i32 index, cheese_rect_t row, b32 hovered,
 //
 //
 
+static void stub_rect(void *userdata, cheese_corners_t corners, f32 x, f32 y,
+                      f32 w, f32 h, cheese_color_t color) {
+  (void)userdata;
+  (void)corners;
+  (void)x;
+  (void)y;
+  (void)w;
+  (void)h;
+  (void)color;
+}
+
+//
+//
+//
+
 static cheese_renderer_t g_renderer = {
+    .draw_rect = stub_rect,
     .flush_deferred = stub,
     .flush_draws = stub,
     .push_clip = stub_clip,

@@ -54,9 +54,9 @@ int main(void) {
   };
 
   cheese_begin(&cheese, frame, null, &g_renderer, press, 0.016f);
-  b32 first =
-      cheese_radio(&cheese, null, (cheese_semantics_t){.key = "r0"}, 0.0f, 0.0f,
-                   cheese_val_state(selected), 0, cheese_val_str("One"), null);
+  b32 first = cheese_radio(&cheese, null, (cheese_semantics_t){.key = "r0"},
+                           0.0f, 0.0f, cheese_val_state(selected), 0,
+                           cheese_val_str("One"), null);
   b32 second = cheese_radio(&cheese, null, (cheese_semantics_t){.key = "r1"},
                             0.0f, 30.0f, cheese_val_state(selected), 1,
                             cheese_val_str("Two"), null);

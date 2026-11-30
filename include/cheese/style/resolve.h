@@ -78,10 +78,16 @@ void cheese_style_apply_classes(cheese_t *cheese, cheese_style_t *style,
 
 /**
  * @brief Overlay the interaction-state background onto a resolved style.
- * @details Priority disabled > pressed > hover > focus; a `0` state colour is
- * skipped.
+ * @details Priority disabled > pressed > hover > focus; a `0` state color is
+ * skipped. Without one, the style layer is blended at that state's alpha from
+ * @ref cheese_style_state_layer_alpha, so a style or theme can tone it down.
+ *
+ * @param cheese The cheese context (for the state-alpha properties).
+ * @param style The style to modify in place.
+ * @param state The interaction-state bits.
  */
-void cheese_style_apply_state(cheese_style_t *style, u32 state);
+void cheese_style_apply_state(cheese_t *cheese, cheese_style_t *style,
+                              u32 state);
 
 //
 //
