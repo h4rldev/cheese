@@ -344,7 +344,7 @@ void cheese_style_set_state_alpha_inherit(cheese_t *cheese,
     return;
   }
 
-  cheese_style_prop_remove(style, prop);
+  cheese_style_prop_remove(cheese, style, prop);
 }
 
 void cheese_style_set_corner_radius_inherit(cheese_style_t *style) {
@@ -479,7 +479,7 @@ void cheese_style_set_cursor(cheese_t *cheese, cheese_style_t *style,
     return;
 
   if ((i32)cursor < CHEESE_CURSOR_DEFAULT) {
-    cheese_style_prop_remove(style, cheese->core_props.cursor);
+    cheese_style_prop_remove(cheese, style, cheese->core_props.cursor);
     return;
   }
 
@@ -496,7 +496,7 @@ void cheese_style_set_cursor_inherit(cheese_t *cheese, cheese_style_t *style) {
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.cursor);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.cursor);
 }
 
 void cheese_style_set_selectable(cheese_t *cheese, cheese_style_t *style,
@@ -513,7 +513,7 @@ void cheese_style_set_selectable_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.selectable);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.selectable);
 }
 
 b32 cheese_style_get_selectable(const cheese_t *cheese,
@@ -556,7 +556,7 @@ void cheese_style_set_text_line_height_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.text_line_height);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.text_line_height);
 }
 
 void cheese_style_set_text_letter_spacing(cheese_t *cheese,
@@ -573,7 +573,7 @@ void cheese_style_set_text_letter_spacing_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.text_letter_spacing);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.text_letter_spacing);
 }
 
 void cheese_style_set_text_direction(cheese_t *cheese, cheese_style_t *style,
@@ -590,7 +590,7 @@ void cheese_style_set_text_direction_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.text_direction);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.text_direction);
 }
 
 void cheese_style_set_text_weight(cheese_t *cheese, cheese_style_t *style,
@@ -607,7 +607,7 @@ void cheese_style_set_text_weight_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.text_weight);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.text_weight);
 }
 
 void cheese_style_set_text_style(cheese_t *cheese, cheese_style_t *style,
@@ -624,7 +624,7 @@ void cheese_style_set_text_style_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.text_style);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.text_style);
 }
 
 void cheese_style_set_text_glyph(cheese_t *cheese, cheese_style_t *style,
@@ -647,7 +647,7 @@ void cheese_style_set_text_glyph_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.text_glyph);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.text_glyph);
 }
 
 void cheese_style_set_draw_filter(cheese_t *cheese, cheese_style_t *style,
@@ -671,7 +671,7 @@ void cheese_style_set_draw_filter_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.draw_filter);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.draw_filter);
 }
 
 void cheese_style_set_shadow_color(cheese_t *cheese, cheese_style_t *style,
@@ -707,10 +707,10 @@ void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style) {
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.shadow_color);
-  cheese_style_prop_remove(style, cheese->core_props.shadow_blur);
-  cheese_style_prop_remove(style, cheese->core_props.shadow_offset_x);
-  cheese_style_prop_remove(style, cheese->core_props.shadow_offset_y);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_color);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_blur);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_x);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_y);
 }
 
 cheese_paint_t cheese_paint_solid(cheese_color_t color) {
@@ -739,7 +739,7 @@ void cheese_style_set_paint_inherit(cheese_t *cheese, cheese_style_t *style) {
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(style, cheese->core_props.bg_paint);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.bg_paint);
 }
 
 void cheese_style_set_font_size(cheese_style_t *style, u32 font_size) {

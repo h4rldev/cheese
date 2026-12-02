@@ -344,6 +344,10 @@ typedef struct {
                         cheese_corners_t radius,
                         f32 blur); /** < Blur the backdrop behind a rect, so its
                                       fill composites over frosted glass. */
+  void (*draw_shadow)(
+      void *userdata, f32 x, f32 y, f32 w, f32 h, cheese_corners_t radius,
+      cheese_color_t color, f32 blur, f32 offset_x,
+      f32 offset_y); /** < Draw a soft shadow behind a rect as one pass. */
 } cheese_renderer_effects_t;
 
 //

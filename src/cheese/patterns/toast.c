@@ -15,6 +15,7 @@
 #include <cheese/style/align.h>
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
@@ -134,6 +135,8 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
     f32 base =
         cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
     cheese_style_t content_style = style;
+    // Content sits on the panel, so it must not cast the panel's shadow.
+    cheese_style_set_shadow_inherit(cheese, &content_style);
     cheese_style_prop_set_f32(cheese, &content_style,
                               cheese->core_props.opacity, base * ctx->alpha);
     cheese_push_style(cheese, content_style);
@@ -357,6 +360,24 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_NONE, classes, null);
   cheese_toast_props(cheese);
 
+  // The overlay clip is the toast's own rect, so widen it by the shadow's
+  // reach or the falloff ring is scissored away and only the tint under the
+  // translucent fill remains.
+  f32 shadow_pad = 0.0f;
+  f32 shadow_blur =
+      cheese_style_prop_get_f32(&style, cheese->core_props.shadow_blur, 0.0f);
+  if (shadow_blur > 0.0f) {
+    f32 ox = cheese_style_prop_get_f32(
+        &style, cheese->core_props.shadow_offset_x, 0.0f);
+    f32 oy = cheese_style_prop_get_f32(
+        &style, cheese->core_props.shadow_offset_y, 0.0f);
+    if (ox < 0.0f)
+      ox = -ox;
+    if (oy < 0.0f)
+      oy = -oy;
+    shadow_pad = shadow_blur + 2.0f + (ox > oy ? ox : oy);
+  }
+
   u32 prev_size = 0;
   if (font) {
     prev_size =
@@ -508,7 +529,9 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
                   : cheese_transform_identity();
 
     cheese_push_transform(cheese, panel);
-    cheese_overlay(cheese, x, y, w, h, cheese_toast_overlay, ctx);
+    cheese_overlay(cheese, x - shadow_pad, y - shadow_pad,
+                   w + shadow_pad * 2.0f, h + shadow_pad * 2.0f,
+                   cheese_toast_overlay, ctx);
     cheese_pop_transform(cheese);
   }
 

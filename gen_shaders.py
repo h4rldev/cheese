@@ -12,6 +12,7 @@ pairs = [
     ("blur_vert", "blur.vert"),
     ("blur_frag", "blur.frag"),
     ("composite_frag", "composite.frag"),
+    ("shadow_frag", "shadow.frag"),
 ]
 
 for name, src in pairs:

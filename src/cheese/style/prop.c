@@ -286,18 +286,31 @@ i32 cheese_style_prop_get_i32(const cheese_style_t *style, u32 prop,
   return fallback;
 }
 
-void cheese_style_prop_remove(cheese_style_t *style, u32 prop) {
-  if (!style || prop == 0)
+void cheese_style_prop_remove(cheese_t *cheese, cheese_style_t *style,
+                              u32 prop) {
+  if (!cheese || !cheese->frame_arena || !style || prop == 0)
     return;
 
-  for (u32 i = 0; i < style->prop_count; i++) {
-    if (style->props[i].id != prop)
+  u32 n = style->prop_count;
+  u32 out = 0;
+  for (u32 i = 0; i < n; i++)
+    if (style->props[i].id == prop)
+      out++;
+  if (out == 0)
+    return;
+
+  // A style is a value: copies share the prop array, so removal must not edit
+  // it in place or it would strip the prop from every copy.
+  cheese_prop_t *trimmed = arena_alloc(cheese->frame_arena, cheese_prop_t, n);
+  out = 0;
+  for (u32 i = 0; i < n; i++) {
+    if (style->props[i].id == prop)
       continue;
-
-    style->props[i] = style->props[style->prop_count - 1];
-    style->prop_count--;
-    return;
+    trimmed[out++] = style->props[i];
   }
+
+  style->props = trimmed;
+  style->prop_count = out;
 }
 
 cheese_gradient_t cheese_style_prop_get_gradient(const cheese_style_t *style,

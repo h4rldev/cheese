@@ -559,11 +559,12 @@ static void cheese_draw_text_decorate(cheese_t *cheese,
  * @brief Draw a style's shadow behind a rect.
  * @details Reads the inherited `"shadow/color"`, `"shadow/blur"`,
  * `"shadow/offset_x"` and `"shadow/offset_y"` core properties. When the
- * color is present and non-transparent, it draws up to eight rounded rects,
- * largest/faintest first, each expanded by a slice of the blur radius so the
- * overlapping alphas approximate a soft falloff. A blur of 0 draws one hard
- * offset rect. The caller draws the widget's own fill afterwards, covering
- * the centre.
+ * renderer implements @ref cheese_renderer_effects_t::draw_shadow the shadow
+ * is one backend pass and `"shadow/blur"` is a true falloff width. Otherwise
+ * the draw layer draws up to eight rounded rects, largest/faintest first,
+ * each expanded by a slice of the blur radius so the overlapping alphas
+ * approximate a soft falloff; a blur of 0 draws one hard offset rect. The
+ * caller draws the widget's own fill afterwards, covering the centre.
  *
  * @param cheese The cheese context.
  * @param style The resolved style carrying the shadow properties.
@@ -573,8 +574,7 @@ static void cheese_draw_text_decorate(cheese_t *cheese,
  */
 static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
                                f32 x, f32 y, f32 w, f32 h, f32 alpha) {
-  if (!cheese || !style || !cheese->renderer || !cheese->renderer->draw_rect ||
-      alpha <= 0.0f)
+  if (!cheese || !style || !cheese->renderer || alpha <= 0.0f)
     return;
 
   cheese_color_t color =
@@ -587,16 +587,26 @@ static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
   if (blur < 0.0f)
     blur = 0.0f;
 
+  f32 off_x = cheese_style_prop_get_f32(
+      style, cheese->core_props.shadow_offset_x, 0.0f);
+  f32 off_y = cheese_style_prop_get_f32(
+      style, cheese->core_props.shadow_offset_y, 0.0f);
+
+  if (cheese->renderer->effects.draw_shadow) {
+    f32 s = cheese_draw_scale(cheese);
+    cheese->renderer->effects.draw_shadow(
+        cheese->renderer->userdata, x * s, y * s, w * s, h * s,
+        cheese_draw_scale_corners(style->corner_radius, s),
+        cheese_draw_color_scale_alpha(color, alpha), blur * s, off_x * s,
+        off_y * s);
+    return;
+  }
+
   u32 layers = blur > 0.0f ? (u32)(blur + 0.5f) : 1;
   if (layers < 1)
     layers = 1;
   if (layers > 8)
     layers = 8;
-
-  f32 off_x = cheese_style_prop_get_f32(
-      style, cheese->core_props.shadow_offset_x, 0.0f);
-  f32 off_y = cheese_style_prop_get_f32(
-      style, cheese->core_props.shadow_offset_y, 0.0f);
 
   f32 layer_alpha = alpha / (f32)layers;
   cheese_color_t layer_color =

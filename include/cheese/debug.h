@@ -17,7 +17,9 @@
  * - @c cpu_pct: process CPU load, percent;
  * - @c frame_ms: last frame's render-thread CPU time;
  * - @c fps: frames per second;
- * - @c gpu_pct: GPU frame time as a percent of the frame budget;
+ * - @c gpu_ms: the last frame's GPU time, milliseconds;
+ * - @c gpu_pct: @c gpu_ms as a percent of the frame budget (the refresh
+ *   period), so it measures headroom, not the GPU's own capacity;
  * - @c vram_used_mib, @c vram_total_mib: device-local heap usage of this
  *   process (our allocations plus the driver's own), never other apps.
  */
@@ -27,6 +29,7 @@ typedef struct {
   f32 cpu_pct;
   f32 frame_ms;
   f32 fps;
+  f32 gpu_ms;
   f32 gpu_pct;
   u32 draws;
   f32 vram_used_mib;
@@ -41,6 +44,7 @@ typedef struct {
 
 /**
  * @brief Draw an overlay of the current frame's semantics tree.
+
  * @details Outlines every node's bounds and (when @c font is given) labels it
  * with its role and name/key. It draws directly, so it emits no nodes; call it
  * after your UI and before @ref cheese_end, outside any container so it isn't

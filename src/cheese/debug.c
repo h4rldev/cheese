@@ -61,29 +61,31 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   if (!cheese || !font || !metrics)
     return;
 
-  char row_buf[9][48];
+  char row_buf[10][48];
   snprintf(row_buf[0], sizeof(row_buf[0]), "CPU               %.1f %%",
            metrics->cpu_pct);
-  snprintf(row_buf[1], sizeof(row_buf[1]), "GPU               %.1f %%",
+  snprintf(row_buf[1], sizeof(row_buf[1]), "GPU work          %.2f ms",
+           metrics->gpu_ms);
+  snprintf(row_buf[2], sizeof(row_buf[2]), "GPU / budget      %.1f %%",
            metrics->gpu_pct);
-  snprintf(row_buf[2], sizeof(row_buf[2]), "FPS               %.1f",
+  snprintf(row_buf[3], sizeof(row_buf[3]), "FPS               %.1f",
            metrics->fps);
-  snprintf(row_buf[3], sizeof(row_buf[3]), "frame             %.2f ms",
+  snprintf(row_buf[4], sizeof(row_buf[4]), "frame             %.2f ms",
            metrics->frame_ms);
-  snprintf(row_buf[4], sizeof(row_buf[8]), "draws             %u",
+  snprintf(row_buf[5], sizeof(row_buf[5]), "draws             %u",
            metrics->draws);
-  snprintf(row_buf[5], sizeof(row_buf[4]), "GPU heap (app)    %.1f / %.1f MiB",
+  snprintf(row_buf[6], sizeof(row_buf[6]), "GPU heap (app)    %.1f / %.1f MiB",
            metrics->vram_used_mib, metrics->vram_total_mib);
-  snprintf(row_buf[6], sizeof(row_buf[5]), "GPU budget        %.1f MiB%s",
+  snprintf(row_buf[7], sizeof(row_buf[7]), "GPU budget        %.1f MiB%s",
            metrics->vram_budget_mib,
            metrics->memory_budget_valid ? "" : " (n/a)");
-  snprintf(row_buf[7], sizeof(row_buf[5]), "RSS               %.1f MiB",
+  snprintf(row_buf[8], sizeof(row_buf[8]), "RSS               %.1f MiB",
            metrics->rss_mib);
-  snprintf(row_buf[8], sizeof(row_buf[6]), "PSS               %.1f MiB",
+  snprintf(row_buf[9], sizeof(row_buf[9]), "PSS               %.1f MiB",
            metrics->pss_mib);
 
-  const u32 count = 9;
-  string *rows[9];
+  const u32 count = 10;
+  string *rows[10];
 
   f32 s = font->scale > 0.0f ? font->scale : 1.0f;
   f32 asc = (f32)font->base_ascender * s;

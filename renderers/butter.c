@@ -1,6 +1,5 @@
 /***********************************/
 
-#include <butter/graphics/draw.h>
 #include <math.h>
 
 #include <htils/arena.h>
@@ -176,6 +175,59 @@ static void point_to_ndc(butter_t *butter, f32 x, f32 y, f32 *ndc_x,
   *ndc_y = -((y / height) * 2.0f - 1.0f);
 }
 
+//
+//
+//
+
+/**
+ * @brief Transform a device-space rect by the active transform and take its
+ * axis-aligned bound.
+ *
+ * @details Rotation is approximated by the bounding box; translation and
+ * scaling are exact.
+ *
+ * @param renderer The butter adapter.
+ * @param x,y The rect's top-left corner in device pixels.
+ * @param w,h The rect's size in device pixels.
+ * @param out_x,out_y The transformed top-left corner.
+ * @param out_w,out_h The transformed size.
+ */
+static void butter_rect_transform(butter_renderer_t *renderer, f32 x, f32 y,
+                                  f32 w, f32 h, f32 *out_x, f32 *out_y,
+                                  f32 *out_w, f32 *out_h) {
+  const f32 *m = renderer->active_push.transform.m;
+  f32 xs[4] = {x, x + w, x + w, x};
+  f32 ys[4] = {y, y, y + h, y + h};
+  f32 min_x = 0.0f, min_y = 0.0f, max_x = 0.0f, max_y = 0.0f;
+
+  for (u32 i = 0; i < 4; i++) {
+    f32 px = m[0] * xs[i] + m[2] * ys[i] + m[4];
+    f32 py = m[1] * xs[i] + m[3] * ys[i] + m[5];
+    if (i == 0) {
+      min_x = max_x = px;
+      min_y = max_y = py;
+    } else {
+      if (px < min_x)
+        min_x = px;
+      if (px > max_x)
+        max_x = px;
+      if (py < min_y)
+        min_y = py;
+      if (py > max_y)
+        max_y = py;
+    }
+  }
+
+  *out_x = min_x;
+  *out_y = min_y;
+  *out_w = max_x - min_x;
+  *out_h = max_y - min_y;
+}
+
+//
+//
+//
+
 static void butter_emit_arc_ndc(butter_t *butter, vertex_t *v, u32 *n, f32 x,
                                 f32 y, f32 w, f32 h, const butter_rgba_t *tl,
                                 const butter_rgba_t *tr,
@@ -226,6 +278,9 @@ static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
   bl *= sc;
   br *= sc;
 
+  b32 no_blend = tl_c.a >= 0.999f && tr_c.a >= 0.999f && bl_c.a >= 0.999f &&
+                 br_c.a >= 0.999f && renderer->active_push.clip.rect[2] <= 0.0f;
+
   if (tl == 0 && tr == 0 && br == 0 && bl == 0) {
     butter_allocation_t alloc =
         butter_alloc_vertices(butter, 4, sizeof(vertex_t));
@@ -243,7 +298,8 @@ static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
     v[3] = (vertex_t){x1, y1, 1, 1, br_c.r, br_c.g, br_c.b, br_c.a};
 
     butter_draw_cmd_t cmd = {0};
-    cmd.pipeline = renderer->solid_pipeline;
+    cmd.pipeline =
+        no_blend ? renderer->solid_opaque_pipeline : renderer->solid_pipeline;
     cmd.vertex_count = 4;
     cmd.vertex_buffer = alloc.buffer;
     cmd.vertex_offset = alloc.offset;
@@ -295,7 +351,8 @@ static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
   v[n++] = v[1];
 
   butter_draw_cmd_t cmd = {0};
-  cmd.pipeline = renderer->fan_pipeline;
+  cmd.pipeline =
+      no_blend ? renderer->fan_opaque_pipeline : renderer->fan_pipeline;
   cmd.vertex_count = n;
   cmd.vertex_buffer = alloc.buffer;
   cmd.vertex_offset = alloc.offset;
@@ -307,6 +364,100 @@ static void butter_draw_rect(void *userdata, cheese_corners_t radius, f32 x,
   butter_draw_rect_gradient(userdata, radius, x, y, w, h,
                             (cheese_gradient_t){color, color, color, color});
 }
+
+//
+//
+//
+
+/**
+ * @brief Draw a soft shadow as one quad through the shadow shader.
+ *
+ * @details The quad covers the shadowed box expanded by the blur, and the
+ * fragment stage evaluates the inner box's rounded-rect distance to fade the
+ * alpha over the blur width. The transform is applied to the box and folded
+ * into the radius/blur scale, matching the rect path.
+ *
+ * @param userdata The butter adapter.
+ * @param x,y The shadowed rect's top-left corner in device pixels.
+ * @param w,h The shadowed rect's size in device pixels.
+ * @param radius The inner box's corner radii.
+ * @param color The shadow color, already alpha-scaled by the frame.
+ * @param blur The falloff width in device pixels.
+ * @param offset_x,offset_y The shadow's offset from the box.
+ */
+static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                               cheese_corners_t radius, cheese_color_t color,
+                               f32 blur, f32 offset_x, f32 offset_y) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  butter_t *butter = renderer->butter;
+
+  if (!butter_pipeline_valid(renderer->shadow_pipeline))
+    return;
+
+  // Queued draws point at the shared push block, so freeze them before the
+  // shadow slice changes. Submitting the shadow at once keeps a later shadow
+  // from overwriting its push data.
+  butter_renderer_submit(renderer);
+
+  f32 ix = x + offset_x;
+  f32 iy = y + offset_y;
+  f32 tx, ty, tw, th;
+
+  // The SDF box is the surface's own rect, so the discard removes the shadow
+  // under the surface; the offset shifts the quad instead, which reads as an
+  // offset shadow without a dead band between the surface and its shadow.
+  butter_rect_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
+
+  const f32 *m = renderer->active_push.transform.m;
+  f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
+  f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
+  f32 scale = sx < sy ? sx : sy;
+
+  butter_shadow_push_t shadow = {0};
+  shadow.rect[0] = tx;
+  shadow.rect[1] = ty;
+  shadow.rect[2] = tw;
+  shadow.rect[3] = th;
+  shadow.radii[0] = max(radius.top_left, 0.0f) * scale;
+  shadow.radii[1] = max(radius.top_right, 0.0f) * scale;
+  shadow.radii[2] = max(radius.bottom_left, 0.0f) * scale;
+  shadow.radii[3] = max(radius.bottom_right, 0.0f) * scale;
+  shadow.blur = blur * scale;
+  renderer->active_push.shadow = shadow;
+
+  f32 pad = blur + 2.0f;
+  butter_allocation_t alloc =
+      butter_alloc_vertices(butter, 4, sizeof(vertex_t));
+  if (!alloc.mapped) {
+    cheese_log_error("Failed to allocate vertex buffer for draw_shadow");
+    return;
+  }
+
+  f32 x0, y0, x1, y1;
+  screen_to_ndc(butter, ix - pad, iy - pad, w + pad * 2.0f, h + pad * 2.0f, &x0,
+                &y0, &x1, &y1);
+
+  butter_rgba_t c;
+  unpack_color(color, &c.r, &c.g, &c.b, &c.a);
+  vertex_t *v = alloc.mapped;
+  v[0] = (vertex_t){x0, y0, 0, 0, c.r, c.g, c.b, c.a};
+  v[1] = (vertex_t){x1, y0, 1, 0, c.r, c.g, c.b, c.a};
+  v[2] = (vertex_t){x0, y1, 0, 1, c.r, c.g, c.b, c.a};
+  v[3] = (vertex_t){x1, y1, 1, 1, c.r, c.g, c.b, c.a};
+
+  butter_draw_cmd_t cmd = {0};
+  cmd.pipeline = renderer->shadow_pipeline;
+  cmd.vertex_count = 4;
+  cmd.vertex_buffer = alloc.buffer;
+  cmd.vertex_offset = alloc.offset;
+  butter_renderer_queue(renderer, &cmd);
+
+  butter_renderer_submit(renderer);
+}
+
+//
+//
+//
 
 static void butter_draw_triangles(void *userdata,
                                   const cheese_vertex_t *vertices, u32 count) {
@@ -746,33 +897,13 @@ static void butter_clip_intersect(butter_renderer_t *renderer,
 static void butter_clip_transform(butter_renderer_t *renderer, f32 x, f32 y,
                                   f32 w, f32 h, f32 *out_x, f32 *out_y,
                                   f32 *out_w, f32 *out_h) {
-  const f32 *m = renderer->active_push.transform.m;
-  f32 xs[4] = {x, x + w, x + w, x};
-  f32 ys[4] = {y, y, y + h, y + h};
-  f32 min_x = 0.0f, min_y = 0.0f, max_x = 0.0f, max_y = 0.0f;
+  f32 tx, ty, tw, th;
+  butter_rect_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
 
-  for (u32 i = 0; i < 4; i++) {
-    f32 px = m[0] * xs[i] + m[2] * ys[i] + m[4];
-    f32 py = m[1] * xs[i] + m[3] * ys[i] + m[5];
-    if (i == 0) {
-      min_x = max_x = px;
-      min_y = max_y = py;
-    } else {
-      if (px < min_x)
-        min_x = px;
-      if (px > max_x)
-        max_x = px;
-      if (py < min_y)
-        min_y = py;
-      if (py > max_y)
-        max_y = py;
-    }
-  }
-
-  *out_x = floorf(min_x);
-  *out_y = floorf(min_y);
-  *out_w = ceilf(max_x) - *out_x;
-  *out_h = ceilf(max_y) - *out_y;
+  *out_x = floorf(tx);
+  *out_y = floorf(ty);
+  *out_w = ceilf(tx + tw) - *out_x;
+  *out_h = ceilf(ty + th) - *out_y;
 }
 
 //
@@ -1156,6 +1287,10 @@ static void butter_renderer_destroy_pipelines(butter_renderer_t *renderer) {
 
   if (butter_pipeline_valid(renderer->solid_pipeline))
     butter_destroy_pipeline(butter, renderer->solid_pipeline);
+  if (butter_pipeline_valid(renderer->solid_opaque_pipeline))
+    butter_destroy_pipeline(butter, renderer->solid_opaque_pipeline);
+  if (butter_pipeline_valid(renderer->shadow_pipeline))
+    butter_destroy_pipeline(butter, renderer->shadow_pipeline);
   if (butter_pipeline_valid(renderer->triangle_pipeline))
     butter_destroy_pipeline(butter, renderer->triangle_pipeline);
   if (butter_pipeline_valid(renderer->textured_pipeline))
@@ -1166,17 +1301,22 @@ static void butter_renderer_destroy_pipelines(butter_renderer_t *renderer) {
     butter_destroy_pipeline(butter, renderer->line_pipeline);
   if (butter_pipeline_valid(renderer->fan_pipeline))
     butter_destroy_pipeline(butter, renderer->fan_pipeline);
+  if (butter_pipeline_valid(renderer->fan_opaque_pipeline))
+    butter_destroy_pipeline(butter, renderer->fan_opaque_pipeline);
   if (butter_pipeline_valid(renderer->blur_pipeline))
     butter_destroy_pipeline(butter, renderer->blur_pipeline);
   if (butter_pipeline_valid(renderer->blur_composite_pipeline))
     butter_destroy_pipeline(butter, renderer->blur_composite_pipeline);
 
   renderer->solid_pipeline = null;
+  renderer->solid_opaque_pipeline = null;
+  renderer->shadow_pipeline = null;
   renderer->triangle_pipeline = null;
   renderer->textured_pipeline = null;
   renderer->sdf_pipeline = null;
   renderer->line_pipeline = null;
   renderer->fan_pipeline = null;
+  renderer->fan_opaque_pipeline = null;
   renderer->blur_pipeline = null;
   renderer->blur_composite_pipeline = null;
 }
@@ -1199,6 +1339,10 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   butter_shader_t solid_shaders[2] = {
       *butter_shader_get(butter, "solid_vert"),
       *butter_shader_get(butter, "solid_frag"),
+  };
+  butter_shader_t shadow_shaders[2] = {
+      *butter_shader_get(butter, "solid_vert"),
+      *butter_shader_get(butter, "shadow_frag"),
   };
   butter_shader_t textured_shaders[2] = {
       *butter_shader_get(butter, "solid_vert"),
@@ -1244,6 +1388,30 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   renderer->solid_pipeline = butter_create_pipeline(butter, &solid_desc);
   if (!butter_pipeline_valid(renderer->solid_pipeline)) {
     cheese_log_fatal("Failed to create solid pipeline");
+    butter_renderer_destroy_pipelines(renderer);
+    return false;
+  }
+
+  solid_desc.blend_mode = BUTTER_BLEND_NONE;
+  renderer->solid_opaque_pipeline = butter_create_pipeline(butter, &solid_desc);
+  if (!butter_pipeline_valid(renderer->solid_opaque_pipeline)) {
+    cheese_log_fatal("Failed to create opaque solid pipeline");
+    butter_renderer_destroy_pipelines(renderer);
+    return false;
+  }
+
+  cheese_log_debug("Creating shadow pipeline");
+  butter_pipeline_desc_t shadow_desc = butter_pipeline_desc_default();
+  butter_pipeline_desc_add_attributes(&shadow_desc, attrs, 3);
+  butter_pipeline_desc_add_shaders(&shadow_desc, shadow_shaders, 2);
+  butter_pipeline_desc_set_vertex_stride(&shadow_desc, sizeof(vertex_t));
+  butter_pipeline_desc_add_push_constants(&shadow_desc, &geometry_range, 1);
+  shadow_desc.cull_mode = BUTTER_CULL_NONE;
+  shadow_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_STRIP;
+  shadow_desc.blend_mode = BUTTER_BLEND_ALPHA;
+  renderer->shadow_pipeline = butter_create_pipeline(butter, &shadow_desc);
+  if (!butter_pipeline_valid(renderer->shadow_pipeline)) {
+    cheese_log_fatal("Failed to create shadow pipeline");
     butter_renderer_destroy_pipelines(renderer);
     return false;
   }
@@ -1328,6 +1496,14 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   renderer->fan_pipeline = butter_create_pipeline(butter, &fan_desc);
   if (!butter_pipeline_valid(renderer->fan_pipeline)) {
     cheese_log_fatal("Failed to create fan pipeline");
+    butter_renderer_destroy_pipelines(renderer);
+    return false;
+  }
+
+  fan_desc.blend_mode = BUTTER_BLEND_NONE;
+  renderer->fan_opaque_pipeline = butter_create_pipeline(butter, &fan_desc);
+  if (!butter_pipeline_valid(renderer->fan_opaque_pipeline)) {
+    cheese_log_fatal("Failed to create opaque fan pipeline");
     butter_renderer_destroy_pipelines(renderer);
     return false;
   }
@@ -1447,9 +1623,13 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
       butter, arena, "composite_frag", BUTTER_STAGE_FRAGMENT,
       composite_frag_spv, sizeof(composite_frag_spv), "main");
 
+  butter_shader_t *shadow_frag_shader = butter_shader_from_memory(
+      butter, arena, "shadow_frag", BUTTER_STAGE_FRAGMENT, shadow_frag_spv,
+      sizeof(shadow_frag_spv), "main");
+
   if (!solid_vert_shader || !solid_frag_shader || !textured_frag_shader ||
       !sdf_frag_shader || !blur_vert_shader || !blur_frag_shader ||
-      !composite_frag_shader) {
+      !composite_frag_shader || !shadow_frag_shader) {
     cheese_log_error("Failed to load shaders");
     return (cheese_renderer_t){0};
   }
@@ -1515,6 +1695,7 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
   cheese_renderer.flush_draws = butter_flush_draws;
 
   cheese_renderer.effects.backdrop_blur = butter_draw_backdrop_blur;
+  cheese_renderer.effects.draw_shadow = butter_draw_shadow;
   return cheese_renderer;
 }
 

@@ -354,10 +354,12 @@ i32 cheese_style_prop_get_i32(const cheese_style_t *style, u32 prop,
  * @details The property becomes absent, so the next resolve inherits the value
  * from an outer scope. A no-op when @p prop is absent or zero.
  *
+ * @param cheese The cheese context, for the frame arena.
  * @param style The style to edit.
  * @param prop The property id.
  */
-void cheese_style_prop_remove(cheese_style_t *style, u32 prop);
+void cheese_style_prop_remove(cheese_t *cheese, cheese_style_t *style,
+                              u32 prop);
 
 //
 //

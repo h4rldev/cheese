@@ -1518,6 +1518,9 @@ static inline void gallery_draw(cheese_t *cheese, example_gallery_t *g) {
                               pal ? ((pal->surface & 0x00FFFFFFu) | 0x83000000u)
                                   : 0xB31E1E1Eu);
     cheese_style_set_corner_radius_uniform(&toast, 8.0f);
+    cheese_style_set_shadow_color(cheese, &toast, 0x40000000);
+    cheese_style_set_shadow_blur(cheese, &toast, 16.0f);
+    cheese_style_set_shadow_offset(cheese, &toast, 0.0f, 4.0f);
     cheese_style_prop_set_f32(cheese, &toast, cheese->core_props.bg_blur, 8.0f);
     cheese_style_class_register(cheese, "toast", toast);
 

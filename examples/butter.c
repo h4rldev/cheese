@@ -589,6 +589,7 @@ static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
   if (butter_get_stats(state->butter, &stats)) {
     m->frame_ms = stats.cpu_frame_ms;
     m->fps = stats.frame_rate;
+    m->gpu_ms = stats.gpu_frame_ms;
     m->gpu_pct = stats.gpu_usage_pct;
     m->draws = stats.draws;
     m->vram_used_mib = (f32)stats.vram_used / (1024.0f * 1024.0f);
@@ -736,8 +737,8 @@ int main(void) {
   config.use_validation_layers = use_validation;
   config.width = window.width;
   config.height = window.height;
-  config.aa_mode = BUTTER_AA_MSAA;
-  config.aa_samples = 2;
+  config.aa_mode = BUTTER_AA_NONE;
+  config.aa_samples = 1;
   config.max_render_width = 3840;
   config.max_render_height = 2160;
   config.dynamic_vbo_size = MiB(4);

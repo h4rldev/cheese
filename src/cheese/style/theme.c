@@ -92,8 +92,6 @@ static const cheese_theme_table_rule_t cheese_theme_table_rules[] = {
     {
         .class_name = CHEESE_CLASS_SCROLL,
         .role = CHEESE_ROLE_SCROLL,
-        .bg = THEME_COLOR_SURFACE,
-        .radius = THEME_METRIC_RADIUS_MD,
     },
     {
         .class_name = CHEESE_CLASS_BUTTON,

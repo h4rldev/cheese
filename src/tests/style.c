@@ -182,6 +182,13 @@ int main(void) {
              0 &&
          "a transparent property value is representable");
 
+  cheese_style_t copy = props;
+  cheese_style_prop_remove(&cheese, &copy, thumb_radius);
+  assert(cheese_style_prop_get_f32(&copy, thumb_radius, -1.0f) == -1.0f &&
+         "removal drops the property from the copy");
+  assert(cheese_style_prop_get_f32(&props, thumb_radius, -1.0f) == 4.0f &&
+         "removal leaves the style it was copied from unchanged");
+
   cheese_style_t cls = cheese_style_new();
   cheese_style_prop_set_color(&cheese, &cls, thumb_color,
                               cheese_color_rgb(20, 20, 20));
