@@ -20,6 +20,7 @@
 #include <cheese/style/value.h>
 
 #include <cheese/render/font.h>
+#include <cheese/render/text.h>
 
 #include <cheese/widgets/text.h>
 
@@ -145,6 +146,18 @@ int main(void) {
   cheese_input_t away = {.mouse_x = 1000.0f, .mouse_y = 1000.0f};
 
   cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+
+  string *long_word = string_from_cstr(frame, "abcdefghijklmnop");
+  cheese_text_layout_t *pw = cheese_text_layout(
+      &cheese, font, (cstr *)long_word->base, (u32)long_word->len, 40.0f,
+      CHEESE_TEXT_DIRECTION_AUTO);
+  assert(pw->line_count > 1 && "a spaceless word must break mid-word");
+  assert(pw->lines[0].end == pw->lines[1].start &&
+         "a mid-word break shares its boundary byte");
+  assert(cheese_text_line_of(pw->lines, pw->line_count, pw->lines[1].start) ==
+             1 &&
+         "a shared boundary byte belongs to the continuation line");
+
   cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
                     cheese_val_state(text), &wrap_state,
                     cheese_val_state(scroll), CHEESE_TEXT_INPUT_WRAP, font);

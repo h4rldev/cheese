@@ -680,6 +680,10 @@ cheese_text_line_t *cheese_text_lines(cheese_t *cheese, cheese_font_t *font,
 
 u32 cheese_text_line_of(const cheese_text_line_t *lines, u32 count, u32 byte) {
   for (u32 i = 0; i < count; i++)
+    if (byte >= lines[i].start && byte < lines[i].end)
+      return i;
+
+  for (u32 i = 0; i < count; i++)
     if (byte <= lines[i].end)
       return i;
 
@@ -713,26 +717,58 @@ u32 cheese_text_caret_from_x(cheese_t *cheese, cheese_font_t *font,
   return i;
 }
 
+f32 cheese_text_line_x(const cheese_text_layout_t *layout, u32 line) {
+  if (!layout || line >= layout->line_count)
+    return 0.0f;
+
+  const cheese_text_line_t *l = &layout->lines[line];
+  if (l->base != CHEESE_TEXT_DIRECTION_RTL)
+    return 0.0f;
+
+  return layout->width - l->width;
+}
+
 f32 cheese_text_layout_caret_x(const cheese_text_layout_t *layout, u32 line,
                                u32 byte) {
   if (!layout || !layout->advances || line >= layout->line_count)
     return 0.0f;
 
   const cheese_text_line_t *l = &layout->lines[line];
-  const cheese_text_visual_t *pick = null;
 
-  for (u32 i = 0; i < l->visual_count; i++) {
-    const cheese_text_visual_t *v = &layout->visuals[l->visual_start + i];
-    if (byte >= v->start && byte < v->end) {
-      pick = v;
-      break;
+  /* Trailing whitespace takes the paragraph level and would strand the caret
+     at the far edge of the line; the caret belongs after the last visible
+     character, in that character's own direction. */
+  u32 end = l->end;
+  while (end > l->start &&
+         (layout->text[end - 1] == ' ' || layout->text[end - 1] == '\t'))
+    end--;
+
+  u32 b = byte < end ? byte : end;
+  const cheese_text_visual_t *pick = null;
+  if (b > l->start) {
+    for (u32 i = 0; i < l->visual_count; i++) {
+      const cheese_text_visual_t *v = &layout->visuals[l->visual_start + i];
+      if (b - 1 >= v->start && b - 1 < v->end) {
+        pick = v;
+        break;
+      }
     }
   }
 
   if (!pick) {
     for (u32 i = 0; i < l->visual_count; i++) {
       const cheese_text_visual_t *v = &layout->visuals[l->visual_start + i];
-      if (byte == v->end) {
+      if (b >= v->start && b < v->end) {
+        pick = v;
+        break;
+      }
+    }
+  }
+
+  if (!pick) {
+    for (u32 i = 0; i < l->visual_count; i++) {
+      const cheese_text_visual_t *v = &layout->visuals[l->visual_start + i];
+      if (b == v->end) {
         pick = v;
         break;
       }
@@ -745,7 +781,7 @@ f32 cheese_text_layout_caret_x(const cheese_text_layout_t *layout, u32 line,
   if (!pick)
     return 0.0f;
 
-  f32 offset = layout->advances[byte] - layout->advances[pick->start];
+  f32 offset = layout->advances[b] - layout->advances[pick->start];
   return (pick->level & 1) ? pick->x + pick->width - offset : pick->x + offset;
 }
 
@@ -760,6 +796,16 @@ u32 cheese_text_layout_caret_at(const cheese_text_layout_t *layout, u32 line,
   for (u32 i = 0; i < l->visual_count; i++) {
     const cheese_text_visual_t *v = &layout->visuals[l->visual_start + i];
     b32 last = i + 1 == l->visual_count;
+
+    if (i > 0) {
+      const cheese_text_visual_t *before =
+          &layout->visuals[l->visual_start + i - 1];
+      if (local == v->x && before->x + before->width == v->x) {
+        pick = before;
+        break;
+      }
+    }
+
     if (local >= v->x && (local < v->x + v->width || last)) {
       pick = v;
       break;
@@ -802,31 +848,38 @@ u32 cheese_text_layout_visual_step(const cheese_text_layout_t *layout, u32 line,
     return byte;
 
   const cheese_text_line_t *l = &layout->lines[line];
-  f32 from = cheese_text_layout_caret_x(layout, line, byte);
-  f32 best_x = 0.0f;
-  u32 best = 0;
-  b32 found = false;
+  if (l->visual_count == 0)
+    return byte;
 
-  for (u32 i = l->start;;) {
-    f32 x = cheese_text_layout_caret_x(layout, line, i);
-    b32 better = step > 0 ? x > from : x < from;
-    b32 closer = !found || (step > 0 ? x < best_x : x > best_x) ||
-                 (x == best_x && (step > 0 ? i > best : i < best));
+  const cheese_text_visual_t *v = &layout->visuals[l->visual_start];
+  u32 index = 0;
 
-    if (better && closer) {
-      best_x = x;
-      best = i;
-      found = true;
+  if (byte > l->start) {
+    for (u32 i = 0; i < l->visual_count; i++) {
+      const cheese_text_visual_t *c = &layout->visuals[l->visual_start + i];
+      if (byte - 1 >= c->start && byte - 1 < c->end) {
+        v = c;
+        index = i;
+        break;
+      }
     }
-
-    if (i >= l->end)
-      break;
-
-    i = cheese_utf8_next(layout->text, l->end, i);
   }
 
-  if (found)
-    return best;
+  i32 dir = (v->level & 1) ? -step : step;
+  u32 next = dir < 0 ? cheese_utf8_prev(layout->text, byte)
+                     : cheese_utf8_next(layout->text, v->end, byte);
 
-  return byte;
+  if (next != byte && next >= v->start && next <= v->end)
+    return next;
+
+  i32 adjacent = (i32)index + step;
+  if (adjacent < 0 || adjacent >= (i32)l->visual_count)
+    return byte;
+
+  const cheese_text_visual_t *w =
+      &layout->visuals[l->visual_start + (u32)adjacent];
+  if (step > 0)
+    return (w->level & 1) ? w->end : w->start;
+
+  return (w->level & 1) ? w->start : w->end;
 }

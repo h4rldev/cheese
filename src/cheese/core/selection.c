@@ -562,28 +562,36 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
       style && style->focus_color ? style->focus_color : 0x803B82F6;
 
   if (layout && layout->line_count > 0) {
-    const cheese_text_line_t *line = &layout->lines[0];
+    for (u32 li = 0; li < layout->line_count; li++) {
+      const cheese_text_line_t *line = &layout->lines[li];
+      f32 lx = x + cheese_text_line_x(layout, li);
+      f32 ly = top + (f32)li * line_height;
 
-    for (u32 i = 0; i < line->visual_count; i++) {
-      const cheese_text_visual_t *visual =
-          &layout->visuals[line->visual_start + i];
-      u32 from = start > visual->start ? start : visual->start;
-      u32 to = end < visual->end ? end : visual->end;
+      for (u32 i = 0; i < line->visual_count; i++) {
+        const cheese_text_visual_t *visual =
+            &layout->visuals[line->visual_start + i];
+        u32 from = start > visual->start ? start : visual->start;
+        u32 to = end < visual->end ? end : visual->end;
 
-      if (from >= to)
-        continue;
+        if (from >= to)
+          continue;
 
-      f32 a = x + cheese_text_layout_caret_x(layout, 0, from);
-      f32 b = x + cheese_text_layout_caret_x(layout, 0, to);
+        f32 oa = layout->advances[from] - layout->advances[visual->start];
+        f32 ob = layout->advances[to] - layout->advances[visual->start];
+        f32 a = (visual->level & 1) ? visual->x + visual->width - oa
+                                    : visual->x + oa;
+        f32 b = (visual->level & 1) ? visual->x + visual->width - ob
+                                    : visual->x + ob;
 
-      if (a > b) {
-        f32 swap = a;
-        a = b;
-        b = swap;
+        if (a > b) {
+          f32 swap = a;
+          a = b;
+          b = swap;
+        }
+
+        cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, lx + a, ly,
+                         b - a, bottom - top, cheese_gradient_solid(color));
       }
-
-      cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, a, top, b - a,
-                       bottom - top, cheese_gradient_solid(color));
     }
 
     return;
@@ -917,11 +925,20 @@ void cheese_text_select_draw(cheese_t *cheese, const cheese_text_model_t *model,
     if (at >= to)
       continue;
 
-    cheese_rect_t a, b;
-    model->caret_rect(model->userdata, at, &a);
-    model->caret_rect(model->userdata, to, &b);
+    cheese_rect_t a = {0}, b = {0};
+    if (model->line_rect && at == line_start && to == line_end) {
+      model->line_rect(model->userdata, line, &a);
+      b = a;
+      b.x = a.x + (i32)a.w;
+    } else {
+      model->caret_rect(model->userdata, at, &a);
+      model->caret_rect(model->userdata, to, &b);
+    }
 
-    cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, (f32)a.x, (f32)a.y,
-                     (f32)(b.x - a.x), (f32)a.h, cheese_gradient_solid(color));
+    f32 x0 = (f32)(a.x < b.x ? a.x : b.x);
+    f32 x1 = (f32)(a.x < b.x ? b.x : a.x);
+
+    cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, x0, (f32)a.y,
+                     x1 - x0, (f32)a.h, cheese_gradient_solid(color));
   }
 }

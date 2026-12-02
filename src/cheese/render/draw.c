@@ -1312,18 +1312,24 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
     cheese_selection_record(cheese, text, font, x, y, layout, direction);
 
   if (layout->line_count > 0) {
-    const cheese_text_line_t *line = &layout->lines[0];
+    f32 line_height = cheese_text_line_height(cheese, style, font);
 
-    for (u32 i = 0; i < line->visual_count; i++) {
-      const cheese_text_visual_t *visual =
-          &layout->visuals[line->visual_start + i];
-      string slice = {(u8 *)(text->base + visual->start),
-                      visual->end - visual->start};
+    for (u32 li = 0; li < layout->line_count; li++) {
+      const cheese_text_line_t *line = &layout->lines[li];
+      f32 lx = x + cheese_text_line_x(layout, li);
+      f32 ly = y + (f32)li * line_height;
 
-      font->direction = (visual->level & 1) ? CHEESE_TEXT_DIRECTION_RTL
-                                            : CHEESE_TEXT_DIRECTION_LTR;
-      cheese_draw_text_run(cheese, x + visual->x, y, &slice, font, color,
-                           scale);
+      for (u32 i = 0; i < line->visual_count; i++) {
+        const cheese_text_visual_t *visual =
+            &layout->visuals[line->visual_start + i];
+        string slice = {(u8 *)(text->base + visual->start),
+                        visual->end - visual->start};
+
+        font->direction = (visual->level & 1) ? CHEESE_TEXT_DIRECTION_RTL
+                                              : CHEESE_TEXT_DIRECTION_LTR;
+        cheese_draw_text_run(cheese, lx + visual->x, ly, &slice, font, color,
+                             scale);
+      }
     }
   }
 

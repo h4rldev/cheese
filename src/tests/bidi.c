@@ -487,10 +487,21 @@ int main(void) {
       f32 step1 = cheese_text_layout_caret_x(ltr_mixed, 0, 6);
       f32 step2 = cheese_text_layout_caret_x(ltr_mixed, 0, 8);
       f32 left = cheese_text_layout_caret_x(ltr_mixed, 0, 12);
-      assert(right > step1 && step1 > step2 && step2 > left);
+      assert(step1 > step2 && step2 > left);
+      assert(fabsf(left - right) < EPSILON);
 
       f32 latin_caret = cheese_text_layout_caret_x(ltr_mixed, 0, 0);
       assert(latin_caret == 0.0f);
+
+      string *rtl_tail = string_from_cstr(frame, "שלום abc ");
+      cheese_text_layout_t *tail_layout =
+          layout_of(&cheese, font, rtl_tail, CHEESE_TEXT_DIRECTION_AUTO);
+      assert(tail_layout->base == CHEESE_TEXT_DIRECTION_RTL);
+      assert(cheese_text_layout_caret_x(tail_layout, 0, (u32)rtl_tail->len) >
+             EPSILON);
+      assert(
+          cheese_text_layout_caret_x(tail_layout, 0, (u32)rtl_tail->len) >
+          cheese_text_layout_caret_x(tail_layout, 0, (u32)rtl_tail->len - 2));
 
       cheese_style_t forced = cheese_style_new();
       cheese_style_set_text_direction(&cheese, &forced,
@@ -590,30 +601,29 @@ int main(void) {
       field_state.select.active = false;
       field_frame(&cheese, frame, font, field, &field_state,
                   key_event(CHEESE_KEY_LEFT, 0, 0));
+      assert(field_state.caret == 0);
+      assert(field_state.select.focus == 0);
+
+      field_state.caret = 4;
+      field_state.select.active = false;
+      field_frame(&cheese, frame, font, field, &field_state,
+                  key_event(CHEESE_KEY_RIGHT, 0, 0));
+      assert(field_state.caret == 4);
+      assert(field_state.select.focus == 8);
+
+      field_state.caret = 0;
+      field_state.select.active = false;
+      field_frame(&cheese, frame, font, field, &field_state,
+                  key_event(CHEESE_KEY_RIGHT, 0, 0));
       assert(field_state.caret == 1);
       assert(field_state.select.focus == 2);
 
       field_state.caret = 4;
       field_state.select.active = false;
       field_frame(&cheese, frame, font, field, &field_state,
-                  key_event(CHEESE_KEY_RIGHT, 0, 0));
-      assert(field_state.caret == 3);
-      assert(field_state.select.focus == 6);
-
-      assert(field_state.caret == 3);
-      assert(field_state.select.focus == 6);
-
-      field_state.caret = 0;
-      field_state.select.active = false;
-      field_frame(&cheese, frame, font, field, &field_state,
-                  key_event(CHEESE_KEY_RIGHT, 0, 0));
-      assert(field_state.caret == 0);
-
-      field_state.caret = 4;
-      field_state.select.active = false;
-      field_frame(&cheese, frame, font, field, &field_state,
                   key_event(CHEESE_KEY_LEFT, 0, 0));
-      assert(field_state.caret == 4);
+      assert(field_state.caret == 3);
+      assert(field_state.select.focus == 6);
 
       cheese_font_destroy(&g_renderer, font);
       cheese_font_system_destroy();

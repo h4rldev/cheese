@@ -1829,6 +1829,10 @@ typedef struct {
 
   /** @brief Byte range of a line; `end` excludes its trailing newline. */
   void (*line_range)(void *ud, u32 line, u32 *start, u32 *end);
+
+  void (*line_rect)(
+      void *userdata, u32 line,
+      cheese_rect_t *out); /**< The line's full box in screen space, or null. */
 } cheese_text_model_t;
 
 //

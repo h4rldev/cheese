@@ -334,6 +334,50 @@ static void cheese_text_ctx_line_range(void *ud, u32 line, u32 *start,
 //
 
 /**
+ * @brief Report a line's full box in screen space.
+ * @details A line's byte range can share its first byte with the previous
+ * line's end, so a byte lookup cannot span a line; this resolves both edges
+ * from the line's own index.
+ *
+ * @param userdata The @ref cheese_text_ctx_t.
+ * @param line The line index.
+ * @param 0ut Written with the line's box when @p line is in range.
+ */
+static void cheese_text_ctx_line_rect(void *userdata, u32 line,
+                                      cheese_rect_t *out) {
+  cheese_text_ctx_t *ctx = userdata;
+  if (!ctx || !out || !ctx->lines || line >= ctx->line_count)
+    return;
+
+  const cheese_text_line_t *l = &ctx->lines[line];
+  f32 x = ctx->x + ctx->pad_left - ctx->scroll_x;
+  f32 y = ctx->y + ctx->pad_top + (f32)line * ctx->line_height - ctx->scroll_y;
+  f32 a = 0.0f;
+  f32 b = 0.0f;
+
+  if (ctx->layout && line < ctx->layout->line_count && l->visual_count > 0) {
+    /* A line's box is its visuals' extent: on a mixed line the caret at the
+       logical end sits mid-line, so two caret positions cannot span it. */
+    const cheese_text_visual_t *first = &ctx->layout->visuals[l->visual_start];
+    const cheese_text_visual_t *last =
+        &ctx->layout->visuals[l->visual_start + l->visual_count - 1];
+    a = first->x;
+    b = last->x + last->width;
+  } else if (ctx->font) {
+    b = cheese_text_prefix_w(ctx->font, ctx->buf + l->start, l->end - l->start);
+  }
+
+  out->x = (i32)(x + (a < b ? a : b));
+  out->y = (i32)y;
+  out->w = (u32)((a < b ? b - a : a - b) + 0.5f);
+  out->h = (u32)ctx->line_height;
+}
+
+//
+//
+//
+
+/**
  * @brief Fills a selection model over a field's current layout and buffer.
  * @param ctx   The field context the callbacks read.
  * @param model Out: the model to hand to the selection helpers.
@@ -344,50 +388,12 @@ static void cheese_text_ctx_model(cheese_text_ctx_t *ctx,
       .userdata = ctx,
       .len = ctx->len,
       .line_of = cheese_text_ctx_line_of,
+      .line_rect = cheese_text_ctx_line_rect,
       .caret_from_x = cheese_text_ctx_caret_from_x,
       .caret_move = cheese_text_ctx_caret_move,
       .caret_rect = cheese_text_ctx_caret_rect,
       .line_range = cheese_text_ctx_line_range,
   };
-}
-
-//
-//
-//
-
-/**
- * @brief Move a byte offset one position in visual order.
- * @details Shapes the buffer's bidirectional layout and steps to the nearest
- * caret position on the same line in the requested visual direction, crossing
- * to the adjacent line's edge at a line boundary. Bidirectional text uses
- * this so an arrow key follows the display order, not the byte order.
- *
- * @param cheese The cheese context.
- * @param font The font.
- * @param buf The buffer.
- * @param len The buffer's byte length.
- * @param wrap_w The wrap width, or 0 for no wrapping.
- * @param at The starting byte offset.
- * @param dir Negative for visually left, positive for visually right.
- *
- * @return The moved byte offset.
- */
-
-static u32 cheese_text_visual_move(cheese_t *cheese, cheese_font_t *font,
-                                   const cstr *buf, u32 len, f32 wrap_w, u32 at,
-                                   i32 dir) {
-  const cheese_text_layout_t *layout = cheese_text_layout(
-      cheese, font, buf, len, wrap_w, CHEESE_TEXT_DIRECTION_AUTO);
-  u32 line = cheese_text_line_of(layout->lines, layout->line_count, at);
-  u32 moved = cheese_text_layout_visual_step(layout, line, at, dir);
-
-  if (moved != at)
-    return moved;
-
-  if (dir < 0)
-    return line > 0 ? layout->lines[line - 1].end : at;
-
-  return line + 1 < layout->line_count ? layout->lines[line + 1].start : at;
 }
 
 //
@@ -838,6 +844,36 @@ static void cheese_text_visible_lines(cheese_text_draw_t *draw) {
 //
 
 /**
+ * @brief Place the baseline of one line inside the field's content box.
+ *
+ * @details A line advances by @c line_height, but when the font's ascent is
+ * taller than three quarters of that box the first line's glyph tops would sit
+ * above the content clip and be cut; the offset is the larger of the two.
+ *
+ * @param draw The text draw state.
+ * @param line The line index.
+ *
+ * @return The screen y of the line's baseline.
+ *
+ * @pre @p draw has a valid @c font.
+ */
+static f32 cheese_text_baseline(const cheese_text_draw_t *draw, u32 line) {
+  f32 offset = draw->line_height * 0.75f;
+  f32 ascent = (f32)draw->font->base_ascender *
+               (draw->font->scale > 0.0f ? draw->font->scale : 1.0f);
+
+  if (ascent > offset)
+    offset = ascent;
+
+  return draw->y + draw->pad_top + (f32)line * draw->line_height + offset -
+         draw->scroll_y;
+}
+
+//
+//
+//
+
+/**
  * @brief Draw the placeholder when the field is empty.
  *
  * @param draw The text draw state.
@@ -856,9 +892,8 @@ static void cheese_text_draw_placeholder(const cheese_text_draw_t *draw) {
       draw->style, text_prop_placeholder_color, hint_fallback);
 
   cheese_draw_text(draw->cheese, draw->x + draw->pad_left - draw->scroll_x,
-                   draw->y + draw->pad_top + draw->line_height * 0.75f -
-                       draw->scroll_y,
-                   &hint, draw->font, hint_color, 1.0f);
+                   cheese_text_baseline(draw, 0), &hint, draw->font, hint_color,
+                   1.0f);
 }
 
 //
@@ -870,7 +905,6 @@ static void cheese_text_draw_placeholder(const cheese_text_draw_t *draw) {
  *
  * @param draw The text draw state.
  */
-
 static void cheese_text_draw_glyphs(const cheese_text_draw_t *draw) {
   for (u32 i = draw->first_line; i < draw->last_line; i++) {
     if (draw->lines[i].end <= draw->lines[i].start)
@@ -879,8 +913,7 @@ static void cheese_text_draw_glyphs(const cheese_text_draw_t *draw) {
     string_slice line = {(u8 *)draw->cur + draw->lines[i].start,
                          draw->lines[i].end - draw->lines[i].start};
     f32 tx = draw->x + draw->pad_left - draw->scroll_x;
-    f32 ty = draw->y + draw->pad_top + (f32)i * draw->line_height +
-             draw->line_height * 0.75f - draw->scroll_y;
+    f32 ty = cheese_text_baseline(draw, i);
 
     if (draw->state && draw->state->masked) {
       u32 n =
@@ -913,6 +946,41 @@ static void cheese_text_draw_glyphs(const cheese_text_draw_t *draw) {
 
     cheese_draw_text(draw->cheese, tx, ty, &line, draw->font, draw->text_color,
                      1.0f);
+  }
+}
+
+//
+//
+//
+
+/**
+ * @brief Right-align the base-RTL lines of a field's layout.
+ * @details A layout places every line at x 0, so a base-RTL line, whose logical
+ * start is its right edge hangs left. Shifting such a line's visuals by the
+ * distance to the inner box's right edge puts the glyphs, the caret, the
+ * selection highlight, the preedit underline and the click mapping in one
+ * coordinate space, with no per-call-site offset.
+ *
+ * @param layout The field's layout, shifted in place.
+ * @param inner_w The field's inner content width.
+ *
+ * @pre @p layout is the field's own, rebuilt each frame.
+ */
+static void cheese_text_field_align(cheese_text_layout_t *layout, f32 inner_w) {
+  if (!layout)
+    return;
+
+  for (u32 i = 0; i < layout->line_count; i++) {
+    const cheese_text_line_t *l = &layout->lines[i];
+    if (l->base != CHEESE_TEXT_DIRECTION_RTL)
+      continue;
+
+    f32 shift = inner_w - l->width;
+    if (shift <= 0.0f)
+      continue;
+
+    for (u32 v = 0; v < l->visual_count; v++)
+      layout->visuals[l->visual_start + v].x += shift;
   }
 }
 
@@ -959,15 +1027,21 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
   f32 cx = cheese_text_byte_x(draw, draw->caret_line, draw->caret_b);
   f32 cy = draw->y + draw->pad_top + (f32)draw->caret_line * draw->line_height -
            draw->scroll_y;
+  f32 limit = draw->x + draw->pad_left + draw->inner_w - caret_w;
+  if (cx > limit)
+    cx = limit;
 
   u32 next = cheese_utf8_next(draw->cur, draw->len, draw->caret_b);
   f32 cell_w;
+  f32 cell_x = cx;
 
   if (draw->layout) {
     f32 a = cheese_text_layout_caret_x(draw->layout, draw->caret_line,
                                        draw->caret_b);
     f32 b = cheese_text_layout_caret_x(draw->layout, draw->caret_line, next);
     cell_w = b > a ? b - a : a - b;
+    if (b < a)
+      cell_x += b - a;
   } else {
     cell_w = cheese_text_prefix_w(draw->font, draw->cur + draw->caret_b,
                                   next - draw->caret_b);
@@ -977,12 +1051,12 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
     cell_w = draw->line_height * 0.5f;
 
   if (caret_shape == CHEESE_TEXT_CARET_BLOCK)
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cx, cy,
+    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cell_x, cy,
                      cell_w, draw->line_height,
                      cheese_gradient_solid(caret_color));
 
   else if (caret_shape == CHEESE_TEXT_CARET_UNDERLINE)
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cx,
+    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cell_x,
                      cy + draw->line_height - caret_w, cell_w, caret_w,
                      cheese_gradient_solid(caret_color));
 
@@ -1281,9 +1355,6 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
       if (mods & CHEESE_MOD_CTRL)
         caret_b = dir < 0 ? cheese_text_word_prev(buf, caret_b)
                           : cheese_text_word_next(buf, blen, caret_b);
-      else if (font && cheese_text_has_bidi(buf, blen))
-        caret_b = cheese_text_visual_move(cheese, font, buf, blen, wrap_w,
-                                          caret_b, dir);
       else
         caret_b = dir < 0 ? cheese_utf8_prev(buf, caret_b)
                           : cheese_utf8_next(buf, blen, caret_b);
@@ -1543,13 +1614,14 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   u32 line_count = 0;
   cheese_text_line_t *lines = null;
-  const cheese_text_layout_t *layout = null;
+  cheese_text_layout_t *layout = null;
   if (font) {
     layout = cheese_text_layout(
         cheese, font, cur, len, wrap ? inner_w : 0.0f,
         cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
     lines = layout->lines;
     line_count = layout->line_count;
+    cheese_text_field_align(layout, inner_w);
   }
 
   f32 max_scroll = (f32)line_count * line_height - inner_h;
@@ -1582,6 +1654,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
         .buf = cur,
         .len = len,
         .font = font,
+        .layout = layout,
         .lines = lines,
         .line_count = line_count,
         .x = x,
@@ -1678,9 +1751,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   cheese_draw_bg(cheese, &style, x, y, w, h, bg, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);
 
-  if (focused) {
+  if (focused)
     cheese_draw_focus_ring(cheese, &style, x, y, w, h);
-  }
 
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_TEXT_INPUT, null, cur, 0,
                      &scope);
@@ -1694,6 +1766,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
           cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
       lines = layout->lines;
       line_count = layout->line_count;
+      cheese_text_field_align(layout, inner_w);
     }
 
     u32 caret_b = 0;
@@ -1725,6 +1798,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
           cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
       lines = layout->lines;
       line_count = layout->line_count;
+      cheese_text_field_align(layout, inner_w);
       follow = true;
     }
 
@@ -1774,6 +1848,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
           .buf = cur,
           .len = len,
           .font = font,
+          .layout = layout,
           .lines = lines,
           .line_count = line_count,
           .x = x,

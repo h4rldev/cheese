@@ -298,8 +298,25 @@ u32 cheese_text_caret_from_x(cheese_t *cheese, cheese_font_t *font,
 //
 
 /**
+ * @brief Resolve a line's left edge inside its layout's block.
+ * @details A base-RTL layout lays its lines out from the right, so a line
+ * starts at `layout->width - line->width`; an LTR layout starts every line at
+ * 0. Draw a line's visuals at `x + this`.
+ * @param layout The layout that owns the line.
+ * @param line The line index.
+ * @pre @p layout is non-null and @p line < `layout->line_count`.
+ * @return The line's left offset from the block's left edge, in logical pixels.
+ */
+f32 cheese_text_line_x(const cheese_text_layout_t *layout, u32 line);
+
+//
+//
+//
+
+/**
  * @brief The caret x position of a byte offset in a laid-out line.
- * @details Maps @c byte to the visual run that contains it and returns the
+ * @details Maps @c byte to the visual run holding the byte before it — the
+ * caret sits after the preceding character — and returns the
  * caret position within that run: left-to-right runs measure from the run's
  * left edge, right-to-left runs from its right edge, so a right-to-left caret
  * moves left as the byte offset advances.
