@@ -278,91 +278,149 @@ static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
   bl *= sc;
   br *= sc;
 
-  b32 no_blend = tl_c.a >= 0.999f && tr_c.a >= 0.999f && bl_c.a >= 0.999f &&
-                 br_c.a >= 0.999f && renderer->active_push.clip.rect[2] <= 0.0f;
+  b32 rounded = tl > 0.0f || tr > 0.0f || br > 0.0f || bl > 0.0f;
 
-  if (tl == 0 && tr == 0 && br == 0 && bl == 0) {
-    butter_allocation_t alloc =
-        butter_alloc_vertices(butter, 4, sizeof(vertex_t));
-    if (!alloc.mapped) {
-      cheese_log_error("Failed to allocate vertex buffer for draw_rect");
-      return;
-    }
+  // The opaque twin skips the fragment's coverage alpha, so only a flat,
+  // unclipped fill may take it.
+  b32 no_blend = !rounded && tl_c.a >= 0.999f && tr_c.a >= 0.999f &&
+                 bl_c.a >= 0.999f && br_c.a >= 0.999f &&
+                 renderer->active_push.clip.rect[2] <= 0.0f;
 
-    f32 x0, y0, x1, y1;
-    screen_to_ndc(butter, x, y, w, h, &x0, &y0, &x1, &y1);
-    vertex_t *v = alloc.mapped;
-    v[0] = (vertex_t){x0, y0, 0, 0, tl_c.r, tl_c.g, tl_c.b, tl_c.a};
-    v[1] = (vertex_t){x1, y0, 1, 0, tr_c.r, tr_c.g, tr_c.b, tr_c.a};
-    v[2] = (vertex_t){x0, y1, 0, 1, bl_c.r, bl_c.g, bl_c.b, bl_c.a};
-    v[3] = (vertex_t){x1, y1, 1, 1, br_c.r, br_c.g, br_c.b, br_c.a};
-
-    butter_draw_cmd_t cmd = {0};
-    cmd.pipeline =
-        no_blend ? renderer->solid_opaque_pipeline : renderer->solid_pipeline;
-    cmd.vertex_count = 4;
-    cmd.vertex_buffer = alloc.buffer;
-    cmd.vertex_offset = alloc.offset;
-    butter_renderer_queue(renderer, &cmd);
-    return;
-  }
-
-  const u32 SEG = 10;
   butter_allocation_t alloc =
-      butter_alloc_vertices(butter, 1 + 4 * SEG + 1, sizeof(vertex_t));
+      butter_alloc_vertices(butter, 4, sizeof(vertex_t));
   if (!alloc.mapped) {
     cheese_log_error("Failed to allocate vertex buffer for draw_rect");
     return;
   }
 
-  vertex_t *v = alloc.mapped;
+  if (rounded) {
+    // Queued draws read the push block at submit time, so freeze the batch
+    // before and after this rect writes the fill slice.
+    butter_renderer_submit(renderer);
 
-  f32 cxn, cyn;
-  point_to_ndc(butter, x + w * 0.5f, y + h * 0.5f, &cxn, &cyn);
-  butter_rgba_t cc = butter_gradient_at(x + w * 0.5f, y + h * 0.5f, x, y, w, h,
-                                        &tl_c, &tr_c, &bl_c, &br_c);
-  v[0] = (vertex_t){cxn, cyn, 0, 0, cc.r, cc.g, cc.b, cc.a};
+    f32 tx, ty, tw, th;
+    butter_rect_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
 
-  struct {
-    f32 cx, cy, cr, a0, a1;
-  } corners[4] = {
-      {x + tl, y + tl, tl, M_PI, 1.5f * M_PI},
-      {x + w - tr, y + tr, tr, 1.5f * M_PI, 2.0f * M_PI},
-      {x + w - br, y + h - br, br, 0.0f, 0.5f * M_PI},
-      {x + bl, y + h - bl, bl, 0.5f * M_PI, M_PI},
-  };
+    const f32 *m = renderer->active_push.transform.m;
+    f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
+    f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
+    f32 scale = sx < sy ? sx : sy;
+    f32 limit = min(tw, th) * 0.5f;
 
-  u32 n = 1;
-  for (u32 c = 0; c < 4; c++) {
-    if (corners[c].cr <= 0.0f) {
-      f32 nx, ny;
-      point_to_ndc(butter, corners[c].cx, corners[c].cy, &nx, &ny);
-      butter_rgba_t p = butter_gradient_at(corners[c].cx, corners[c].cy, x, y,
-                                           w, h, &tl_c, &tr_c, &bl_c, &br_c);
-      v[n++] = (vertex_t){nx, ny, 0, 0, p.r, p.g, p.b, p.a};
-      continue;
-    }
-
-    butter_emit_arc_ndc(butter, v, &n, x, y, w, h, &tl_c, &tr_c, &bl_c, &br_c,
-                        corners[c].cx, corners[c].cy, corners[c].cr,
-                        corners[c].a0, corners[c].a1, SEG);
+    butter_fill_push_t fill = {0};
+    fill.rect[0] = tx;
+    fill.rect[1] = ty;
+    fill.rect[2] = tw;
+    fill.rect[3] = th;
+    fill.radii[0] = min(tl * scale, limit);
+    fill.radii[1] = min(tr * scale, limit);
+    fill.radii[2] = min(bl * scale, limit);
+    fill.radii[3] = min(br * scale, limit);
+    renderer->active_push.fill = fill;
   }
 
-  v[n++] = v[1];
+  f32 x0, y0, x1, y1;
+
+  // A quad on the exact bounds drops the outward half of an edge's coverage
+  // ramp, so a rounded fill is drawn 1 px larger and the SDF discards the rest.
+  f32 pad = rounded ? 1.0f : 0.0f;
+  screen_to_ndc(butter, x - pad, y - pad, w + pad * 2.0f, h + pad * 2.0f, &x0,
+                &y0, &x1, &y1);
+  vertex_t *v = alloc.mapped;
+  v[0] = (vertex_t){x0, y0, 0, 0, tl_c.r, tl_c.g, tl_c.b, tl_c.a};
+  v[1] = (vertex_t){x1, y0, 1, 0, tr_c.r, tr_c.g, tr_c.b, tr_c.a};
+  v[2] = (vertex_t){x0, y1, 0, 1, bl_c.r, bl_c.g, bl_c.b, bl_c.a};
+  v[3] = (vertex_t){x1, y1, 1, 1, br_c.r, br_c.g, br_c.b, br_c.a};
 
   butter_draw_cmd_t cmd = {0};
   cmd.pipeline =
-      no_blend ? renderer->fan_opaque_pipeline : renderer->fan_pipeline;
-  cmd.vertex_count = n;
+      no_blend ? renderer->solid_opaque_pipeline : renderer->solid_pipeline;
+  cmd.vertex_count = 4;
   cmd.vertex_buffer = alloc.buffer;
   cmd.vertex_offset = alloc.offset;
   butter_renderer_queue(renderer, &cmd);
+
+  if (rounded) {
+    butter_renderer_submit(renderer);
+    renderer->active_push.fill = (butter_fill_push_t){0};
+  }
 }
 
 static void butter_draw_rect(void *userdata, cheese_corners_t radius, f32 x,
                              f32 y, f32 w, f32 h, cheese_color_t color) {
   butter_draw_rect_gradient(userdata, radius, x, y, w, h,
                             (cheese_gradient_t){color, color, color, color});
+}
+
+//
+//
+//
+
+static void butter_draw_rect_stroke(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                                    cheese_corners_t radius, f32 width,
+                                    cheese_color_t color) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  butter_t *butter = renderer->butter;
+
+  if (width <= 0.0f || w <= 0.0f || h <= 0.0f)
+    return;
+
+  f32 r, g, b, a;
+  unpack_color(color, &r, &g, &b, &a);
+
+  butter_allocation_t alloc =
+      butter_alloc_vertices(butter, 4, sizeof(vertex_t));
+  if (!alloc.mapped) {
+    cheese_log_error("Failed to allocate vertex buffer for draw_rect_stroke");
+    return;
+  }
+
+  butter_renderer_submit(renderer);
+
+  f32 tx, ty, tw, th;
+  butter_rect_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
+
+  const f32 *m = renderer->active_push.transform.m;
+  f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
+  f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
+  f32 scale = sx < sy ? sx : sy;
+  f32 limit = (tw < th ? tw : th) * 0.5f;
+
+  butter_fill_push_t fill = {0};
+  fill.rect[0] = tx;
+  fill.rect[1] = ty;
+  fill.rect[2] = tw;
+  fill.rect[3] = th;
+  fill.radii[0] = min(radius.top_left * scale, limit);
+  fill.radii[1] = min(radius.top_right * scale, limit);
+  fill.radii[2] = min(radius.bottom_left * scale, limit);
+  fill.radii[3] = min(radius.bottom_right * scale, limit);
+  fill.params[0] = 3.0f;
+  fill.params[1] = width * scale;
+  renderer->active_push.fill = fill;
+
+  f32 x0, y0, x1, y1;
+
+  // The quad has to reach past the box or the outer edge's coverage ramp has
+  // no pixels to land in; the SDF discards everything outside the ring.
+  screen_to_ndc(butter, tx - 1.0f, ty - 1.0f, tw + 2.0f, th + 2.0f, &x0, &y0,
+                &x1, &y1);
+
+  vertex_t *v = alloc.mapped;
+  v[0] = (vertex_t){x0, y0, 0, 0, r, g, b, a};
+  v[1] = (vertex_t){x1, y0, 1, 0, r, g, b, a};
+  v[2] = (vertex_t){x0, y1, 0, 1, r, g, b, a};
+  v[3] = (vertex_t){x1, y1, 1, 1, r, g, b, a};
+
+  butter_draw_cmd_t cmd = {0};
+  cmd.pipeline = renderer->solid_pipeline;
+  cmd.vertex_count = 4;
+  cmd.vertex_buffer = alloc.buffer;
+  cmd.vertex_offset = alloc.offset;
+  butter_renderer_queue(renderer, &cmd);
+
+  butter_renderer_submit(renderer);
+  renderer->active_push.fill = (butter_fill_push_t){0};
 }
 
 //
@@ -539,86 +597,68 @@ static void butter_draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
   f32 r, g, b, a;
   unpack_color(color, &r, &g, &b, &a);
 
-  if (thickness > 0.0f && thickness <= 1.0f) {
-    butter_allocation_t alloc =
-        butter_alloc_vertices(butter, 2, sizeof(vertex_t));
-
-    if (!alloc.mapped) {
-      cheese_log_error("Failed to allocate vertex buffer for >0.0f <1.0f "
-                       "thickness draw_line");
-      return;
-    }
-
-    f32 x1n = 0, y1n = 0, x2n = 0, y2n = 0;
-    point_to_ndc(butter, x1, y1, &x1n, &y1n);
-    point_to_ndc(butter, x2, y2, &x2n, &y2n);
-
-    vertex_t *vertices = alloc.mapped;
-    vertices[0] = (vertex_t){x1n, y1n, 0, 0, r, g, b, a};
-    vertices[1] = (vertex_t){x2n, y2n, 0, 0, r, g, b, a};
-
-    butter_draw_cmd_t cmd = {0};
-    cmd.pipeline = renderer->line_pipeline;
-    cmd.vertex_count = 2;
-    cmd.vertex_buffer = alloc.buffer;
-    cmd.vertex_offset = alloc.offset;
-
-    butter_renderer_queue(renderer, &cmd);
-    return;
-  }
-
-  f32 dx = x2 - x1;
-  f32 dy = y2 - y1;
-  f32 len = sqrtf(dx * dx + dy * dy);
+  f32 len = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
   if (len < 0.0001f) {
-    cheese_log_error("Invalid line parameters");
+    cheese_log_error("Degenerate draw_line");
     return;
   }
 
-  f32 half_thickness = thickness / 2;
+  f32 half_thickness = thickness * 0.5f;
   if (half_thickness < 0.5f)
     half_thickness = 0.5f;
-
-  f32 nx = -dy / len;
-  f32 ny = dx / len;
-
-  f32 px[4], py[4];
-  px[0] = x1 + nx * half_thickness;
-  py[0] = y1 + ny * half_thickness;
-  px[1] = x1 - nx * half_thickness;
-  py[1] = y1 - ny * half_thickness;
-  px[2] = x2 - nx * half_thickness;
-  py[2] = y2 - ny * half_thickness;
-  px[3] = x2 + nx * half_thickness;
-  py[3] = y2 + ny * half_thickness;
-
-  f32 nx0, ny0, nx1, ny1, nx2, ny2, nx3, ny3;
-  point_to_ndc(butter, px[0], py[0], &nx0, &ny0);
-  point_to_ndc(butter, px[1], py[1], &nx1, &ny1);
-  point_to_ndc(butter, px[2], py[2], &nx2, &ny2);
-  point_to_ndc(butter, px[3], py[3], &nx3, &ny3);
+  f32 pad = half_thickness + 1.0f;
 
   butter_allocation_t alloc =
       butter_alloc_vertices(butter, 4, sizeof(vertex_t));
   if (!alloc.mapped) {
-    cheese_log_error(
-        "Failed to allocate vertex buffer for >1.0f thickness draw_line");
+    cheese_log_error("Failed to allocate vertex buffer for draw_line");
     return;
   }
 
-  vertex_t *vertices = alloc.mapped;
-  vertices[0] = (vertex_t){nx0, ny0, 0, 0, r, g, b, a};
-  vertices[1] = (vertex_t){nx1, ny1, 0, 0, r, g, b, a};
-  vertices[2] = (vertex_t){nx2, ny2, 0, 0, r, g, b, a};
-  vertices[3] = (vertex_t){nx3, ny3, 0, 0, r, g, b, a};
+  butter_renderer_submit(renderer);
+
+  f32 ax, ay, bx, by, aw, ah;
+  butter_rect_transform(renderer, x1, y1, 0.0f, 0.0f, &ax, &ay, &aw, &ah);
+  butter_rect_transform(renderer, x2, y2, 0.0f, 0.0f, &bx, &by, &aw, &ah);
+
+  const f32 *m = renderer->active_push.transform.m;
+  f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
+  f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
+  f32 scale = sx < sy ? sx : sy;
+
+  butter_fill_push_t fill = {0};
+  fill.rect[0] = ax;
+  fill.rect[1] = ay;
+  fill.rect[2] = bx;
+  fill.rect[3] = by;
+  fill.radii[0] = half_thickness * scale;
+  fill.params[0] = 1.0f;
+  renderer->active_push.fill = fill;
+
+  f32 left = min(x1, x2) - pad;
+  f32 top = min(y1, y2) - pad;
+  f32 right = max(x1, x2) + pad;
+  f32 bottom = max(y1, y2) + pad;
+
+  f32 x0, y0, x3, y3;
+  screen_to_ndc(butter, left, top, right - left, bottom - top, &x0, &y0, &x3,
+                &y3);
+
+  vertex_t *v = alloc.mapped;
+  v[0] = (vertex_t){x0, y0, 0, 0, r, g, b, a};
+  v[1] = (vertex_t){x3, y0, 1, 0, r, g, b, a};
+  v[2] = (vertex_t){x0, y3, 0, 1, r, g, b, a};
+  v[3] = (vertex_t){x3, y3, 1, 1, r, g, b, a};
 
   butter_draw_cmd_t cmd = {0};
   cmd.pipeline = renderer->solid_pipeline;
+  cmd.vertex_count = 4;
   cmd.vertex_buffer = alloc.buffer;
   cmd.vertex_offset = alloc.offset;
-  cmd.vertex_count = 4;
-
   butter_renderer_queue(renderer, &cmd);
+
+  butter_renderer_submit(renderer);
+  renderer->active_push.fill = (butter_fill_push_t){0};
 }
 
 static void butter_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
@@ -630,127 +670,65 @@ static void butter_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
   f32 r, g, b, a;
   unpack_color(color, &r, &g, &b, &a);
 
-  start_angle = fmodf(start_angle, 2.0f * M_PI);
-  end_angle = fmodf(end_angle, 2.0f * M_PI);
+  const f32 tau = 6.28318530718f;
+  start_angle = fmodf(start_angle, tau);
+  end_angle = fmodf(end_angle, tau);
   while (start_angle >= end_angle)
-    end_angle += 2.0f * M_PI;
+    end_angle += tau;
 
-  f32 angle_range = end_angle - start_angle;
-  if (angle_range <= 0.0f || radius <= 0.0f) {
-    cheese_log_error("Invalid arc parameters");
+  if (end_angle - start_angle <= 0.0f || radius <= 0.0f) {
+    cheese_log_error("Invalid draw_arc");
     return;
   }
 
-  u32 segments = (u32)(angle_range / (2.0f * M_PI) * 36.0f);
-  if (segments < 3)
-    segments = 3;
+  f32 reach = radius + thickness + 1.0f;
 
-  if (thickness > 0.0f && thickness <= 1.0f) {
-    u32 vcount = segments + 1;
-    butter_allocation_t alloc =
-        butter_alloc_vertices(butter, vcount, sizeof(vertex_t));
-    if (!alloc.mapped) {
-      cheese_log_error("Failed to allocate vertex buffer for >0.0f <1.0f "
-                       "thickness draw_arc");
-      return;
-    }
-
-    vertex_t *vertices = alloc.mapped;
-    for (u32 i = 0; i < vcount; i++) {
-      f32 t = start_angle + (f32)i / (f32)segments * angle_range;
-      f32 px = cx + radius * cosf(t);
-      f32 py = cy + radius * sinf(t);
-
-      f32 nx, ny;
-      point_to_ndc(butter, px, py, &nx, &ny);
-
-      vertices[i] = (vertex_t){nx, ny, 0, 0, r, g, b, a};
-    }
-
-    butter_draw_cmd_t cmd = {0};
-    cmd.pipeline = renderer->line_pipeline;
-    cmd.vertex_count = vcount;
-    cmd.vertex_buffer = alloc.buffer;
-    cmd.vertex_offset = alloc.offset;
-
-    butter_renderer_queue(renderer, &cmd);
+  butter_allocation_t alloc =
+      butter_alloc_vertices(butter, 4, sizeof(vertex_t));
+  if (!alloc.mapped) {
+    cheese_log_error("Failed to allocate vertex buffer for draw_arc");
     return;
   }
 
-  if (thickness <= 0.0f) {
-    u32 vcount = segments + 2;
-    butter_allocation_t v_alloc =
-        butter_alloc_vertices(butter, vcount, sizeof(vertex_t));
-    if (!v_alloc.mapped) {
-      cheese_log_error("Failed to allocate vertex buffer for filled draw_arc");
-      return;
-    }
+  butter_renderer_submit(renderer);
 
-    vertex_t *vertices = v_alloc.mapped;
+  f32 dcx, dcy, dw, dh;
+  butter_rect_transform(renderer, cx, cy, 0.0f, 0.0f, &dcx, &dcy, &dw, &dh);
 
-    f32 nx0, ny0;
-    point_to_ndc(butter, cx, cy, &nx0, &ny0);
-    vertices[0] = (vertex_t){nx0, ny0, 0, 0, r, g, b, a};
-    for (u32 i = 0; i <= segments; i++) {
-      f32 t = start_angle + (f32)i / (f32)segments * angle_range;
-      f32 px = cx + radius * cosf(t);
-      f32 py = cy + radius * sinf(t);
+  const f32 *m = renderer->active_push.transform.m;
+  f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
+  f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
+  f32 scale = sx < sy ? sx : sy;
 
-      f32 nx, ny;
-      point_to_ndc(butter, px, py, &nx, &ny);
+  butter_fill_push_t fill = {0};
+  fill.rect[0] = dcx;
+  fill.rect[1] = dcy;
+  fill.rect[2] = radius * scale;
+  fill.rect[3] = thickness * scale;
+  fill.radii[0] = start_angle;
+  fill.radii[1] = end_angle;
+  fill.params[0] = 2.0f;
+  renderer->active_push.fill = fill;
 
-      vertices[i + 1] = (vertex_t){nx, ny, 0, 0, r, g, b, a};
-    }
+  f32 x0, y0, x1, y1;
+  screen_to_ndc(butter, cx - reach, cy - reach, reach * 2.0f, reach * 2.0f, &x0,
+                &y0, &x1, &y1);
 
-    butter_draw_cmd_t cmd = {0};
-    cmd.pipeline = renderer->fan_pipeline;
-    cmd.vertex_buffer = v_alloc.buffer;
-    cmd.vertex_offset = v_alloc.offset;
-    cmd.vertex_count = vcount;
-
-    butter_renderer_queue(renderer, &cmd);
-    return;
-  }
-
-  f32 inner_radius = radius - thickness;
-  if (inner_radius < 0.0f)
-    inner_radius = 0.0f;
-
-  u32 vcount = (segments + 1) * 2;
-  butter_allocation_t v_alloc =
-      butter_alloc_vertices(butter, vcount, sizeof(vertex_t));
-  if (!v_alloc.mapped) {
-    cheese_log_error(
-        "Failed to allocate vertex buffer for >1.0f thickness draw_arc");
-    return;
-  }
-
-  vertex_t *vertices = v_alloc.mapped;
-  for (u32 i = 0; i <= segments; i++) {
-    f32 t = start_angle + (f32)i / (f32)segments * angle_range;
-    f32 cos_t = cosf(t);
-    f32 sin_t = sinf(t);
-
-    f32 nx0, ny0, nx1, ny1;
-    f32 px0 = cx + radius * cos_t;
-    f32 py0 = cy + radius * sin_t;
-    f32 px1 = cx + inner_radius * cos_t;
-    f32 py1 = cy + inner_radius * sin_t;
-
-    point_to_ndc(butter, px0, py0, &nx0, &ny0);
-    point_to_ndc(butter, px1, py1, &nx1, &ny1);
-
-    vertices[i * 2] = (vertex_t){nx0, ny0, 0, 0, r, g, b, a};
-    vertices[i * 2 + 1] = (vertex_t){nx1, ny1, 0, 0, r, g, b, a};
-  }
+  vertex_t *v = alloc.mapped;
+  v[0] = (vertex_t){x0, y0, 0, 0, r, g, b, a};
+  v[1] = (vertex_t){x1, y0, 1, 0, r, g, b, a};
+  v[2] = (vertex_t){x0, y1, 0, 1, r, g, b, a};
+  v[3] = (vertex_t){x1, y1, 1, 1, r, g, b, a};
 
   butter_draw_cmd_t cmd = {0};
   cmd.pipeline = renderer->solid_pipeline;
-  cmd.vertex_buffer = v_alloc.buffer;
-  cmd.vertex_offset = v_alloc.offset;
-  cmd.vertex_count = vcount;
-
+  cmd.vertex_count = 4;
+  cmd.vertex_buffer = alloc.buffer;
+  cmd.vertex_offset = alloc.offset;
   butter_renderer_queue(renderer, &cmd);
+
+  butter_renderer_submit(renderer);
+  renderer->active_push.fill = (butter_fill_push_t){0};
 }
 
 static void butter_count_glyph(void *userdata,
@@ -1696,6 +1674,7 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
 
   cheese_renderer.effects.backdrop_blur = butter_draw_backdrop_blur;
   cheese_renderer.effects.draw_shadow = butter_draw_shadow;
+  cheese_renderer.effects.draw_rect_stroke = butter_draw_rect_stroke;
   return cheese_renderer;
 }
 

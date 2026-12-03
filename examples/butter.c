@@ -738,7 +738,7 @@ int main(void) {
   config.width = window.width;
   config.height = window.height;
   config.aa_mode = BUTTER_AA_NONE;
-  config.aa_samples = 1;
+  config.aa_samples = 2;
   config.max_render_width = 3840;
   config.max_render_height = 2160;
   config.dynamic_vbo_size = MiB(4);

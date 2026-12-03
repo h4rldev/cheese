@@ -460,6 +460,22 @@ static void cheese_draw_border_default(cheese_t *cheese,
   f32 phase = cheese_style_prop_get_f32(
       style, cheese->core_props.border_dash_offset, 0.0f);
 
+  if (dash <= 0.0f && cheese->renderer &&
+      cheese->renderer->effects.draw_rect_stroke &&
+      ring->sides == (u32)CHEESE_SIDE_ALL && ring->width[0] > 0.0f &&
+      ring->width[0] == ring->width[1] && ring->width[0] == ring->width[2] &&
+      ring->width[0] == ring->width[3] && ring->color[0] == ring->color[1] &&
+      ring->color[0] == ring->color[2] && ring->color[0] == ring->color[3] &&
+      ring->corner_color[0] == 0 && ring->corner_color[1] == 0 &&
+      ring->corner_color[2] == 0 && ring->corner_color[3] == 0) {
+    f32 s = cheese_draw_scale(cheese);
+    cheese->renderer->effects.draw_rect_stroke(
+        cheese->renderer->userdata, x * s, y * s, w * s, h * s,
+        cheese_draw_scale_corners(ring->radius, s), ring->width[0] * s,
+        ring->color[0]);
+    return;
+  }
+
   u32 count = 0;
   const cheese_border_run_t *runs =
       cheese_border_runs(cheese, ring, x, y, w, h, &count);
@@ -814,6 +830,54 @@ static void cheese_draw_text_run(cheese_t *cheese, f32 x, f32 y,
 //
 //
 
+/** @brief The band midline length of @p run, the average of its two edges. */
+static f32 cheese_border_mid_len(const cheese_border_run_t *run) {
+  f32 outer =
+      hypotf(run->outer_x1 - run->outer_x0, run->outer_y1 - run->outer_y0);
+  f32 inner =
+      hypotf(run->inner_x1 - run->inner_x0, run->inner_y1 - run->inner_y0);
+  return (outer + inner) * 0.5f;
+}
+
+//
+//
+//
+
+/** @brief Sample the band midline of @p runs at arc length @p s. */
+static b32 cheese_border_mid_at(const cheese_border_run_t *runs, u32 count,
+                                f32 s, f32 from, f32 to, f32 *x, f32 *y,
+                                f32 *width, cheese_color_t *color) {
+  f32 acc = 0.0f;
+  for (u32 i = 0; i < count; i++) {
+    const cheese_border_run_t *run = &runs[i];
+    f32 len = cheese_border_mid_len(run);
+    if (len <= 0.0f)
+      continue;
+    if (s < acc || s > acc + len) {
+      acc += len;
+      continue;
+    }
+
+    f32 t = (s - acc) / len;
+    f32 mid = (from + to) * 0.5f;
+    f32 ox = cheese_draw_border_lerp(run->outer_x0, run->outer_x1, t);
+    f32 oy = cheese_draw_border_lerp(run->outer_y0, run->outer_y1, t);
+    f32 ix = cheese_draw_border_lerp(run->inner_x0, run->inner_x1, t);
+    f32 iy = cheese_draw_border_lerp(run->inner_y0, run->inner_y1, t);
+
+    *x = cheese_draw_border_lerp(ox, ix, mid);
+    *y = cheese_draw_border_lerp(oy, iy, mid);
+    *width = hypotf(ox - ix, oy - iy) * (to - from);
+    *color = run->color;
+    return true;
+  }
+  return false;
+}
+
+//
+//
+//
+
 void cheese_flush_draws(cheese_t *cheese) {
   if (!cheese || !cheese->renderer || !cheese->renderer->flush_draws) {
     cheese_log_error(
@@ -987,45 +1051,41 @@ void cheese_border_stroke_band(cheese_t *cheese,
 
   f32 span = dash + (gap > 0.0f ? gap : 0.0f);
 
-  u32 i = 0;
-  while (i < count) {
-    u32 part = runs[i].part;
-    u32 j = i;
-    while (j + 1 < count && runs[j + 1].part == part)
-      j++;
+  // The pattern is spaced by band-midline length: a corner's outer arc is
+  // longer than its midline, so outer-edge spacing packed the dots there.
+  f32 total = 0.0f;
+  for (u32 i = 0; i < count; i++)
+    total += cheese_border_mid_len(&runs[i]);
 
-    f32 length = runs[j].s1 - runs[i].s0;
-    f32 cycle = span;
-    f32 run_dash = dash;
-    if (length > 0.0f && span > 0.0f) {
-      f32 cycles = roundf(length / span);
-      if (cycles < 1.0f)
-        cycles = 1.0f;
-      cycle = length / cycles;
-      run_dash = min(dash, max(0.0f, cycle - (gap > 0.0f ? gap : 0.0f)));
-    }
-    if (cycle <= 0.0f) {
-      i = j + 1;
+  if (span <= 0.0f || total <= 0.0f)
+    return;
+
+  f32 cycles = roundf(total / span);
+  if (cycles < 1.0f)
+    cycles = 1.0f;
+  f32 cycle = total / cycles;
+  // Scale the dash with the fitted cycle so the perimeter keeps its dots
+  // instead of squeezing the dash to nothing.
+  f32 run_dash = min(dash, dash * (cycle / span));
+  f32 start_phase = (cycle - run_dash) * 0.5f + phase;
+
+  // One capsule per dash: clipping each dash to its chords turned one corner
+  // dot into a cluster of chord-sized dots.
+  for (f32 start = start_phase; start < total; start += cycle) {
+    f32 a = max(start, 0.0f);
+    f32 b = min(start + run_dash, total);
+    if (b - a < 0.05f)
+      b = min(a + 0.05f, total);
+    if (b <= a)
       continue;
-    }
 
-    f32 start_phase = runs[i].s0 + (cycle - run_dash) * 0.5f + phase;
-    for (u32 k = i; k <= j; k++) {
-      const cheese_border_run_t *run = &runs[k];
-      if (run->s1 <= run->s0)
-        continue;
+    f32 ax, ay, aw, bx, by, bw;
+    cheese_color_t ca, cb;
+    if (!cheese_border_mid_at(runs, count, a, from, to, &ax, &ay, &aw, &ca) ||
+        !cheese_border_mid_at(runs, count, b, from, to, &bx, &by, &bw, &cb))
+      continue;
 
-      f32 first = floorf((run->s0 - start_phase) / cycle);
-      for (f32 start = start_phase + first * cycle; start < run->s1;
-           start += cycle) {
-        f32 a = max(run->s0, start);
-        f32 b = min(run->s1, start + run_dash);
-        if (b > a)
-          cheese_border_emit_span(&batch, run, a, b, from, to);
-      }
-    }
-
-    i = j + 1;
+    cheese_draw_line(cheese, ax, ay, bx, by, (aw + bw) * 0.5f, ca);
   }
 
   cheese_draw_border_flush(&batch);

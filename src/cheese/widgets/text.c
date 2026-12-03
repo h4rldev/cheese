@@ -901,7 +901,7 @@ static void cheese_text_draw_placeholder(const cheese_text_draw_t *draw) {
 //
 
 /**
- * @brief Draw the visible lines, masking them when the field is masked.
+ * @brief Draw the visible lines of a field.
  *
  * @param draw The text draw state.
  */
@@ -914,20 +914,6 @@ static void cheese_text_draw_glyphs(const cheese_text_draw_t *draw) {
                          draw->lines[i].end - draw->lines[i].start};
     f32 tx = draw->x + draw->pad_left - draw->scroll_x;
     f32 ty = cheese_text_baseline(draw, i);
-
-    if (draw->state && draw->state->masked) {
-      u32 n =
-          (u32)cheese_utf8_count(draw->cur + draw->lines[i].start, line.len);
-      cstr *hidden =
-          arena_alloc_zeroed(draw->cheese->frame_arena, cstr, (n + 1));
-      for (u32 c = 0; c < n; c++)
-        hidden[c] = '*';
-      hidden[n] = '\0';
-      line = (string_slice){(u8 *)hidden, n};
-      cheese_draw_text(draw->cheese, tx, ty, &line, draw->font,
-                       draw->text_color, 1.0f);
-      continue;
-    }
 
     if (draw->layout) {
       const cheese_text_line_t *l = &draw->lines[i];
@@ -1615,9 +1601,24 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   u32 line_count = 0;
   cheese_text_line_t *lines = null;
   cheese_text_layout_t *layout = null;
+
+  // Masked fields lay out and draw one '*' per codepoint, so the caret, hit
+  // test and selection all use the masked widths.
+  const cstr *shown = cur;
+  u32 shown_len = len;
+  if (state && state->masked) {
+    u32 n = (u32)cheese_utf8_count(cur, len);
+    cstr *mask = arena_alloc_zeroed(cheese->frame_arena, cstr, n + 1);
+    for (u32 c = 0; c < n; c++)
+      mask[c] = '*';
+    mask[n] = '\0';
+    shown = mask;
+    shown_len = n;
+  }
+
   if (font) {
     layout = cheese_text_layout(
-        cheese, font, cur, len, wrap ? inner_w : 0.0f,
+        cheese, font, shown, shown_len, wrap ? inner_w : 0.0f,
         cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
     lines = layout->lines;
     line_count = layout->line_count;
@@ -1650,6 +1651,9 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   if (state && editing && font) {
     cheese_text_ctx_t sel_ctx = {
+        // shortcut: a masked layout holds one '*' per codepoint, so its offsets
+        // match the buffer only while every codepoint is one byte; multibyte
+        // masked text needs buffer<->display mapping here.
         .cheese = cheese,
         .buf = cur,
         .len = len,
@@ -1762,7 +1766,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   if (font) {
     if (changed) {
       layout = cheese_text_layout(
-          cheese, font, cur, len, wrap ? inner_w : 0.0f,
+          cheese, font, shown, shown_len, wrap ? inner_w : 0.0f,
           cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
       lines = layout->lines;
       line_count = layout->line_count;
@@ -1778,9 +1782,11 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
                     cheese->preedit_len > 0;
     u32 pre_len = composing ? cheese->preedit_len : 0;
     u32 pre_cursor = composing ? min(cheese->preedit_cursor_end, pre_len) : 0;
-    const cstr *draw_cur = cur;
-    u32 draw_len = len;
+    const cstr *draw_cur = shown;
+    u32 draw_len = shown_len;
     u32 draw_caret = caret_b;
+    if (state && state->masked)
+      draw_caret = (u32)cheese_utf8_count(cur, caret_b);
 
     if (composing) {
       draw_len = len + pre_len;

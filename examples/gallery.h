@@ -87,6 +87,7 @@ typedef struct {
   cheese_anim_ripple_t button_ripple;
   cheese_anim_shake_t button_shake;
   cheese_anim_rect_t tab_indicator;
+  i32 last_tab; /**< The tab index drawn last frame. */
   cheese_anim_wave_text_t button_wave;
   cheese_anim_moving_gradient_t panel_gradient;
   cheese_anim_panel_t panel_reveal;
@@ -273,23 +274,31 @@ static void gallery_ensure_image(cheese_t *cheese, example_gallery_t *g) {
 //
 //
 
-/** @brief Custom border painter: two concentric bands (a double border). */
+/** @brief Custom border painter: two concentric rings (a double border). */
 static void gallery_border_double(cheese_t *cheese, const cheese_style_t *style,
                                   const cheese_border_ring_t *ring, f32 x,
                                   f32 y, f32 w, f32 h, void *userdata) {
-  (void)style;
   (void)userdata;
 
-  u32 count = 0;
-  const cheese_border_run_t *runs =
-      cheese_border_runs(cheese, ring, x, y, w, h, &count);
-  if (!runs)
+  f32 width = ring->width[0];
+  if (width <= 0.0f)
     return;
 
-  cheese_border_stroke_band(cheese, runs, count, 0.0f, 1.0f / 3.0f, 0.0f, 0.0f,
-                            0.0f);
-  cheese_border_stroke_band(cheese, runs, count, 2.0f / 3.0f, 1.0f, 0.0f, 0.0f,
-                            0.0f);
+  f32 thin = width / 3.0f;
+  f32 inset = width - thin;
+
+  cheese_style_t pass = *style;
+  cheese_style_prop_remove(cheese, &pass, cheese->core_props.border_painter);
+  cheese_style_prop_set_f32(cheese, &pass, cheese->core_props.border_width,
+                            thin);
+
+  cheese_style_set_corner_radius_uniform(&pass, ring->radius.top_left);
+  cheese_draw_border(cheese, &pass, x, y, w, h);
+
+  cheese_style_set_corner_radius_uniform(
+      &pass, max(0.0f, ring->radius.top_left - inset));
+  cheese_draw_border(cheese, &pass, x + inset, y + inset, w - inset * 2.0f,
+                     h - inset * 2.0f);
 }
 
 //
@@ -375,7 +384,7 @@ static inline void gallery_register_borders(cheese_t *cheese) {
   cheese_style_prop_set_color(cheese, &dotted, cheese->core_props.border_color,
                               pal->outline);
   cheese_style_prop_set_f32(cheese, &dotted, cheese->core_props.border_dash,
-                            2.0f);
+                            0.1f);
   cheese_style_prop_set_f32(cheese, &dotted, cheese->core_props.border_gap,
                             5.0f);
   cheese_style_set_corner_radius_uniform(&dotted, 6.0f);
@@ -1133,8 +1142,12 @@ static void gallery_card_content(cheese_t *cheese, example_gallery_t *g, f32 x,
     cheese_tabs_set_indicator_color(cheese, &tabs,
                                     cheese_color_hex(0xFFFF6AC1));
     cheese_push_style(cheese, tabs);
-    if (!reduce)
+    if (!reduce) {
+      i32 tab = cheese_state_get_i32(g->tab);
+      cheese_anim_rect_set_animate(&g->tab_indicator, tab != g->last_tab);
+      g->last_tab = tab;
       cheese_anim_rect_begin(cheese, &g->tab_indicator);
+    }
 
     cheese_tab_bar_auto(cheese, null, (cheese_semantics_t){.name = "tabs"},
                         cheese_val_state(g->tab), gallery_options, 3, g->font);

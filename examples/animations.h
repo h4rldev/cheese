@@ -34,7 +34,7 @@
  *
  * @param color The source color (`0xAARRGGBB`).
  * @param alpha The alpha multiplier.
-  *
+ *
  * @return The color with scaled alpha.
  */
 static inline cheese_color_t cheese_anim_with_alpha(cheese_color_t color,
@@ -100,7 +100,7 @@ static inline void cheese_anim_hover_fade_init(cheese_anim_hover_fade_t *fade,
  * @param cheese The cheese context.
  * @param ctx The paint context (logical rect, radius, state, alpha).
  * @param userdata The @ref cheese_anim_hover_fade_t.
-  *
+ *
  * @return True, always (this callback draws the fill).
  */
 static b32 cheese_anim_hover_fade_paint(cheese_t *cheese,
@@ -367,7 +367,7 @@ static inline void cheese_anim_ripple_begin(cheese_t *cheese,
  * @param cheese The cheese context.
  * @param ctx The paint context.
  * @param userdata The @ref cheese_anim_ripple_t.
-  *
+ *
  * @return True, always (this callback draws the fill).
  */
 static b32 cheese_anim_ripple_paint(cheese_t *cheese,
@@ -579,6 +579,7 @@ typedef struct {
   f32 sx, sy, sw, sh; /**< Transition start rect. */
   f32 tx, ty, tw, th; /**< The rect the widget last asked for. */
   f32 dx, dy, dw, dh; /**< The rect drawn last frame. */
+  b32 animate; /**< Ease a moved rect; False snaps it (a scroll or a resize). */
 } cheese_anim_rect_t;
 
 //
@@ -597,7 +598,8 @@ static inline void cheese_anim_rect_init(cheese_anim_rect_t *rect,
   if (!rect)
     return;
 
-  *rect = (cheese_anim_rect_t){.key = key, .duration = duration};
+  *rect =
+      (cheese_anim_rect_t){.key = key, .duration = duration, .animate = true};
   rect->elapsed = duration > 0.0f ? duration : 0.0f;
 }
 
@@ -611,7 +613,7 @@ static inline void cheese_anim_rect_init(cheese_anim_rect_t *rect,
  * @param cheese The cheese context.
  * @param primitive The primitive offered to the filter.
  * @param userdata The @ref cheese_anim_rect_t state.
-  *
+ *
  * @return Always False: the helper draws the mutated (or untouched) rect.
  */
 static inline b32 cheese_anim_rect_filter(cheese_t *cheese,
@@ -633,6 +635,9 @@ static inline b32 cheese_anim_rect_filter(cheese_t *cheese,
   f32 x = primitive->rect.x, y = primitive->rect.y;
   f32 w = primitive->rect.w, h = primitive->rect.h;
 
+  if (w <= 0.0f || h <= 0.0f)
+    return false;
+
   if (!rect->armed) {
     rect->armed = true;
     rect->tx = x, rect->ty = y, rect->tw = w, rect->th = h;
@@ -642,10 +647,18 @@ static inline b32 cheese_anim_rect_filter(cheese_t *cheese,
   }
 
   if (x != rect->tx || y != rect->ty || w != rect->tw || h != rect->th) {
-    rect->sx = rect->dx, rect->sy = rect->dy;
-    rect->sw = rect->dw, rect->sh = rect->dh;
+    if (rect->animate) {
+      b32 moving = rect->elapsed < rect->duration;
+      rect->sx = moving ? rect->dx : rect->tx;
+      rect->sy = moving ? rect->dy : rect->ty;
+      rect->sw = moving ? rect->dw : rect->tw;
+      rect->sh = moving ? rect->dh : rect->th;
+      rect->elapsed = 0.0f;
+    } else {
+      rect->sx = x, rect->sy = y, rect->sw = w, rect->sh = h;
+      rect->elapsed = rect->duration;
+    }
     rect->tx = x, rect->ty = y, rect->tw = w, rect->th = h;
-    rect->elapsed = 0.0f;
   }
 
   if (rect->elapsed < rect->duration) {
@@ -669,6 +682,28 @@ static inline b32 cheese_anim_rect_filter(cheese_t *cheese,
   primitive->rect.h = h;
   rect->dx = x, rect->dy = y, rect->dw = w, rect->dh = h;
   return false;
+}
+
+//
+//
+//
+
+/**
+ * @brief Arm or disarm the transition for this frame.
+ * @details A disarmed rect snaps to new bounds instead of easing, so a parent
+ * that scrolls or resizes never animates the keyed rect. The caller sets it
+ * True on the frame its own state really changed (a tab press) and False
+ * otherwise.
+ *
+ * @param rect The transition state.
+ * @param animate True to ease a moved rect, False to snap it.
+ */
+static inline void cheese_anim_rect_set_animate(cheese_anim_rect_t *rect,
+                                                b32 animate) {
+  if (!rect)
+    return;
+
+  rect->animate = animate;
 }
 
 //
@@ -1105,7 +1140,7 @@ static inline void cheese_anim_moving_gradient_init(
  *
  * @param grad The gradient state.
  * @param t The palette position; only the fractional part is used.
-  *
+ *
  * @return The sampled color.
  */
 static cheese_color_t
@@ -1142,7 +1177,7 @@ cheese_anim_moving_gradient_sample(const cheese_anim_moving_gradient_t *grad,
  * @param cheese The cheese context.
  * @param ctx The paint context.
  * @param userdata The @ref cheese_anim_moving_gradient_t.
-  *
+ *
  * @return True, always (this callback draws the fill).
  */
 static b32 cheese_anim_moving_gradient_paint(cheese_t *cheese,
@@ -1289,7 +1324,7 @@ cheese_anim_toast_state_init(cheese_anim_toast_state_t *state, f32 slide_in,
  *
  * @param state The animation state.
  * @param id The toast id.
-  *
+ *
  * @return The slot.
  */
 static cheese_anim_toast_slot_t *
@@ -1341,7 +1376,7 @@ cheese_anim_toast_slot(cheese_anim_toast_state_t *state, u64 id) {
  * @param h Panel height.
  * @param alpha Fade alpha.
  * @param userdata The @ref cheese_anim_toast_state_t.
-  *
+ *
  * @return The panel transform.
  */
 static cheese_transform_t
@@ -1544,7 +1579,7 @@ static inline void cheese_anim_flip_begin(cheese_t *cheese,
  *
  * @param flip The state.
  * @param id The item identity; must not be `0`.
-  *
+ *
  * @return The slot.
  */
 static inline cheese_anim_flip_slot_t *
@@ -1579,7 +1614,7 @@ cheese_anim_flip_slot(cheese_anim_flip_t *flip, u64 id) {
  * @param flip The state.
  * @param id The stable item identity; `0` is never tracked.
  * @param y The item's target y this frame.
-  *
+ *
  * @return The y offset to add to the draw geometry.
  */
 static inline f32 cheese_anim_flip_offset(cheese_t *cheese,
@@ -2162,7 +2197,7 @@ static inline void cheese_anim_overscroll_init(cheese_anim_overscroll_t *nudge,
  * @param cheese The cheese context.
  * @param nudge The persistent nudge state.
  * @param blocked Signed distance a clamp refused this frame, logical pixels.
-  *
+ *
  * @return The displacement in logical pixels to translate the content by.
  */
 static inline f32 cheese_anim_overscroll_tick(cheese_t *cheese,

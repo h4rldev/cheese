@@ -17,6 +17,7 @@
 
 static u32 g_tri_verts;
 static u32 g_tri_calls;
+static u32 g_line_calls;
 static u32 g_painter_hits;
 
 //
@@ -35,6 +36,22 @@ static void draw_triangles(void *userdata, const cheese_vertex_t *vertices,
   (void)vertices;
   g_tri_verts += count;
   g_tri_calls++;
+}
+
+//
+//
+//
+
+static void draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
+                      f32 thickness, cheese_color_t color) {
+  (void)userdata;
+  (void)x1;
+  (void)y1;
+  (void)x2;
+  (void)y2;
+  (void)thickness;
+  (void)color;
+  g_line_calls++;
 }
 
 //
@@ -62,6 +79,7 @@ static void painter(cheese_t *cheese, const cheese_style_t *style,
 
 static cheese_renderer_t g_renderer = {
     .draw_triangles = draw_triangles,
+    .draw_line = draw_line,
     .flush_deferred = stub,
     .flush_draws = stub,
 };
@@ -73,6 +91,7 @@ static cheese_renderer_t g_renderer = {
 static void reset_counts(void) {
   g_tri_verts = 0;
   g_tri_calls = 0;
+  g_line_calls = 0;
 }
 
 //
@@ -124,7 +143,8 @@ int main(void) {
 
   reset_counts();
   cheese_draw_border(&cheese, &style, 10, 10, 200, 100);
-  assert(g_tri_verts > solid_verts && "dashes split runs into more triangles");
+  assert(g_line_calls > 0 && g_tri_verts == 0 &&
+         "dashes stroke anti-aliased lines, not triangles");
 
   reset_counts();
   cheese_border_stroke_band(&cheese, runs, count, 0.0f, 1.0f / 3.0f, 0.0f, 0.0f,

@@ -348,6 +348,28 @@ typedef struct {
       void *userdata, f32 x, f32 y, f32 w, f32 h, cheese_corners_t radius,
       cheese_color_t color, f32 blur, f32 offset_x,
       f32 offset_y); /** < Draw a soft shadow behind a rect as one pass. */
+
+  /**
+   * @brief Optional analytic stroke of a uniform rounded-rect border.
+   * @details Draws one anti-aliased ring of @p width inside the rounded box,
+   * with no tessellation, so a border's outer and inner edges are exact. A
+   * backend without the slot leaves it null and the draw layer falls back to
+   * stroke runs and triangles.
+   *
+   * @param userdata The backend's own state.
+   * @param x The box's left edge, in device pixels.
+   * @param y The box's top edge, in device pixels.
+   * @param w The box's width, in device pixels.
+   * @param h The box's height, in device pixels.
+   * @param radius The outer corner radii, in device pixels.
+   * @param width The border thickness, in device pixels.
+   * @param color The border color.
+   *
+   * @pre @p w and @p h are positive and @p width is positive.
+   */
+  void (*draw_rect_stroke)(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                           cheese_corners_t radius, f32 width,
+                           cheese_color_t color);
 } cheese_renderer_effects_t;
 
 //
