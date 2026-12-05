@@ -346,7 +346,7 @@ typedef struct {
                                       fill composites over frosted glass. */
   void (*draw_shadow)(
       void *userdata, f32 x, f32 y, f32 w, f32 h, cheese_corners_t radius,
-      cheese_color_t color, f32 blur, f32 offset_x,
+      cheese_color_t color, f32 blur, f32 spread, f32 offset_x,
       f32 offset_y); /** < Draw a soft shadow behind a rect as one pass. */
 
   /**
@@ -1444,6 +1444,7 @@ typedef struct {
 
   u32 shadow_color;    /**< `"shadow/color"`. */
   u32 shadow_blur;     /**< `"shadow/blur"` - softness in pixels. */
+  u32 shadow_spread;   /**< `"shadow/spread"` - growth of the box in pixels. */
   u32 shadow_offset_x; /**< `"shadow/offset_x"` - horizontal offset. */
   u32 shadow_offset_y; /**< `"shadow/offset_y"` - vertical offset. */
 

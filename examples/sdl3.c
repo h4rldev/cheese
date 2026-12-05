@@ -14,7 +14,7 @@
 
 #include <renderers/sdl3.h>
 
-#include "gallery.h"
+#include "apps/app.h"
 
 /***********************************/
 
@@ -446,11 +446,9 @@ int main(int argc, char **argv) {
   cheese_theme_apply(&cheese, &theme);
 
   example_t example = {0};
-
   cheese_set_cursor_callback(&cheese, example_cursor_callback, &example);
-
-  example_gallery_t gallery;
-  gallery_init(&gallery, cheese.store, persistent, font);
+  const example_app_t *app = example_app_find(getenv("CHEESE_APP"));
+  void *app_state = app->init(cheese.store, persistent, font);
 
   u64 last = SDL_GetTicks();
   b32 running = true;
@@ -474,6 +472,19 @@ int main(int argc, char **argv) {
       cheese_font_prepare_text(font, example.commit, example.commit_len,
                                content_scale);
 
+    static i32 last_pw, last_ph, last_lw, last_lh;
+    i32 pw = 0, ph = 0, lw = 0, lh = 0;
+    SDL_GetWindowSizeInPixels(window, &pw, &ph);
+    SDL_GetWindowSize(window, &lw, &lh);
+    if (pw != last_pw || ph != last_ph || lw != last_lw || lh != last_lh) {
+      cheese_log_info("window pixels %dx%d logical %dx%d display scale %.3f",
+                      pw, ph, lw, lh, SDL_GetWindowDisplayScale(window));
+      last_pw = pw;
+      last_ph = ph;
+      last_lw = lw;
+      last_lh = lh;
+    }
+
     cheese_input_t input = example_input(&example, window);
     cheese_input(&cheese, input);
 
@@ -481,13 +492,14 @@ int main(int argc, char **argv) {
       example.redraw = false;
       cheese_clear_frame_needed(&cheese);
 
-      gallery_tick(&gallery, dt);
+      if (app->tick)
+        app->tick(app_state, dt);
 
       SDL_SetRenderDrawColor(sdl, 24, 24, 37, 255);
       SDL_RenderClear(sdl);
 
       cheese_begin(&cheese, frame_arena, font, &renderer, input, dt);
-      gallery_draw(&cheese, &gallery);
+      app->draw(&cheese, app_state);
       cheese_end(&cheese);
 
       example_sync_text_input(&example, window, &cheese);
@@ -498,6 +510,8 @@ int main(int argc, char **argv) {
       example_handle_event(&example, &event, &running);
   }
 
+  if (app->destroy)
+    app->destroy(&cheese, app_state);
   cheese_font_destroy(&renderer, font);
   cheese_font_system_destroy();
 

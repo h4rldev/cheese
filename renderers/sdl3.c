@@ -55,6 +55,7 @@ typedef struct {
   SDL_FRect clip_rounded_rects[32];
   cheese_corners_t clip_rounded_radii[32];
   u32 clip_target_w, clip_target_h;
+  u32 clip_used_w, clip_used_h;
 
   SDL_Vertex *verts;
   u32 vert_count, vert_cap;
@@ -863,23 +864,27 @@ static void sdl3_push_clip_rounded(void *userdata, f32 x, f32 y, f32 w, f32 h,
     return;
   }
 
-  if ((u32)out_w != renderer->clip_target_w ||
-      (u32)out_h != renderer->clip_target_h) {
+  u32 need_w = (u32)out_w;
+  u32 need_h = (u32)out_h;
+  if (need_w > renderer->clip_target_w || need_h > renderer->clip_target_h) {
     for (u32 i = 0; i < 32; i++) {
       if (renderer->clip_targets[i]) {
         SDL_DestroyTexture(renderer->clip_targets[i]);
         renderer->clip_targets[i] = null;
       }
     }
-    renderer->clip_target_w = (u32)out_w;
-    renderer->clip_target_h = (u32)out_h;
+    renderer->clip_target_w = (need_w + 127u) & ~127u;
+    renderer->clip_target_h = (need_h + 127u) & ~127u;
   }
+  renderer->clip_used_w = need_w;
+  renderer->clip_used_h = need_h;
 
   u32 depth = renderer->clip_depth;
   SDL_Texture *target = renderer->clip_targets[depth];
   if (!target) {
-    target = SDL_CreateTexture(renderer->renderer, SDL_PIXELFORMAT_RGBA32,
-                               SDL_TEXTUREACCESS_TARGET, out_w, out_h);
+    target = SDL_CreateTexture(
+        renderer->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
+        (i32)renderer->clip_target_w, (i32)renderer->clip_target_h);
     if (!target) {
       cheese_log_error("sdl3: cannot create rounded-clip target: %s",
                        SDL_GetError());
@@ -955,7 +960,9 @@ static void sdl3_pop_clip(void *userdata) {
       SDL_SetTextureColorModFloat(target, 1.0f, 1.0f, 1.0f);
       SDL_SetTextureAlphaModFloat(target, 1.0f);
       SDL_SetTextureBlendMode(target, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
-      SDL_RenderTexture(renderer->renderer, target, null, null);
+      SDL_FRect src = {0.0f, 0.0f, (f32)renderer->clip_used_w,
+                       (f32)renderer->clip_used_h};
+      SDL_RenderTexture(renderer->renderer, target, &src, null);
     }
     return;
   }

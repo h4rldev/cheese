@@ -573,7 +573,8 @@ void cheese_style_set_text_letter_spacing_inherit(cheese_t *cheese,
   if (!cheese || !style)
     return;
 
-  cheese_style_prop_remove(cheese, style, cheese->core_props.text_letter_spacing);
+  cheese_style_prop_remove(cheese, style,
+                           cheese->core_props.text_letter_spacing);
 }
 
 void cheese_style_set_text_direction(cheese_t *cheese, cheese_style_t *style,
@@ -692,6 +693,15 @@ void cheese_style_set_shadow_blur(cheese_t *cheese, cheese_style_t *style,
                             blur);
 }
 
+void cheese_style_set_shadow_spread(cheese_t *cheese, cheese_style_t *style,
+                                    f32 spread) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.shadow_spread,
+                            spread);
+}
+
 void cheese_style_set_shadow_offset(cheese_t *cheese, cheese_style_t *style,
                                     f32 x, f32 y) {
   if (!cheese || !style)
@@ -709,6 +719,7 @@ void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style) {
 
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_color);
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_blur);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_spread);
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_x);
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_y);
 }

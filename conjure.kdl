@@ -51,7 +51,7 @@ project {
 
       tests {
         butter-wayland {
-          src "examples/butter.c" "renderers/butter.c"
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
           ld_flags -lbutter-wayland -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -lvulkan -ldl
         }
       }
@@ -63,7 +63,7 @@ project {
 
       tests {
         butter-x11 {
-          src "examples/butter.c" "renderers/butter.c"
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
           ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
         }
       }
@@ -75,7 +75,7 @@ project {
 
       tests {
         butter-x11 {
-          src "examples/butter.c" "renderers/butter.c"
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
           ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
         }
       }
@@ -86,7 +86,7 @@ project {
 
       tests {
         raylib {
-          src "examples/raylib.c" "renderers/raylib.c"
+          src "examples/raylib.c" "renderers/raylib.c" "examples/apps"
           ld_flags -lraylib -lm
         }
       }
@@ -97,7 +97,7 @@ project {
 
       tests {
         raylib {
-          src "examples/raylib.c" "renderers/raylib.c"
+          src "examples/raylib.c" "renderers/raylib.c" "examples/apps"
           ld_flags -lraylib -lm
         }
       }
@@ -108,7 +108,7 @@ project {
 
       tests {
         sdl3 {
-          src "examples/sdl3.c" "renderers/sdl3.c"
+          src "examples/sdl3.c" "renderers/sdl3.c" "examples/apps"
           ld_flags -lSDL3 -lm
         }
 
@@ -118,7 +118,7 @@ project {
         }
 
         golden {
-          src "src/renderer_tests/golden.c" "renderers/sdl3.c"
+          src "src/renderer_tests/golden.c" "renderers/sdl3.c" "examples/apps"
           include "examples"
           env { LSAN_OPTIONS ":" }
           ld_flags -lSDL3 -lm
@@ -131,7 +131,7 @@ project {
 
       tests {
         sdl3 {
-          src "examples/sdl3.c" "renderers/sdl3.c"
+          src "examples/sdl3.c" "renderers/sdl3.c" "examples/apps"
           ld_flags -lSDL3 -lm
         }
 
@@ -141,7 +141,7 @@ project {
         }
 
         golden {
-          src "src/renderer_tests/golden.c" "renderers/sdl3.c"
+          src "src/renderer_tests/golden.c" "renderers/sdl3.c" "examples/apps"
           include "examples"
           env { LSAN_OPTIONS ":" }
           ld_flags -lSDL3 -lm
@@ -154,7 +154,7 @@ project {
 
       tests {
         sdl2 {
-          src "examples/sdl2.c" "renderers/sdl2.c"
+          src "examples/sdl2.c" "renderers/sdl2.c" "examples/apps"
           ld_flags -lSDL2 -lSDL3 -lm
         }
       }
@@ -165,7 +165,7 @@ project {
 
       tests {
         sdl2 {
-          src "examples/sdl2.c" "renderers/sdl2.c"
+          src "examples/sdl2.c" "renderers/sdl2.c" "examples/apps"
           ld_flags -lSDL2 -lSDL3 -lm
         }
       }

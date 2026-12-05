@@ -13,8 +13,7 @@
 
 #include <renderers/sdl2.h>
 
-#include "cheese/core/state.h"
-#include "gallery.h"
+#include "apps/app.h"
 
 /***********************************/
 
@@ -455,8 +454,8 @@ int main(int argc, char **argv) {
   cheese_theme_apply(&cheese, &theme);
 
   example_t example = {0};
-  example_gallery_t gallery;
-  gallery_init(&gallery, cheese.store, persistent, font);
+  const example_app_t *app = example_app_find(getenv("CHEESE_APP"));
+  void *app_state = app->init(cheese.store, persistent, font);
 
   cheese_set_cursor_callback(&cheese, example_cursor_callback, &example);
 
@@ -489,13 +488,14 @@ int main(int argc, char **argv) {
       example.redraw = false;
       cheese_clear_frame_needed(&cheese);
 
-      gallery_tick(&gallery, dt);
+      if (app->tick)
+        app->tick(app_state, dt);
 
       SDL_SetRenderDrawColor(sdl, 24, 24, 37, 255);
       SDL_RenderClear(sdl);
 
       cheese_begin(&cheese, frame_arena, font, &renderer, input, dt);
-      gallery_draw(&cheese, &gallery);
+      app->draw(&cheese, app_state);
       cheese_end(&cheese);
 
       example_sync_text_input(&example, window, sdl, &cheese);
@@ -506,6 +506,8 @@ int main(int argc, char **argv) {
       example_handle_event(&example, &event, &running);
   }
 
+  if (app->destroy)
+    app->destroy(&cheese, app_state);
   cheese_font_destroy(&renderer, font);
   cheese_font_system_destroy();
 

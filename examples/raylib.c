@@ -10,9 +10,7 @@
 
 #include <renderers/raylib.h>
 
-#include "cheese/core/state.h"
-#include "cheese/types.h"
-#include "gallery.h"
+#include "apps/app.h"
 
 /***********************************/
 
@@ -227,8 +225,8 @@ int main(int argc, char **argv) {
   cheese_theme_t theme = cheese_theme_dark();
   cheese_theme_apply(&cheese, &theme);
 
-  example_gallery_t gallery;
-  gallery_init(&gallery, cheese.store, persistent, font);
+  const example_app_t *app = example_app_find(getenv("CHEESE_APP"));
+  void *app_state = app->init(cheese.store, persistent, font);
 
   f32 last_time = (f32)GetTime();
   while (!WindowShouldClose()) {
@@ -249,19 +247,22 @@ int main(int argc, char **argv) {
 
     cheese_clear_frame_needed(&cheese);
 
-    gallery_tick(&gallery, dt);
+    if (app->tick)
+      app->tick(app_state, dt);
 
     BeginDrawing();
     ClearBackground((Color){24, 24, 37, 255});
 
     cheese_begin(&cheese, frame_arena, font, &renderer, input, dt);
-    gallery_draw(&cheese, &gallery);
+    app->draw(&cheese, app_state);
     cheese_end(&cheese);
 
     EndDrawing();
     arena_clear(frame_arena);
   }
 
+  if (app->destroy)
+    app->destroy(&cheese, app_state);
   cheese_font_destroy(&renderer, font);
   cheese_font_system_destroy();
   CloseWindow();

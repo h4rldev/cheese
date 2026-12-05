@@ -12,7 +12,7 @@ layout(push_constant) uniform Push {
   vec4 clip_radii;
   vec4 rect;
   vec4 radii;
-  vec4 params; // x = blur
+  vec4 params; // x = blur, y = spread
 }
 pc;
 
@@ -43,12 +43,21 @@ void main() {
   float sd = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;
 
   // A box shadow is painted outside the box only: under a translucent fill it
-  // would tint the surface it belongs to.
+  // would tint the surface it belongs to. Spread grows the box first, so the
+  // tint stays out of the enlarged silhouette too.
+  sd -= pc.params.y;
   if (sd < 0.0)
     discard;
 
-  float blur = max(pc.params.x, 0.75);
-  float alpha = 1.0 - smoothstep(0.0, blur, sd);
+  // A Gaussian-blurred box edge is the normal CDF of the distance. GLSL has no
+  // erf, and tanh(2x / sqrt(pi)) stands in for it well over the ramp. sigma is
+  // half the blur width, so the alpha is 0.5 exactly on the box edge (the real
+  // half-covered pixel, not the old dark rim) and the quad's padding still
+  // covers the tail.
+  float blur = max(pc.params.x, 0.0);
+  float alpha = 1.0;
+  if (blur > 0.0)
+    alpha = 0.5 * (1.0 - tanh(sd * 1.12837917 / max(blur * 0.5, 0.5)));
   alpha *= coverage;
   if (alpha <= 0.0)
     discard;

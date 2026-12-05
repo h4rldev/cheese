@@ -859,8 +859,9 @@ static void cheese_text_visible_lines(cheese_text_draw_t *draw) {
  */
 static f32 cheese_text_baseline(const cheese_text_draw_t *draw, u32 line) {
   f32 offset = draw->line_height * 0.75f;
-  f32 ascent = (f32)draw->font->base_ascender *
-               (draw->font->scale > 0.0f ? draw->font->scale : 1.0f);
+  f32 ascent = draw->font->active_variant
+                   ? (f32)draw->font->active_variant->ascender
+                   : 0.0f;
 
   if (ascent > offset)
     offset = ascent;

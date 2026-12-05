@@ -1,117 +1,13 @@
-#ifndef EXAMPLES_GALLERY_H
-#define EXAMPLES_GALLERY_H
-
-/**
- * @brief Shared widget gallery for every renderer example.
- * @details Backend-neutral: owns persistent widget state (stable state names),
- * a backend-neutral tick, and the draw calls in a fixed order. Each example
- * keeps its own window, input, renderer, cursor, theme, and main loop, and
- * calls gallery_init once, gallery_tick per frame, and gallery_draw between
- * cheese_begin/cheese_end. For butter, the gallery struct lives on the render
- * thread: init/tick/draw only inside app_render; the app thread touches only
- * the thread-safe state store.
- *
- * The page is a scrollable, margin-padded board of cards: Controls, Playlist,
- * Inputs, Content, Selectable text, Splitter, and Borders. Two columns are used
- * when the logical width allows it; a narrow window (or a scaled display)
- * stacks the same cards in one column. Every card has a title, its own surface
- * and a consistent inner spacing, so each widget group has a home instead of
- * being strung together in one flow.
- *
- * Coverage: button, checkbox + radio (toggle core), slider, scrollbar,
- * progress, LINE + WRAP text, dropdown (overlay core), tabs + image content
- * (composition), a table header + resizable playlist columns, virtualized list
- * with drag-reorder and FLIP, border styles and painters, the toast pattern,
- * tooltips and a context menu.
- */
-
 /***********************************/
+
+#include "gallery.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
 #include <htils/string.h>
 
-#include <cheese.h>
-
-#include "animations.h"
-
 /***********************************/
-
-#define GALLERY_LIST_COUNT 26
-#define GALLERY_ROW_H 20.0f
-
-/** @brief Page margin around the card board, in logical pixels. */
-#define GALLERY_PAGE_PAD 16.0f
-/** @brief Gap between cards, in logical pixels. */
-#define GALLERY_CARD_GAP 14.0f
-/** @brief Padding inside a card, in logical pixels. */
-#define GALLERY_CARD_PAD 14.0f
-/** @brief Spacing between widgets inside a card, in logical pixels. */
-#define GALLERY_CARD_SPACING 10.0f
-/** @brief Below this page width the cards stack in one column. */
-#define GALLERY_WIDE_MIN 700.0f
-/** @brief Left column width when the page is wide enough for two columns. */
-#define GALLERY_LEFT_W 340.0f
-
-/** @brief Persistent gallery state (caller-owned, one per example). */
-typedef struct {
-  cheese_font_t *font;
-  cheese_state_t *reduce_motion;
-  cheese_state_t *focus_gate;
-  cheese_state_t *toast_roll;
-  cheese_state_t *light_theme;
-  cheese_state_t *checkbox;
-  cheese_state_t *panel_shown;
-  cheese_state_t *slider;
-  cheese_state_t *progress;
-  cheese_state_t *text;
-  cheese_text_input_t text_state;
-  cheese_state_t *choice;
-  cheese_state_t *dropdown;
-  cheese_popup_t dropdown_state;
-  cheese_state_t *tab;
-  cheese_state_t *list_scroll;
-  cheese_state_t *bar_scroll;
-  cheese_state_t *page_scroll;
-  cheese_texture_t image;
-  cheese_toast_stack_t toasts;
-  cheese_state_t *text_wrap;
-  cheese_text_input_t text_wrap_state;
-  cheese_state_t *text_scroll;
-  cheese_state_t *password;
-  cheese_text_input_t password_state;
-  cheese_text_input_t readonly_state;
-  cheese_anim_hover_fade_t button_fade;
-  cheese_anim_press_scale_t button_press;
-  cheese_anim_ripple_t button_ripple;
-  cheese_anim_shake_t button_shake;
-  cheese_anim_rect_t tab_indicator;
-  i32 last_tab; /**< The tab index drawn last frame. */
-  cheese_anim_wave_text_t button_wave;
-  cheese_anim_moving_gradient_t panel_gradient;
-  cheese_anim_panel_t panel_reveal;
-  cheese_anim_spinner_t spinner;
-  cheese_anim_marquee_t marquee;
-  cheese_anim_palette_t palette;
-  cheese_anim_scroll_t scroll_anim;
-  cheese_anim_flip_t list_flip;
-  cheese_drag_reorder_t list_drag;
-  i32 list_order[GALLERY_LIST_COUNT];
-  u32 flip_hold;
-  cheese_anim_overscroll_t list_overscroll;
-  f32 list_nudge;
-  cheese_anim_toast_state_t toast_anim;
-  cheese_tooltip_t meow_tooltip;
-  cheese_tooltip_t shake_tooltip;
-  cheese_context_menu_t list_menu;
-  i32 list_hover;
-  cheese_table_t table;
-  f32 table_widths[3];
-  f32 table_col_x[4];
-  cheese_splitter_t panes;
-  cheese_state_t *panes_offset;
-} example_gallery_t;
 
 static const cstr *gallery_list_labels[] = {
     "Aurora Drift", "Basement Tapes", "Cobalt Hours",  "Daylight Fade",
@@ -498,143 +394,6 @@ static inline void gallery_apply_theme_rules(cheese_t *cheese) {
   cheese_style_set_state_alpha(cheese, &rule.style, CHEESE_STATE_HOVERED, 0.0f);
   cheese_style_set_state_alpha(cheese, &rule.style, CHEESE_STATE_PRESSED, 0.0f);
   cheese_theme_apply_rules(cheese, &rule, 1);
-}
-
-//
-//
-//
-
-/**
- * @brief Create the gallery's states with stable names.
- * @param g The gallery to initialise.
- * @param store The cheese store (persistent arena).
- * @param arena Persistent arena for the toast stack.
- * @param font The loaded font the widgets draw with.
- */
-static inline void gallery_init(example_gallery_t *g,
-                                cheese_state_store_t *store, arena_t *arena,
-                                cheese_font_t *font) {
-  g->font = font;
-  g->reduce_motion = cheese_state_b32(store, "reduce_motion", false);
-  g->focus_gate = cheese_state_b32(store, "focus_gate", true);
-  g->toast_roll = cheese_state_b32(store, "toast_roll", false);
-  g->light_theme = cheese_state_b32(store, "light_theme", false);
-  g->checkbox = cheese_state_b32(store, "checkbox", false);
-  g->panel_shown = cheese_state_b32(store, "panel_shown", true);
-  g->slider = cheese_state_f32(store, "slider", 0.4f);
-  g->progress = cheese_state_f32(store, "progress", 0.0f);
-  g->text = cheese_state_str(store, "text", "Edit me!");
-  g->text_state = (cheese_text_input_t){0};
-  g->text_state.undo_arena = arena;
-  g->text_wrap = cheese_state_str(
-      store, "text_wrap",
-      "Cheese soft-wraps at the field edge. Type a long line and watch it "
-      "fold onto the next row; the caret stays in view and the field scrolls "
-      "when the text outgrows the box.");
-  g->text_wrap_state = (cheese_text_input_t){0};
-  g->text_wrap_state.undo_arena = arena;
-  g->text_scroll = cheese_state_f32(store, "text_scroll", 0.0f);
-  g->password_state = (cheese_text_input_t){0};
-  g->password_state.undo_arena = arena;
-  g->password_state.masked = true;
-  g->password = cheese_state_str(store, "password", "hunter2");
-  g->password_state.placeholder = "password";
-  g->readonly_state = (cheese_text_input_t){0};
-  g->readonly_state.readonly = true;
-  g->choice = cheese_state_i32(store, "choice", 0);
-  g->dropdown = cheese_state_i32(store, "dropdown", 0);
-  g->dropdown_state = (cheese_popup_t){0};
-  g->tab = cheese_state_i32(store, "tab", 0);
-  g->list_scroll = cheese_state_f32(store, "list_scroll", 0.0f);
-  g->list_drag = (cheese_drag_reorder_t){0};
-  cheese_anim_overscroll_init(&g->list_overscroll, 0.25f, 24.0f, 12.0f);
-  cheese_anim_flip_init(&g->list_flip, 0.18f, CHEESE_EASE_OUT_CUBIC);
-  for (i32 i = 0; i < GALLERY_LIST_COUNT; i++)
-    g->list_order[i] = i;
-  g->bar_scroll = cheese_state_f32(store, "bar_scroll", 0.0f);
-  g->page_scroll = cheese_state_f32(store, "page_scroll", 0.0f);
-  g->panes_offset = cheese_state_f32(store, "panes_split", 260.0f);
-  g->image = (cheese_texture_t){0};
-
-  g->table = (cheese_table_t){.pressed = -1};
-  g->table_widths[0] = 200.0f;
-  g->table_widths[1] = 110.0f;
-  g->table_widths[2] = 70.0f;
-
-  if (font) {
-    /* Size the first two columns to the widest cell they will show, not to
-       the header labels: the data is wider, and a column narrower than its
-       text bleeds into the next one. The length column absorbs the rest. */
-    f32 title = 0.0f;
-    f32 artist = 0.0f;
-    for (u32 i = 0; i < GALLERY_LIST_COUNT; i++) {
-      f32 tw = cheese_font_measure_text(
-          font, string_from_cstr(arena, gallery_list_labels[i]));
-      f32 aw = cheese_font_measure_text(
-          font,
-          string_from_cstr(arena, gallery_artists[i % GALLERY_ARTIST_COUNT]));
-      if (tw > title)
-        title = tw;
-      if (aw > artist)
-        artist = aw;
-    }
-    g->table_widths[0] = title + 12.0f;
-    g->table_widths[1] = artist + 12.0f;
-    g->table_widths[2] = 0.0f;
-  }
-
-  cheese_anim_hover_fade_init(&g->button_fade, cheese_color_hex(0xFF4F378B),
-                              cheese_color_hex(0xFFD0BCFF));
-  cheese_anim_press_scale_init(&g->button_press, 0.96f);
-  cheese_anim_ripple_init(&g->button_ripple, 0.45f, 5.0f,
-                          cheese_color_hex(0xFFFFFFFF));
-  cheese_anim_shake_init(&g->button_shake, 6.0f, 0.35f, 55.0f);
-  cheese_anim_rect_init(&g->tab_indicator, cheese_color_hex(0xFFFF6AC1), 0.25f);
-  cheese_anim_wave_text_init(&g->button_wave, 3.0f, 0.9f, 6.0f);
-  cheese_anim_moving_gradient_init(
-      &g->panel_gradient, cheese_color_hex(0xFF66D9EF),
-      cheese_color_hex(0xFFA6E22E), cheese_color_hex(0xFFF92672),
-      cheese_color_hex(0xFFFD971F), 0.12f);
-  cheese_anim_panel_init(&g->panel_reveal, 24.0f, 0.94f, 0.28f);
-  cheese_anim_spinner_init(&g->spinner, 4.0f, 1.5f, 3.0f,
-                           cheese_color_hex(0xFFFF6AC1),
-                           cheese_color_hex(0x33FFFFFF));
-  cheese_anim_marquee_init(&g->marquee, 40.0f, 32.0f);
-  {
-    cheese_theme_t dark = cheese_theme_dark();
-    cheese_theme_t light = cheese_theme_light();
-    cheese_anim_palette_init(&g->palette, &dark, &light, 0.28f,
-                             CHEESE_EASE_IN_OUT_CUBIC);
-  }
-  cheese_anim_scroll_init(&g->scroll_anim, 0.2f, CHEESE_EASE_OUT_CUBIC);
-  cheese_anim_toast_state_init(&g->toast_anim, 0.22f, 1.0f, 0.0f, 1.0f, 0.0f,
-                               16.0f);
-
-  cheese_toast_stack_init(&g->toasts, arena, 4);
-  g->meow_tooltip = (cheese_tooltip_t){0};
-  g->shake_tooltip = (cheese_tooltip_t){0};
-  g->list_menu = (cheese_context_menu_t){0};
-  g->list_hover = -1;
-}
-
-//
-//
-//
-
-/**
- * @brief Advance the progress bar and age the toasts.
- * @details Backend-neutral; no window/renderer access. Wraps at 1.0.
- * @param g The gallery.
- * @param dt Seconds since the previous frame.
- */
-static inline void gallery_tick(example_gallery_t *g, f32 dt) {
-  if (cheese_state_get_b32(g->checkbox)) {
-    f32 progress = cheese_state_get_f32(g->progress) + dt * 0.25f;
-    if (progress > 1.0f)
-      progress = 0.0f;
-    cheese_state_set_f32(g->progress, progress);
-  }
-  cheese_toast_tick(&g->toasts, dt);
 }
 
 //
@@ -1409,15 +1168,122 @@ static void gallery_card_borders(cheese_t *cheese, example_gallery_t *g, f32 x,
 //
 //
 
-/**
- * @brief Draw the shared page between cheese_begin and cheese_end.
- * @details Same public calls, semantics, classes, and order on every backend:
- * a scrollable board of titled cards (Controls, Playlist, Inputs, Content,
- * Selectable text, Borders), two columns when the width allows, one otherwise.
- * @param cheese The cheese context.
- * @param g The gallery.
- */
-static inline void gallery_draw(cheese_t *cheese, example_gallery_t *g) {
+void gallery_init(example_gallery_t *g, cheese_state_store_t *store,
+                  arena_t *arena, cheese_font_t *font) {
+  g->font = font;
+  g->reduce_motion = cheese_state_b32(store, "reduce_motion", false);
+  g->focus_gate = cheese_state_b32(store, "focus_gate", true);
+  g->toast_roll = cheese_state_b32(store, "toast_roll", false);
+  g->light_theme = cheese_state_b32(store, "light_theme", false);
+  g->checkbox = cheese_state_b32(store, "checkbox", false);
+  g->panel_shown = cheese_state_b32(store, "panel_shown", true);
+  g->slider = cheese_state_f32(store, "slider", 0.4f);
+  g->progress = cheese_state_f32(store, "progress", 0.0f);
+  g->text = cheese_state_str(store, "text", "Edit me!");
+  g->text_state = (cheese_text_input_t){0};
+  g->text_state.undo_arena = arena;
+  g->text_wrap = cheese_state_str(
+      store, "text_wrap",
+      "Cheese soft-wraps at the field edge. Type a long line and watch it "
+      "fold onto the next row; the caret stays in view and the field scrolls "
+      "when the text outgrows the box.");
+  g->text_wrap_state = (cheese_text_input_t){0};
+  g->text_wrap_state.undo_arena = arena;
+  g->text_scroll = cheese_state_f32(store, "text_scroll", 0.0f);
+  g->password_state = (cheese_text_input_t){0};
+  g->password_state.undo_arena = arena;
+  g->password_state.masked = true;
+  g->password = cheese_state_str(store, "password", "hunter2");
+  g->password_state.placeholder = "password";
+  g->readonly_state = (cheese_text_input_t){0};
+  g->readonly_state.readonly = true;
+  g->choice = cheese_state_i32(store, "choice", 0);
+  g->dropdown = cheese_state_i32(store, "dropdown", 0);
+  g->dropdown_state = (cheese_popup_t){0};
+  g->tab = cheese_state_i32(store, "tab", 0);
+  g->list_scroll = cheese_state_f32(store, "list_scroll", 0.0f);
+  g->list_drag = (cheese_drag_reorder_t){0};
+  cheese_anim_overscroll_init(&g->list_overscroll, 0.25f, 24.0f, 12.0f);
+  cheese_anim_flip_init(&g->list_flip, 0.18f, CHEESE_EASE_OUT_CUBIC);
+  for (i32 i = 0; i < GALLERY_LIST_COUNT; i++)
+    g->list_order[i] = i;
+  g->bar_scroll = cheese_state_f32(store, "bar_scroll", 0.0f);
+  g->page_scroll = cheese_state_f32(store, "page_scroll", 0.0f);
+  g->panes_offset = cheese_state_f32(store, "panes_split", 260.0f);
+  g->image = (cheese_texture_t){0};
+
+  g->table = (cheese_table_t){.pressed = -1};
+  g->table_widths[0] = 200.0f;
+  g->table_widths[1] = 110.0f;
+  g->table_widths[2] = 70.0f;
+
+  if (font) {
+    /* Size the first two columns to the widest cell they will show, not to
+       the header labels: the data is wider, and a column narrower than its
+       text bleeds into the next one. The length column absorbs the rest. */
+    f32 title = 0.0f;
+    f32 artist = 0.0f;
+    for (u32 i = 0; i < GALLERY_LIST_COUNT; i++) {
+      f32 tw = cheese_font_measure_text(
+          font, string_from_cstr(arena, gallery_list_labels[i]));
+      f32 aw = cheese_font_measure_text(
+          font,
+          string_from_cstr(arena, gallery_artists[i % GALLERY_ARTIST_COUNT]));
+      if (tw > title)
+        title = tw;
+      if (aw > artist)
+        artist = aw;
+    }
+    g->table_widths[0] = title + 12.0f;
+    g->table_widths[1] = artist + 12.0f;
+    g->table_widths[2] = 0.0f;
+  }
+
+  cheese_anim_hover_fade_init(&g->button_fade, cheese_color_hex(0xFF4F378B),
+                              cheese_color_hex(0xFFD0BCFF));
+  cheese_anim_press_scale_init(&g->button_press, 0.96f);
+  cheese_anim_ripple_init(&g->button_ripple, 0.45f, 5.0f,
+                          cheese_color_hex(0xFFFFFFFF));
+  cheese_anim_shake_init(&g->button_shake, 6.0f, 0.35f, 55.0f);
+  cheese_anim_rect_init(&g->tab_indicator, cheese_color_hex(0xFFFF6AC1), 0.25f);
+  cheese_anim_wave_text_init(&g->button_wave, 3.0f, 0.9f, 6.0f);
+  cheese_anim_moving_gradient_init(
+      &g->panel_gradient, cheese_color_hex(0xFF66D9EF),
+      cheese_color_hex(0xFFA6E22E), cheese_color_hex(0xFFF92672),
+      cheese_color_hex(0xFFFD971F), 0.12f);
+  cheese_anim_panel_init(&g->panel_reveal, 24.0f, 0.94f, 0.28f);
+  cheese_anim_spinner_init(&g->spinner, 4.0f, 1.5f, 3.0f,
+                           cheese_color_hex(0xFFFF6AC1),
+                           cheese_color_hex(0x33FFFFFF));
+  cheese_anim_marquee_init(&g->marquee, 40.0f, 32.0f);
+  {
+    cheese_theme_t dark = cheese_theme_dark();
+    cheese_theme_t light = cheese_theme_light();
+    cheese_anim_palette_init(&g->palette, &dark, &light, 0.28f,
+                             CHEESE_EASE_IN_OUT_CUBIC);
+  }
+  cheese_anim_scroll_init(&g->scroll_anim, 0.2f, CHEESE_EASE_OUT_CUBIC);
+  cheese_anim_toast_state_init(&g->toast_anim, 0.22f, 1.0f, 0.0f, 1.0f, 0.0f,
+                               16.0f);
+
+  cheese_toast_stack_init(&g->toasts, arena, 4);
+  g->meow_tooltip = (cheese_tooltip_t){0};
+  g->shake_tooltip = (cheese_tooltip_t){0};
+  g->list_menu = (cheese_context_menu_t){0};
+  g->list_hover = -1;
+}
+
+void gallery_tick(example_gallery_t *g, f32 dt) {
+  if (cheese_state_get_b32(g->checkbox)) {
+    f32 progress = cheese_state_get_f32(g->progress) + dt * 0.25f;
+    if (progress > 1.0f)
+      progress = 0.0f;
+    cheese_state_set_f32(g->progress, progress);
+  }
+  cheese_toast_tick(&g->toasts, dt);
+}
+
+void gallery_draw(cheese_t *cheese, example_gallery_t *g) {
   b32 reduce = cheese_state_get_b32(g->reduce_motion);
   b32 light_theme = cheese_state_get_b32(g->light_theme);
   if (reduce)
@@ -1531,7 +1397,7 @@ static inline void gallery_draw(cheese_t *cheese, example_gallery_t *g) {
                               pal ? ((pal->surface & 0x00FFFFFFu) | 0x83000000u)
                                   : 0xB31E1E1Eu);
     cheese_style_set_corner_radius_uniform(&toast, 8.0f);
-    cheese_style_set_shadow_color(cheese, &toast, 0x40000000);
+    cheese_style_set_shadow_color(cheese, &toast, 0x70000000);
     cheese_style_set_shadow_blur(cheese, &toast, 16.0f);
     cheese_style_set_shadow_offset(cheese, &toast, 0.0f, 4.0f);
     cheese_style_prop_set_f32(cheese, &toast, cheese->core_props.bg_blur, 8.0f);
@@ -1558,4 +1424,25 @@ static inline void gallery_draw(cheese_t *cheese, example_gallery_t *g) {
   }
 }
 
-#endif // !EXAMPLES_GALLERY_H
+void *gallery_app_init(cheese_state_store_t *store, arena_t *persistent,
+                       cheese_font_t *font) {
+  example_gallery_t *g = arena_alloc_zeroed(persistent, example_gallery_t, 1);
+  if (!g)
+    return null;
+  gallery_init(g, store, persistent, font);
+  return g;
+}
+
+void gallery_app_tick(void *state, f32 dt) {
+  gallery_tick((example_gallery_t *)state, dt);
+}
+
+void gallery_app_draw(cheese_t *cheese, void *state) {
+  gallery_draw(cheese, (example_gallery_t *)state);
+}
+
+void gallery_app_destroy(cheese_t *cheese, void *state) {
+  example_gallery_t *g = (example_gallery_t *)state;
+  if (g)
+    cheese_texture_destroy(cheese, g->image);
+}

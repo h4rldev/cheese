@@ -52,6 +52,7 @@
 #define CHEESE_PROP_STATE_DISABLED_ALPHA "state/disabled_alpha"
 #define CHEESE_PROP_SHADOW_COLOR "shadow/color"
 #define CHEESE_PROP_SHADOW_BLUR "shadow/blur"
+#define CHEESE_PROP_SHADOW_SPREAD "shadow/spread"
 #define CHEESE_PROP_SHADOW_OFFSET_X "shadow/offset_x"
 #define CHEESE_PROP_SHADOW_OFFSET_Y "shadow/offset_y"
 

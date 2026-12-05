@@ -21,7 +21,7 @@
 
 #include <renderers/butter.h>
 
-#include "gallery.h"
+#include "apps/app.h"
 
 #include <htils/arena.h>
 #include <htils/string.h>
@@ -95,8 +95,14 @@ typedef struct {
   cheese_key_event_t key_events[CHEESE_MAX_KEY_EVENTS];
   u32 key_event_count;
 
-  example_gallery_t gallery;
+  const example_app_t *example_app;
+  void *example_app_state;
+  cheese_state_t *focus_gate;
 } app_state_t;
+
+//
+//
+//
 
 static void print_rss(const char *tag) {
   FILE *f = fopen("/proc/self/smaps_rollup", "r");
@@ -533,7 +539,10 @@ static void cursor_callback(void *userdata, cheese_cursor_t cursor) {
 
 static cheese_app_result_t app_start(cheese_t *cheese, void *userdata) {
   app_state_t *state = (app_state_t *)userdata;
-  gallery_init(&state->gallery, cheese->store, state->arena, state->font);
+  state->example_app = example_app_find(getenv("CHEESE_APP"));
+  state->example_app_state =
+      state->example_app->init(cheese->store, state->arena, state->font);
+  state->focus_gate = cheese_state_b32(cheese->store, "focus_gate", true);
   return CHEESE_CONTINUE;
 }
 
@@ -606,8 +615,9 @@ static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
 static void app_render(cheese_t *cheese, void *userdata) {
   app_state_t *state = (app_state_t *)userdata;
 
-  gallery_tick(&state->gallery, cheese->delta_time);
-  gallery_draw(cheese, &state->gallery);
+  if (state->example_app->tick)
+    state->example_app->tick(state->example_app_state, cheese->delta_time);
+  state->example_app->draw(cheese, state->example_app_state);
 
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
@@ -778,7 +788,7 @@ int main(void) {
   }
 
   const cstr *font_path =
-      "/run/current-system/sw/share/X11/fonts/DejaVuSans.ttf";
+      "/run/current-system/sw/share/X11/fonts/MapleMono-CN-Regular.ttf";
   if (access(font_path, R_OK) != 0) {
     cheese_log_error("Failed to access font path '%s'", font_path);
     butter_end(butter);
@@ -917,7 +927,7 @@ int main(void) {
     input.content_scale = bread_window_get_scale(state.window);
     cheese_input(&state.cheese, input);
 
-    b32 focus_gate = cheese_state_get_b32(state.gallery.focus_gate);
+    b32 focus_gate = cheese_state_get_b32(state.focus_gate);
     b32 focused = !focus_gate || bread_window_has_focus(&window);
     if (focused && !focused_last)
       cheese_request_frame(&state.cheese);
@@ -944,7 +954,8 @@ int main(void) {
 
   vkDeviceWaitIdle(butter->device);
 
-  cheese_texture_destroy(&state.cheese, state.gallery.image);
+  if (state.example_app->destroy)
+    state.example_app->destroy(&state.cheese, state.example_app_state);
   cheese_font_destroy(&renderer, font);
   cheese_font_system_destroy();
   cheese_destroy_butter_renderer(&renderer);

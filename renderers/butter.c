@@ -91,25 +91,6 @@ typedef struct {
 //
 //
 
-static butter_rgba_t butter_gradient_at(f32 px, f32 py, f32 x, f32 y, f32 w,
-                                        f32 h, const butter_rgba_t *tl,
-                                        const butter_rgba_t *tr,
-                                        const butter_rgba_t *bl,
-                                        const butter_rgba_t *br) {
-  f32 u = w > 0.0f ? (px - x) / w : 0.0f;
-  f32 v = h > 0.0f ? (py - y) / h : 0.0f;
-
-  f32 ux = 1.0f - u;
-  f32 vy = 1.0f - v;
-
-  butter_rgba_t out;
-  out.r = tl->r * ux * vy + tr->r * u * vy + bl->r * ux * v + br->r * u * v;
-  out.g = tl->g * ux * vy + tr->g * u * vy + bl->g * ux * v + br->g * u * v;
-  out.b = tl->b * ux * vy + tr->b * u * vy + bl->b * ux * v + br->b * u * v;
-  out.a = tl->a * ux * vy + tr->a * u * vy + bl->a * ux * v + br->a * u * v;
-  return out;
-}
-
 static void butter_renderer_submit(butter_renderer_t *renderer) {
   if (renderer->draw_cmd_count == 0)
     return;
@@ -227,24 +208,6 @@ static void butter_rect_transform(butter_renderer_t *renderer, f32 x, f32 y,
 //
 //
 //
-
-static void butter_emit_arc_ndc(butter_t *butter, vertex_t *v, u32 *n, f32 x,
-                                f32 y, f32 w, f32 h, const butter_rgba_t *tl,
-                                const butter_rgba_t *tr,
-                                const butter_rgba_t *bl,
-                                const butter_rgba_t *br, f32 cx, f32 cy, f32 cr,
-                                f32 a0, f32 a1, u32 count) {
-  for (u32 i = 0; i < count; i++) {
-    f32 t = a0 + (f32)i / (f32)(count - 1) * (a1 - a0);
-    f32 px = cx + cr * cosf(t);
-    f32 py = cy + cr * sinf(t);
-    f32 nx, ny;
-    point_to_ndc(butter, px, py, &nx, &ny);
-
-    butter_rgba_t c = butter_gradient_at(px, py, x, y, w, h, tl, tr, bl, br);
-    v[(*n)++] = (vertex_t){nx, ny, 0, 0, c.r, c.g, c.b, c.a};
-  }
-}
 
 static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
                                       f32 x, f32 y, f32 w, f32 h,
@@ -430,10 +393,11 @@ static void butter_draw_rect_stroke(void *userdata, f32 x, f32 y, f32 w, f32 h,
 /**
  * @brief Draw a soft shadow as one quad through the shadow shader.
  *
- * @details The quad covers the shadowed box expanded by the blur, and the
- * fragment stage evaluates the inner box's rounded-rect distance to fade the
- * alpha over the blur width. The transform is applied to the box and folded
- * into the radius/blur scale, matching the rect path.
+ * @details The quad covers the shadowed box expanded by the blur and spread,
+ * and the fragment stage evaluates the inner box's rounded-rect distance to
+ * fade the alpha over the blur width with a Gaussian profile, after growing the
+ * box by the spread. The transform is applied to the box and folded into the
+ * radius/blur scale, matching the rect path.
  *
  * @param userdata The butter adapter.
  * @param x,y The shadowed rect's top-left corner in device pixels.
@@ -441,11 +405,13 @@ static void butter_draw_rect_stroke(void *userdata, f32 x, f32 y, f32 w, f32 h,
  * @param radius The inner box's corner radii.
  * @param color The shadow color, already alpha-scaled by the frame.
  * @param blur The falloff width in device pixels.
+ * @param spread The distance the box grows before the falloff, device pixels.
  * @param offset_x,offset_y The shadow's offset from the box.
  */
 static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
                                cheese_corners_t radius, cheese_color_t color,
-                               f32 blur, f32 offset_x, f32 offset_y) {
+                               f32 blur, f32 spread, f32 offset_x,
+                               f32 offset_y) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
   butter_t *butter = renderer->butter;
 
@@ -481,9 +447,10 @@ static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
   shadow.radii[2] = max(radius.bottom_left, 0.0f) * scale;
   shadow.radii[3] = max(radius.bottom_right, 0.0f) * scale;
   shadow.blur = blur * scale;
+  shadow.spread = spread * scale;
   renderer->active_push.shadow = shadow;
 
-  f32 pad = blur + 2.0f;
+  f32 pad = blur + (spread > 0.0f ? spread : 0.0f) + 2.0f;
   butter_allocation_t alloc =
       butter_alloc_vertices(butter, 4, sizeof(vertex_t));
   if (!alloc.mapped) {
@@ -1275,12 +1242,6 @@ static void butter_renderer_destroy_pipelines(butter_renderer_t *renderer) {
     butter_destroy_pipeline(butter, renderer->textured_pipeline);
   if (butter_pipeline_valid(renderer->sdf_pipeline))
     butter_destroy_pipeline(butter, renderer->sdf_pipeline);
-  if (butter_pipeline_valid(renderer->line_pipeline))
-    butter_destroy_pipeline(butter, renderer->line_pipeline);
-  if (butter_pipeline_valid(renderer->fan_pipeline))
-    butter_destroy_pipeline(butter, renderer->fan_pipeline);
-  if (butter_pipeline_valid(renderer->fan_opaque_pipeline))
-    butter_destroy_pipeline(butter, renderer->fan_opaque_pipeline);
   if (butter_pipeline_valid(renderer->blur_pipeline))
     butter_destroy_pipeline(butter, renderer->blur_pipeline);
   if (butter_pipeline_valid(renderer->blur_composite_pipeline))
@@ -1292,9 +1253,6 @@ static void butter_renderer_destroy_pipelines(butter_renderer_t *renderer) {
   renderer->triangle_pipeline = null;
   renderer->textured_pipeline = null;
   renderer->sdf_pipeline = null;
-  renderer->line_pipeline = null;
-  renderer->fan_pipeline = null;
-  renderer->fan_opaque_pipeline = null;
   renderer->blur_pipeline = null;
   renderer->blur_composite_pipeline = null;
 }
@@ -1325,10 +1283,6 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   butter_shader_t textured_shaders[2] = {
       *butter_shader_get(butter, "solid_vert"),
       *butter_shader_get(butter, "textured_frag"),
-  };
-  butter_shader_t fan_shaders[2] = {
-      *butter_shader_get(butter, "solid_vert"),
-      *butter_shader_get(butter, "solid_frag"),
   };
   butter_shader_t sdf_shaders[2] = {
       *butter_shader_get(butter, "solid_vert"),
@@ -1442,46 +1396,6 @@ static b32 butter_renderer_build_pipelines(butter_renderer_t *renderer) {
   renderer->sdf_pipeline = butter_create_pipeline(butter, &sdf_desc);
   if (!butter_pipeline_valid(renderer->sdf_pipeline)) {
     cheese_log_fatal("Failed to create sdf pipeline");
-    butter_renderer_destroy_pipelines(renderer);
-    return false;
-  }
-
-  cheese_log_debug("Creating line pipeline");
-  butter_pipeline_desc_t line_desc = butter_pipeline_desc_default();
-  butter_pipeline_desc_add_attributes(&line_desc, attrs, 3);
-  butter_pipeline_desc_add_shaders(&line_desc, solid_shaders, 2);
-  butter_pipeline_desc_set_vertex_stride(&line_desc, sizeof(vertex_t));
-  butter_pipeline_desc_add_push_constants(&line_desc, &geometry_range, 1);
-  line_desc.cull_mode = BUTTER_CULL_NONE;
-  line_desc.topology = BUTTER_TOPOLOGY_LINE_STRIP;
-  renderer->line_pipeline = butter_create_pipeline(butter, &line_desc);
-  if (!butter_pipeline_valid(renderer->line_pipeline)) {
-    cheese_log_fatal("Failed to create line pipeline");
-    butter_renderer_destroy_pipelines(renderer);
-    return false;
-  }
-
-  cheese_log_debug("Creating fan pipeline");
-  butter_pipeline_desc_t fan_desc = butter_pipeline_desc_default();
-  butter_pipeline_desc_add_attributes(&fan_desc, attrs, 3);
-  butter_pipeline_desc_add_shaders(&fan_desc, fan_shaders, 2);
-  butter_pipeline_desc_set_vertex_stride(&fan_desc, sizeof(vertex_t));
-  butter_pipeline_desc_add_push_constants(&fan_desc, &geometry_range, 1);
-  fan_desc.cull_mode = BUTTER_CULL_NONE;
-  fan_desc.topology = BUTTER_TOPOLOGY_TRIANGLE_FAN;
-  fan_desc.blend_mode = BUTTER_BLEND_ALPHA;
-
-  renderer->fan_pipeline = butter_create_pipeline(butter, &fan_desc);
-  if (!butter_pipeline_valid(renderer->fan_pipeline)) {
-    cheese_log_fatal("Failed to create fan pipeline");
-    butter_renderer_destroy_pipelines(renderer);
-    return false;
-  }
-
-  fan_desc.blend_mode = BUTTER_BLEND_NONE;
-  renderer->fan_opaque_pipeline = butter_create_pipeline(butter, &fan_desc);
-  if (!butter_pipeline_valid(renderer->fan_opaque_pipeline)) {
-    cheese_log_fatal("Failed to create opaque fan pipeline");
     butter_renderer_destroy_pipelines(renderer);
     return false;
   }

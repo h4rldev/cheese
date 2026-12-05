@@ -610,8 +610,11 @@ void cheese_style_set_shadow_color(cheese_t *cheese, cheese_style_t *style,
 /**
  * @brief Set the style's shadow softness.
  * @details Stored as the inherited core property `"shadow/blur"` in logical
- * pixels; absent or 0 draws a single hard shadow. `cheese_draw_bg` layers up
- * to eight rounded rects to approximate the falloff.
+ * pixels; absent or 0 draws a single hard shadow. A backend that implements the
+ * `draw_shadow` effect fades a Gaussian of this width, whose alpha is 0.5 at
+ * the box edge (half the shadow color's own alpha), so a color tuned for the
+ * layered fallback reads stronger than it looks there; otherwise
+ * `cheese_draw_bg` layers up to eight rounded rects to approximate the falloff.
  *
  * @param cheese The cheese context (for the arena and the core id).
  * @param style The style to write.
@@ -619,6 +622,25 @@ void cheese_style_set_shadow_color(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_style_set_shadow_blur(cheese_t *cheese, cheese_style_t *style,
                                   f32 blur);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's shadow spread.
+ * @details Stored as the inherited core property `"shadow/spread"` in logical
+ * pixels. The shadow's box grows by this distance before the falloff, so a
+ * positive spread makes the shadow larger than the surface in every direction
+ * while staying soft. A backend with a real shadow pass applies it exactly; the
+ * layered fallback inflates each layer.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param spread The growth in pixels.
+ */
+void cheese_style_set_shadow_spread(cheese_t *cheese, cheese_style_t *style,
+                                    f32 spread);
 
 //
 //

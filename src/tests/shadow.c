@@ -19,7 +19,7 @@ typedef struct {
   f32 x, y, w, h;
   cheese_corners_t radius;
   cheese_color_t color;
-  f32 blur, offset_x, offset_y;
+  f32 blur, spread, offset_x, offset_y;
 } shadow_call_t;
 
 static rect_t g_rects[64];
@@ -36,10 +36,10 @@ static void stub(void *userdata) { (void)userdata; }
 
 static void stub_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
                         cheese_corners_t radius, cheese_color_t color, f32 blur,
-                        f32 offset_x, f32 offset_y) {
+                        f32 spread, f32 offset_x, f32 offset_y) {
   (void)userdata;
-  g_shadow =
-      (shadow_call_t){x, y, w, h, radius, color, blur, offset_x, offset_y};
+  g_shadow = (shadow_call_t){x,     y,    w,      h,        radius,
+                             color, blur, spread, offset_x, offset_y};
   g_shadow_count++;
 }
 
@@ -118,6 +118,9 @@ int main(void) {
       "inherit removes the shadow color");
   assert(!cheese_style_prop_get(&style, cheese.core_props.shadow_blur, &prop) &&
          "inherit removes the shadow blur");
+  assert(
+      !cheese_style_prop_get(&style, cheese.core_props.shadow_spread, &prop) &&
+      "inherit removes the shadow spread");
   assert(!cheese_style_prop_get(&style, cheese.core_props.shadow_offset_x,
                                 &prop) &&
          "inherit removes the shadow x offset");
@@ -132,6 +135,7 @@ int main(void) {
   g_renderer.effects.draw_shadow = stub_shadow;
   cheese_style_set_shadow_color(&cheese, &style, 0xFF000000);
   cheese_style_set_shadow_blur(&cheese, &style, 4.0f);
+  cheese_style_set_shadow_spread(&cheese, &style, 3.0f);
   cheese_style_set_shadow_offset(&cheese, &style, 3.0f, 5.0f);
   style.corner_radius.top_left = 6.0f;
 
@@ -143,6 +147,7 @@ int main(void) {
   assert(g_shadow.x == 0.0f && g_shadow.y == 0.0f);
   assert(g_shadow.w == 100.0f && g_shadow.h == 50.0f);
   assert(g_shadow.blur == 4.0f);
+  assert(g_shadow.spread == 3.0f && "the spread reaches the effect slot");
   assert(g_shadow.offset_x == 3.0f && g_shadow.offset_y == 5.0f);
   assert(g_shadow.color == 0xFF000000);
   assert(g_shadow.radius.top_left == 6.0f);
@@ -158,6 +163,9 @@ int main(void) {
   cheese_draw_bg(&cheese, &style, 0.0f, 0.0f, 100.0f, 50.0f, fill, 0, 1.0f);
   assert(g_shadow_count == 0 && "a null slot falls back to the layered rects");
   assert(g_rect_count == 5 && "blur 4 falls back to four layers plus the fill");
+  assert(g_rects[0].x == -4.0f && g_rects[0].w == 114.0f &&
+         "the fallback layers grow by the spread too");
+  assert(g_rects[0].radius.top_left == 13.0f);
 
   cheese_end(&cheese);
   arena_free(frame);

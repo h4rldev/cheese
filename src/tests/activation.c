@@ -61,7 +61,6 @@ int main(void) {
   arena_t *frame = arena_new(MiB(16), MiB(1));
 
   cheese_t cheese = {0};
-
   cheese_input_t tab = {0};
   tab.key_event_count = 1;
   tab.key_events[0].key = CHEESE_KEY_TAB;
@@ -83,9 +82,8 @@ int main(void) {
   cheese_end(&cheese);
 
   cheese_begin(&cheese, frame, null, &g_renderer, enter, 0.016f);
-  clicked =
-      cheese_button(&cheese, null, (cheese_semantics_t){.key = "b"}, 100, 100,
-                    10, 10, cheese_val_str("B"), null, 0, 0, 0);
+  clicked = cheese_button(&cheese, null, (cheese_semantics_t){.key = "b"}, 100,
+                          100, 10, 10, cheese_val_str("B"), null, 0, 0, 0);
   assert(!clicked && "an unfocused button is not activated by Enter");
   cheese_end(&cheese);
 

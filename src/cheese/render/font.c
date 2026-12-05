@@ -183,6 +183,33 @@ static b32 cheese_atlas_try_insert(cheese_font_size_variant_t *variant,
 //
 
 /**
+ * @brief Point @p ft_face at @p variant's pixel size.
+ * @details All variants of one face share its FreeType handle, whose pixel size
+ * is a property of the handle, not of the variant. Both HarfBuzz's FreeType
+ * backend (which reads advances at the handle's current size) and
+ * @ref FT_Load_Glyph (which renders at that size) therefore need the handle
+ * switched to the variant being used, or a run shaped for one size would be
+ * drawn with another size's advances and bitmaps.
+ *
+ * @param variant The size variant about to be used.
+ * @param ft_face The face's FreeType handle.
+ *
+ * @pre @p variant's size fits FreeType's pixel-size range.
+ */
+static void cheese_variant_activate(cheese_font_size_variant_t *variant,
+                                    ft_face_t ft_face) {
+  if (!variant || !ft_face || !ft_face->size)
+    return;
+  if (ft_face->size->metrics.y_ppem == variant->font_size)
+    return;
+  FT_Set_Pixel_Sizes(ft_face, 0, variant->font_size);
+}
+
+//
+//
+//
+
+/**
  * @brief Load, rasterize and cache one glyph in a variant.
  * @details Raster variants use light hinting so the i-dot stays centred; SDF
  * variants render into a distance field instead. The cache stays sorted by
@@ -205,6 +232,8 @@ static b32 cheese_variant_load_and_cache_glyph(
     return false;
   if (cheese_variant_find_entry(variant, id))
     return true;
+
+  cheese_variant_activate(variant, ft_face);
 
   ft_error_t ft_error;
   // Light hinting leaves horizontal positions unquantized; the i-dot stays
@@ -964,7 +993,9 @@ static void cheese_font_shape_buffer(cheese_font_t *font, const string *text,
   hb_buffer_set_script(buf, script_override ? (hb_script_t)script_override
                                             : HB_SCRIPT_COMMON);
   hb_buffer_set_language(buf, hb_language_from_string("en", -1));
-  hb_shape(font->active_variant->hb_font, buf, NULL, 0);
+  cheese_font_size_variant_t *variant = font->active_variant;
+  cheese_variant_activate(variant, cheese_font_face(font, variant->face_index));
+  hb_shape(variant->hb_font, buf, NULL, 0);
   *out = buf;
 }
 

@@ -122,6 +122,8 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_SHADOW_COLOR, CHEESE_PROP_COLOR);
   cheese->core_props.shadow_blur = cheese_style_prop_register(
       cheese, CHEESE_PROP_SHADOW_BLUR, CHEESE_PROP_F32);
+  cheese->core_props.shadow_spread = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SHADOW_SPREAD, CHEESE_PROP_F32);
   cheese->core_props.shadow_offset_x = cheese_style_prop_register(
       cheese, CHEESE_PROP_SHADOW_OFFSET_X, CHEESE_PROP_F32);
   cheese->core_props.shadow_offset_y = cheese_style_prop_register(

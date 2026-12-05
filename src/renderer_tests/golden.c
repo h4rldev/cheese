@@ -16,7 +16,7 @@
 
 #include <renderers/sdl3.h>
 
-#include "../examples/gallery.h"
+#include "../examples/apps/gallery.h"
 
 /***********************************/
 
