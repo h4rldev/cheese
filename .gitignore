@@ -113,6 +113,10 @@ butter-wayland
 sdl2
 sdl3
 raylib
+clicker-*
+notes-*
+settings-*
+files-*
 
 !/src/cheese/style
 !/include/cheese/style

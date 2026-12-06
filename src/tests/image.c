@@ -20,6 +20,8 @@ static f32 g_dx, g_dy, g_dw, g_dh;
 static u32 g_draws;
 static u32 g_clips;
 static u32 g_destroyed;
+static u32 g_filter_id;
+static cheese_texture_filter_t g_filter;
 
 static void stub(void *userdata) { (void)userdata; }
 
@@ -90,6 +92,17 @@ static void stub_destroy(void *userdata, u32 texture_id) {
 //
 //
 
+static void stub_filter(void *userdata, u32 texture_id,
+                        cheese_texture_filter_t filter) {
+  (void)userdata;
+  g_filter_id = texture_id;
+  g_filter = filter;
+}
+
+//
+//
+//
+
 static void stub_push_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
   (void)userdata;
   (void)x;
@@ -111,6 +124,7 @@ static cheese_renderer_t g_renderer = {
     .push_clip = stub_push_clip,
     .pop_clip = stub,
     .create_texture = stub_create,
+    .set_texture_filter = stub_filter,
     .delete_texture = stub_destroy,
 };
 
@@ -132,6 +146,14 @@ int main(void) {
   cheese_texture_t texture = cheese_texture_upload(&cheese, 100, 50, pixels);
   assert(texture.id == 7 && texture.width == 100 && texture.height == 50 &&
          "upload wraps create_texture");
+
+  cheese_texture_set_filter(&cheese, texture, CHEESE_TEXTURE_FILTER_LINEAR);
+  assert(g_filter_id == 7 && g_filter == CHEESE_TEXTURE_FILTER_LINEAR &&
+         "set_filter wraps the renderer slot");
+  cheese_texture_set_filter(&cheese, (cheese_texture_t){0},
+                            CHEESE_TEXTURE_FILTER_POINT);
+  assert(g_filter == CHEESE_TEXTURE_FILTER_LINEAR &&
+         "an id of 0 does not reach the renderer");
 
   cheese_image(&cheese, null, (cheese_semantics_t){.key = "img"}, 0.0f, 0.0f,
                100.0f, 80.0f, texture, CHEESE_FIT_STRETCH, 0);

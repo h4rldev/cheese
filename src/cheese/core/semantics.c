@@ -245,6 +245,8 @@ const cstr *cheese_semantics_role_name(cheese_role_t role) {
     return "dropdown";
   case CHEESE_ROLE_LIST:
     return "list";
+  case CHEESE_ROLE_LIST_ITEM:
+    return "list_item";
   case CHEESE_ROLE_SCROLL:
     return "scroll";
   default:

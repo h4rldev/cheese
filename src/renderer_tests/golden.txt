@@ -1,3 +1,7 @@
 gallery_wide 0x0b03c8bc0f36d583
 gallery_narrow 0xa2caede30a422753
+clicker 0x1fede019bd0215a3
+notes 0x309389dc9cdaa493
+files 0x6a1052fc1742b0e3
+settings 0xae12416a1a6b4473
 primitives 0x7008d321b9cb2c43

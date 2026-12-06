@@ -1,0 +1,140 @@
+#ifndef EXAMPLES_APPS_CLICKER_H
+#define EXAMPLES_APPS_CLICKER_H
+
+/**
+ * @brief A small idle clicker, one example app among several.
+ * @details Backend-neutral: owns its game state in the state store, a
+ * backend-neutral tick that earns points from autoclickers, and the draw calls
+ * in a fixed order. It is the smallest app that still reaches every layer a
+ * real one touches: bound state values, buttons, explicit styles, the palette,
+ * text metrics, a transform around a press animation, and a self-waking frame
+ * while autoclickers run.
+ */
+
+/***********************************/
+
+#include <cheese.h>
+
+/***********************************/
+
+/** @brief Cost of the first autoclicker, in points. */
+#define CLICKER_BASE_COST 10.0f
+/** @brief Points per second each autoclicker earns. */
+#define CLICKER_AUTO_RATE 0.25f
+
+//
+//
+//
+
+/** @brief Persistent clicker state (caller-owned, one per example). */
+typedef struct {
+  cheese_font_t *font;
+  cheese_state_t *clicks;
+  cheese_state_t *score;
+  cheese_state_t *autos;
+  cheese_anim_state_t anims; /**< Caller-owned channels; `"click/press"`
+                                squashes the click surface and lifts the score
+                                glyphs. */
+} example_clicker_t;
+
+//
+//
+//
+
+/**
+ * @brief Initialise a clicker from the persistent arena.
+ * @details Creates (or adopts) the namespaced state values and initialises the
+ * animation channels from @c persistent. Call once per example, before the
+ * first frame.
+ *
+ * @param c The clicker to initialise.
+ * @param persistent The persistent arena for the animation channels.
+ * @param store The example's state store.
+ * @param font The loaded font the app draws with.
+ *
+ * @pre @c c, @c persistent, @c store and @c font must be non-null.
+ */
+void clicker_init(example_clicker_t *c, arena_t *persistent,
+                  cheese_state_store_t *store, cheese_font_t *font);
+
+//
+//
+//
+
+/**
+ * @brief Advance the clicker's passive income by one frame.
+ * @details Adds the autoclickers' earnings for @c dt; a zero or negative delta
+ * is a no-op. Call once per frame before @ref clicker_draw.
+ *
+ * @param c The clicker to advance.
+ * @param dt The frame delta time in seconds.
+ *
+ * @pre @c c must be non-null.
+ */
+void clicker_tick(example_clicker_t *c, f32 dt);
+
+//
+//
+//
+
+/**
+ * @brief Draw one clicker frame.
+ * @details Must run between `cheese_begin` and `cheese_end`. Applies the dark
+ * palette when the backend applied none, then draws the title, score, rate and
+ * the three buttons from the current logical window size.
+ *
+ * @param cheese The frame's cheese context.
+ * @param c The clicker to draw.
+ *
+ * @pre @c cheese and @c c must be non-null, and a frame must be open.
+ */
+void clicker_draw(cheese_t *cheese, example_clicker_t *c);
+
+//
+//
+//
+
+/**
+ * @brief App-seam wrapper: allocate and initialise a clicker.
+ * @details Allocates the clicker zeroed from @c persistent and runs
+ * @ref clicker_init, so the registry can own a state it does not know the type
+ * of.
+ *
+ * @param store The example's state store.
+ * @param persistent The persistent arena for the clicker.
+ * @param font The loaded font the app draws with.
+ *
+ * @return The initialised clicker, or `null` when the allocation fails.
+ */
+void *clicker_app_init(cheese_state_store_t *store, arena_t *persistent,
+                       cheese_font_t *font);
+
+//
+//
+//
+
+/**
+ * @brief App-seam wrapper: advance a clicker from a type-erased state.
+ * @details Casts @c state back to `example_clicker_t *` and calls
+ * @ref clicker_tick.
+ *
+ * @param state The clicker returned by @ref clicker_app_init.
+ * @param dt The frame delta time in seconds.
+ */
+void clicker_app_tick(void *state, f32 dt);
+
+//
+//
+//
+
+/**
+ * @brief App-seam wrapper: draw a clicker from a type-erased state.
+ * @details Casts @c state back to `example_clicker_t *` and calls
+ * @ref clicker_draw.
+ *
+ * @param cheese The frame's cheese context.
+ * @param state The clicker returned by @ref clicker_app_init.
+ */
+void clicker_app_draw(cheese_t *cheese, void *state);
+
+#endif // !EXAMPLES_APPS_CLICKER_H

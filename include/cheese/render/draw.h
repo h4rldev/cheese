@@ -420,6 +420,25 @@ void cheese_update_texture_region(cheese_t *cheese, u32 texture_id, i32 x,
 //
 
 /**
+ * @brief Choose how a texture is sampled when it is drawn scaled.
+ * @details POINT keeps pixel art crisp; LINEAR smooths a scaled photo or
+ * bitmap. A backend without this seam keeps its own default (butter and the
+ * SDL backends already sample uploaded textures with POINT). Font atlases are
+ * requested as LINEAR by the text path, so text stays smooth on backends that
+ * support it.
+ *
+ * @param cheese The cheese context.
+ * @param texture The texture to retune; an id of 0 is a no-op.
+ * @param filter The sampling filter.
+ */
+void cheese_texture_set_filter(cheese_t *cheese, cheese_texture_t texture,
+                               cheese_texture_filter_t filter);
+
+//
+//
+//
+
+/**
  * @brief Release a texture returned by @ref cheese_texture_upload.
  *
  * @param cheese The cheese context.

@@ -5,9 +5,9 @@
  * @brief One self-contained example app.
  * @details An app owns its persistent state and draws one full frame between
  * `cheese_begin` and `cheese_end`; it never touches the window, the renderer,
- * input or the main loop. The backend examples pick one by name
- * (`CHEESE_APP`, default `gallery`) and drive it through these hooks, so every
- * app runs on every renderer.
+ * input or the main loop. The backend examples pick one by name, either baked
+ * in at build time (`-DCHEESE_APP_DEFAULT`) or overridden with `CHEESE_APP`, so
+ * every app runs on every renderer as its own executable.
  */
 
 /***********************************/
@@ -29,12 +29,13 @@ typedef struct {
 /**
  * @brief Find an example app by name.
  * @details Names are matched exactly; the registry order is the order apps are
- * listed in `apps.c`.
+ * listed in `apps.c`. A backend binary bakes its default app in at build time
+ * (`-DCHEESE_APP_DEFAULT=<name>`), so a `clicker-sdl3` build runs the clicker
+ * without any environment variable.
  *
- * @param name The `CHEESE_APP` name, or `null` for the default.
+ * @param name The `CHEESE_APP` name, or `null` for the build's default app.
  *
- * @return The named app, or the first registered app when `name` is `null` or
- * unknown.
+ * @return The named app, or the first registered app when `name` is unknown.
  */
 const example_app_t *example_app_find(const cstr *name);
 

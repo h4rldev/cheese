@@ -1265,6 +1265,16 @@ cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
   return texture;
 }
 
+void cheese_texture_set_filter(cheese_t *cheese, cheese_texture_t texture,
+                               cheese_texture_filter_t filter) {
+  if (!cheese || !texture.id || !cheese->renderer ||
+      !cheese->renderer->set_texture_filter)
+    return;
+
+  cheese->renderer->set_texture_filter(cheese->renderer->userdata, texture.id,
+                                       filter);
+}
+
 void cheese_texture_destroy(cheese_t *cheese, cheese_texture_t texture) {
   if (!cheese || !texture.id || !cheese->renderer ||
       !cheese->renderer->delete_texture)

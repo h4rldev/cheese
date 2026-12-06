@@ -19,7 +19,7 @@ static b32 cheese_role_is_focusable(cheese_role_t role) {
   case CHEESE_ROLE_CHECKBOX:
   case CHEESE_ROLE_RADIO:
   case CHEESE_ROLE_SLIDER:
-  case CHEESE_ROLE_SCROLLBAR:
+  case CHEESE_ROLE_LIST_ITEM:
   case CHEESE_ROLE_TAB:
   case CHEESE_ROLE_TEXT_INPUT:
     return true;

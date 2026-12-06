@@ -472,19 +472,6 @@ int main(int argc, char **argv) {
       cheese_font_prepare_text(font, example.commit, example.commit_len,
                                content_scale);
 
-    static i32 last_pw, last_ph, last_lw, last_lh;
-    i32 pw = 0, ph = 0, lw = 0, lh = 0;
-    SDL_GetWindowSizeInPixels(window, &pw, &ph);
-    SDL_GetWindowSize(window, &lw, &lh);
-    if (pw != last_pw || ph != last_ph || lw != last_lw || lh != last_lh) {
-      cheese_log_info("window pixels %dx%d logical %dx%d display scale %.3f",
-                      pw, ph, lw, lh, SDL_GetWindowDisplayScale(window));
-      last_pw = pw;
-      last_ph = ph;
-      last_lw = lw;
-      last_lh = lh;
-    }
-
     cheese_input_t input = example_input(&example, window);
     cheese_input(&cheese, input);
 

@@ -1,5 +1,8 @@
 /***********************************/
 
+#include <stdio.h>
+#include <string.h>
+
 #include <htils/basictypes.h>
 
 #include <cheese/log.h>
@@ -19,6 +22,7 @@
 #include <cheese/render/font.h>
 
 #include <cheese/widgets/list.h>
+#include <cheese/widgets/widget.h>
 
 /***********************************/
 
@@ -142,9 +146,10 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
       last = (i32)count;
   }
 
-  b32 clicked =
-      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
   i32 result = -1;
+
+  const cstr *base =
+      semantics.key ? semantics.key : (semantics.name ? semantics.name : "row");
 
   for (i32 i = first; i < last; i++) {
     f32 ry;
@@ -156,13 +161,37 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
       ry = y - scroll + (f32)i * row_height;
       rh = row_height;
     }
-    b32 row_hovered = over && mouse_y >= ry && mouse_y <= ry + rh;
+
+    u32 key_len = (u32)strlen(base) + 16;
+    cstr *key = arena_alloc(cheese->frame_arena, cstr, key_len);
+    snprintf(key, key_len, "%s#%d", base, i);
+
+    cheese_semantics_t row_sem = semantics;
+    row_sem.key = key;
+
+    cheese_widget_t row_widget;
+    cheese_widget_begin(cheese, row_sem, CHEESE_ROLE_LIST_ITEM, x, ry, w, rh,
+                        &row_widget);
+
     cheese_rect_t row = {(i32)x, (i32)ry, (u32)w, (u32)rh};
-
     if (draw_item)
-      draw_item(cheese, i, row, row_hovered, userdata);
+      draw_item(cheese, i, row, row_widget.hovered, userdata);
 
-    if (row_hovered && clicked)
+    if (row_widget.focused) {
+      f32 off = cheese_style_prop_get_f32(
+          &style, cheese->core_props.focus_ring_offset, 0.0f);
+      f32 ring_w = cheese_style_prop_get_f32(
+          &style, cheese->core_props.focus_ring_width, 0.0f);
+      f32 inset = (off > 0.0f ? off : 0.0f) + (ring_w > 0.0f ? ring_w : 0.0f);
+      if (inset * 2.0f < w && inset * 2.0f < rh)
+        cheese_draw_focus_ring(cheese, &style, x + inset, ry + inset,
+                               w - inset * 2.0f, rh - inset * 2.0f);
+    }
+
+    cheese_widget_emit(cheese, row_sem, CHEESE_ROLE_LIST_ITEM, semantics.name,
+                       null, 0, &row_widget);
+
+    if (cheese_widget_activated(cheese, &row_widget))
       result = i;
   }
 

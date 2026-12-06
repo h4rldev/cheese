@@ -211,6 +211,21 @@ int main(void) {
            key_event(CHEESE_KEY_ESCAPE, 0, 0), "e");
   assert(cheese.edit_id == 0 && "escape leaves edit mode");
 
+  edit_key(&cheese, frame, etext, &est, CHEESE_TEXT_INPUT_LINE,
+           key_event(CHEESE_KEY_ENTER, 0, 0), "e");
+  assert(cheese.edit_id == eid && "enter restarts editing");
+
+  edit_key(&cheese, frame, etext, &est, CHEESE_TEXT_INPUT_LINE,
+           (cheese_input_t){.mouse_x = 1000.0f,
+                            .mouse_y = 1000.0f,
+                            .mouse_buttons = CHEESE_MOUSE_LEFT},
+           "e");
+  assert(cheese.focus_id == 0 && cheese.edit_id == 0 &&
+         "a press outside the field clears its focus");
+
+  edit_key(&cheese, frame, etext, &est, CHEESE_TEXT_INPUT_LINE,
+           (cheese_input_t){.mouse_x = 1000.0f, .mouse_y = 1000.0f}, "e");
+
   cheese_state_t *wtext =
       cheese_state_str(cheese.store, "wtext", "hello world");
   cheese_text_input_t wst = {0};

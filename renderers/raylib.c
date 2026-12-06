@@ -138,6 +138,23 @@ static void raylib_emit_glyph(void *userdata, const cheese_glyph_quad_t *quad) {
   if (!entry)
     return;
 
+  if (getenv("CHEESE_GLYPH_TRACE")) {
+    static u32 traced;
+    static b32 dumped;
+    if (!dumped && quad->h > 30.0f) {
+      Image img = LoadImageFromTexture(entry->texture);
+      ExportImage(img, "/tmp/glyph_atlas.png");
+      UnloadImage(img);
+      dumped = true;
+    }
+    if (traced++ < 8192)
+      fprintf(stderr,
+              "glyph tex=%u atlas=%ux%u quad=%.2f,%.2f %.2fx%.2f "
+              "uv=%.6f,%.6f-%.6f,%.6f\n",
+              quad->texture_id, entry->width, entry->height, quad->x, quad->y,
+              quad->w, quad->h, quad->u0, quad->v0, quad->u1, quad->v1);
+  }
+
   f32 tw = (f32)entry->width;
   f32 th = (f32)entry->height;
   Rectangle source = {
@@ -1137,8 +1154,8 @@ static i32 raylib_create_texture(void *userdata, u32 width, u32 height,
     cheese_log_error("raylib: failed to upload texture %ux%u", width, height);
     return 0;
   }
-  SetTextureFilter(texture, TEXTURE_FILTER_POINT);
 
+  SetTextureFilter(texture, TEXTURE_FILTER_POINT);
   if (renderer->texture_count >= renderer->texture_cap) {
     u32 cap = renderer->texture_cap ? renderer->texture_cap * 2 : 16;
     raylib_texture_t *grown =
@@ -1165,6 +1182,7 @@ static void raylib_delete_texture(void *userdata, u32 texture_id) {
   for (u32 i = 0; i < renderer->texture_count; i++) {
     if ((u32)renderer->textures[i].id != texture_id)
       continue;
+    rlDrawRenderBatchActive();
     UnloadTexture(renderer->textures[i].texture);
     renderer->textures[i] = renderer->textures[--renderer->texture_count];
     return;
@@ -1186,6 +1204,22 @@ static void raylib_update_texture_region(void *userdata, u32 texture_id, i32 x,
 
   UpdateTextureRec(entry->texture, (Rectangle){(f32)x, (f32)y, (f32)w, (f32)h},
                    data);
+}
+
+//
+//
+//
+
+static void raylib_set_texture_filter(void *userdata, u32 texture_id,
+                                      cheese_texture_filter_t filter) {
+  raylib_renderer_t *renderer = (raylib_renderer_t *)userdata;
+  raylib_texture_t *entry = raylib_find_texture(renderer, texture_id);
+  if (!entry)
+    return;
+
+  SetTextureFilter(entry->texture, filter == CHEESE_TEXTURE_FILTER_LINEAR
+                                       ? TEXTURE_FILTER_BILINEAR
+                                       : TEXTURE_FILTER_POINT);
 }
 
 //
@@ -1228,6 +1262,7 @@ cheese_renderer_t cheese_create_raylib_renderer(arena_t *arena) {
   result.push_clip_rounded = raylib_push_clip_rounded;
   result.pop_clip = raylib_pop_clip;
   result.create_texture = raylib_create_texture;
+  result.set_texture_filter = raylib_set_texture_filter;
   result.delete_texture = raylib_delete_texture;
   result.update_texture_region = raylib_update_texture_region;
 

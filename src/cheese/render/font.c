@@ -528,6 +528,10 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
     return false;
   }
 
+  if (renderer->set_texture_filter)
+    renderer->set_texture_filter(renderer->userdata, (u32)texture_id,
+                                 CHEESE_TEXTURE_FILTER_LINEAR);
+
   variant->free_rects = null;
   da_new(variant->arena, variant->free_rects, 16);
   for (u32 i = 0; i < skyline_len; i++) {
@@ -1415,7 +1419,7 @@ b32 cheese_font_system_init(void) {
     return true;
 
   ft_error_t error;
-  ft_uint_t sdf_spread = 2;
+  ft_uint_t sdf_spread = 8;
 
   if ((error = FT_Init_FreeType(&g_ft_library)) != 0) {
     cheese_log_error("Failed to initialize FreeType: %s",

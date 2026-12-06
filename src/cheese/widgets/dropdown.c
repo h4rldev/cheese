@@ -189,6 +189,20 @@ i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
                                 cheese_val_str(label), font, 0, 0, 0);
   cheese_pop_scope(cheese);
 
+  if (cheese->renderer->draw_line) {
+    cheese_style_t trigger;
+    cheese_style_resolve_scoped(cheese, &trigger, CHEESE_ROLE_DROPDOWN, classes,
+                                null);
+    cheese_color_t ink = trigger.text_color;
+    if ((ink >> 24) != 0) {
+      f32 cx = x + w - 14.0f;
+      f32 cy = y + h * 0.5f;
+      f32 d = state->open ? -3.0f : 3.0f;
+      cheese_draw_line(cheese, cx - 4.0f, cy - d, cx, cy + d, 1.5f, ink);
+      cheese_draw_line(cheese, cx, cy + d, cx + 4.0f, cy - d, 1.5f, ink);
+    }
+  }
+
   if (clicks & CHEESE_BUTTON_CLICK_LEFT) {
     if (state->open) {
       cheese_popup_close(state);

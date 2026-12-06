@@ -258,6 +258,16 @@ typedef enum {
 //
 //
 
+/** @brief How a texture is sampled when it is drawn scaled. */
+typedef enum {
+  CHEESE_TEXTURE_FILTER_POINT,
+  CHEESE_TEXTURE_FILTER_LINEAR,
+} cheese_texture_filter_t;
+
+//
+//
+//
+
 /** @brief A renderer texture handle plus its pixel size (0 id = none). */
 typedef struct {
   u32 id;
@@ -411,6 +421,10 @@ struct cheese_renderer {
 
   i32 (*create_texture)(void *userdata, u32 width, u32 height,
                         cheese_texture_format_t format, const u8 *data);
+  void (*set_texture_filter)(
+      void *userdata, u32 texture_id,
+      cheese_texture_filter_t
+          filter); /**< Optional; null keeps the backend's default. */
   void (*delete_texture)(void *userdata, u32 texture_id);
   void (*update_texture_region)(void *userdata, u32 texture_id, i32 x, i32 y,
                                 u32 w, u32 h, const void *data, u64 data_size);
@@ -555,6 +569,7 @@ typedef enum {
   CHEESE_ROLE_IMAGE,
   CHEESE_ROLE_DROPDOWN,
   CHEESE_ROLE_LIST,
+  CHEESE_ROLE_LIST_ITEM,
   CHEESE_ROLE_SCROLL,
   CHEESE_ROLE_MAX,
 } cheese_role_t;

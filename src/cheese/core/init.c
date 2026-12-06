@@ -28,32 +28,39 @@
 /***********************************/
 
 static void cheese_edit_prune(cheese_t *cheese) {
-  if (!cheese || !cheese->edit_id)
+  if (!cheese)
     return;
+
+  u32 pressed =
+      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
+  if (!pressed)
+    return;
+
+  if (!cheese->focus_id) {
+    cheese->edit_id = 0;
+    return;
+  }
 
   cheese_semantics_node_t *node = null;
   for (u64 i = 0; i < cheese_semantics_count(cheese); i++) {
     cheese_semantics_node_t *n = cheese_semantics_at(cheese, i);
-    if (n->id == cheese->edit_id) {
+    if (n->id == cheese->focus_id) {
       node = n;
       break;
     }
   }
 
-  if (!node || cheese->edit_id != cheese->focus_id) {
-    cheese->edit_id = 0;
-    return;
-  }
-
-  u32 pressed =
-      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
-  if (pressed) {
+  b32 inside = false;
+  if (node) {
     cheese_rect_t b = node->bounds;
-    b32 inside =
+    inside =
         cheese->mouse_x >= (f32)b.x && cheese->mouse_x <= (f32)b.x + (f32)b.w &&
         cheese->mouse_y >= (f32)b.y && cheese->mouse_y <= (f32)b.y + (f32)b.h;
-    if (!inside)
-      cheese->edit_id = 0;
+  }
+
+  if (!inside) {
+    cheese->edit_id = 0;
+    cheese->focus_id = 0;
   }
 }
 

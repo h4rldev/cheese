@@ -16,7 +16,7 @@
 
 #include <renderers/sdl3.h>
 
-#include "../examples/apps/gallery.h"
+#include "../examples/apps/app.h"
 
 /***********************************/
 
@@ -26,13 +26,14 @@
 #define GOLDEN_FRAMES 3
 #define GOLDEN_MOUSE (-1000.0f)
 
-typedef void (*golden_scene_fn)(cheese_t *cheese, example_gallery_t *gallery);
+typedef void (*golden_custom_fn)(cheese_t *cheese, cheese_font_t *font);
 
 typedef struct {
   const cstr *name;
   i32 width;
   i32 height;
-  golden_scene_fn draw;
+  const cstr *app; /**< Registered app to drive, or null for @c custom. */
+  golden_custom_fn custom; /**< Custom scene, used when @c app is null. */
 } golden_scene_t;
 
 //
@@ -66,28 +67,14 @@ static void golden_path(cstr *out, u64 size, const cstr *leaf) {
 //
 
 /**
- * @brief Draw one gallery frame at the scene's size.
- *
- * @param cheese The cheese context.
- * @param gallery The gallery state, already initialised.
- */
-static void golden_gallery(cheese_t *cheese, example_gallery_t *gallery) {
-  gallery_draw(cheese, gallery);
-}
-
-//
-//
-//
-
-/**
  * @brief Draw a frame that exercises renderer paths the gallery does not:
  * gradients, shadows, dashed borders, a focus ring, a rounded clip and a
  * transform.
  *
  * @param cheese The cheese context.
- * @param gallery The gallery state (unused; supplies the font).
+ * @param font The font passed.
  */
-static void golden_primitives(cheese_t *cheese, example_gallery_t *gallery) {
+static void golden_primitives(cheese_t *cheese, cheese_font_t *font) {
   cheese_draw_rect(cheese, (cheese_corners_t){0}, 0, 0, 320, 260,
                    cheese_gradient_solid(cheese_color_hex(0xFF12121A)));
 
@@ -153,10 +140,10 @@ static void golden_primitives(cheese_t *cheese, example_gallery_t *gallery) {
   cheese_pop_transform(cheese);
   cheese_pop_transform(cheese);
 
-  if (gallery->font)
+  if (font)
     cheese_draw_text(cheese, 16, 240,
-                     string_from_cstr(cheese->frame_arena, "golden"),
-                     gallery->font, cheese_color_hex(0xFFE0E0E0), 1.0f);
+                     string_from_cstr(cheese->frame_arena, "golden"), font,
+                     cheese_color_hex(0xFFE0E0E0), 1.0f);
 }
 
 //
@@ -165,9 +152,13 @@ static void golden_primitives(cheese_t *cheese, example_gallery_t *gallery) {
 
 /** @brief The scenes the harness renders, in golden-file order. */
 static const golden_scene_t scenes[] = {
-    {"gallery_wide", 1000, 700, golden_gallery},
-    {"gallery_narrow", 533, 400, golden_gallery},
-    {"primitives", 320, 260, golden_primitives},
+    {"gallery_wide", 1000, 700, "gallery", null},
+    {"gallery_narrow", 533, 400, "gallery", null},
+    {"clicker", 640, 480, "clicker", null},
+    {"notes", 640, 480, "notes", null},
+    {"files", 1000, 700, "files", null},
+    {"settings", 720, 560, "settings", null},
+    {"primitives", 320, 260, null, golden_primitives},
 };
 
 //
@@ -256,6 +247,13 @@ static i32 golden_run(cheese_renderer_t *renderer) {
   i32 failures = 0;
   for (u32 i = 0; i < (u32)(sizeof(scenes) / sizeof(scenes[0])); i++) {
     const golden_scene_t *scene = &scenes[i];
+    const example_app_t *app = scene->app ? example_app_find(scene->app) : null;
+    if (scene->app && strcmp(app->name, scene->app) != 0) {
+      printf("golden: %s needs app '%s', which is not registered\n",
+             scene->name, scene->app);
+      failures++;
+      continue;
+    }
     SDL_Surface *surface = SDL_CreateSurface(scene->width, scene->height,
                                              SDL_PIXELFORMAT_ARGB8888);
     assert(surface);
@@ -271,8 +269,8 @@ static i32 golden_run(cheese_renderer_t *renderer) {
         renderer, scene_arena, string_from_cstr(scene_arena, GOLDEN_FONT), 20);
     assert(font);
 
-    example_gallery_t gallery = {0};
-    gallery_init(&gallery, cheese.store, scene_arena, font);
+    void *app_state = app ? app->init(cheese.store, scene_arena, font) : null;
+    assert(app_state || !app);
     for (u32 frame = 0; frame < GOLDEN_FRAMES; frame++) {
       cheese_input_t input = {
           .window_w = (f32)scene->width,
@@ -282,7 +280,13 @@ static i32 golden_run(cheese_renderer_t *renderer) {
           .mouse_y = GOLDEN_MOUSE,
       };
       cheese_begin(&cheese, frame_arena, font, renderer, input, 0.016f);
-      scene->draw(&cheese, &gallery);
+      if (app) {
+        if (app->tick)
+          app->tick(app_state, 0.016f);
+        app->draw(&cheese, app_state);
+      } else {
+        scene->custom(&cheese, font);
+      }
       cheese_end(&cheese);
       arena_clear(frame_arena);
     }
@@ -292,6 +296,9 @@ static i32 golden_run(cheese_renderer_t *renderer) {
     SDL_Surface *rendered = SDL_RenderReadPixels(sdl, null);
     assert(rendered);
     u64 hash = golden_hash(rendered);
+
+    if (app && app->destroy)
+      app->destroy(&cheese, app_state);
 
     cheese_font_destroy(renderer, font);
     arena_free(frame_arena);
@@ -353,6 +360,7 @@ int main(void) {
   i32 status = golden_run(&renderer);
 
   SDL_Quit();
+
   cheese_font_system_destroy();
   printf("golden: %s\n", status == 0 ? "ok" : "failed");
   return status;

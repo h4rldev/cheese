@@ -114,6 +114,20 @@ int main(void) {
   i32 clicked = frame(&cheese, arena, scroll, press);
   assert(clicked == 4 && "clicking a row returns its index");
 
+  cheese_input_t tab = {.key_event_count = 1};
+  tab.key_events[0] =
+      (cheese_key_event_t){.key = CHEESE_KEY_TAB, .codepoint = 0, .mods = 0};
+  frame(&cheese, arena, scroll, tab);
+  assert(cheese.focus_id != 0 && "tab focuses the first visible row");
+
+  u64 focused = cheese.focus_id;
+  cheese_input_t enter = {.key_event_count = 1};
+  enter.key_events[0] =
+      (cheese_key_event_t){.key = CHEESE_KEY_ENTER, .codepoint = 0, .mods = 0};
+  clicked = frame(&cheese, arena, scroll, enter);
+  assert(clicked == 3 && "enter activates the focused row");
+  assert(cheese.focus_id == focused && "focus stays on the row");
+
   cheese_state_set_f32(scroll, 1900.0f);
   cheese_input_t fling = {
       .mouse_x = 50.0f, .mouse_y = 30.0f, .scroll_y = -1.0f};

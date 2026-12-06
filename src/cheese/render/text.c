@@ -813,6 +813,9 @@ u32 cheese_text_layout_caret_at(const cheese_text_layout_t *layout, u32 line,
   }
 
   if (!pick) {
+    if (l->visual_count == 0 || !layout->visuals)
+      return l->start;
+
     const cheese_text_visual_t *first = &layout->visuals[l->visual_start];
     const cheese_text_visual_t *last =
         &layout->visuals[l->visual_start + l->visual_count - 1];

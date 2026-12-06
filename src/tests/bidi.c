@@ -358,6 +358,11 @@ int main(void) {
         &g_renderer, font_arena, string_from_cstr(font_arena, path), 20);
 
     if (font) {
+      cheese_text_layout_t *empty_layout = cheese_text_layout(
+          &cheese, font, "", 0, 0.0f, CHEESE_TEXT_DIRECTION_AUTO);
+      assert(cheese_text_layout_caret_at(empty_layout, 0, 4.0f) == 0 &&
+             "an empty line places the caret at its start");
+
       const cstr *hebrew = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D";
       const cstr *mixed_rtl = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D"
                               " abc";
