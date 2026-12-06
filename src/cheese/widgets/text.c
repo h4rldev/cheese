@@ -749,37 +749,76 @@ static f32 cheese_text_byte_x(const cheese_text_draw_t *draw, u32 line,
 //
 
 /**
+ * @brief Scroll a field's horizontal offset by this frame's wheel input.
+ * @details Mirrors @ref cheese_scroll_wheel for the field's own @c scroll_x,
+ * which is a plain float rather than a bound value, so a horizontal notch
+ * moves the view and is consumed. A move records @c h_scrolled so the caret
+ * follow does not undo it until the caret itself moves.
+ *
+ * @param cheese The cheese context.
+ * @param state The field state.
+ * @param max The largest horizontal offset the content allows; negative counts
+ * as 0.
+ * @param step How far one wheel notch moves the view, in logical pixels.
+ */
+static void cheese_text_wheel_x(cheese_t *cheese, cheese_text_input_t *state,
+                                f32 max, f32 step) {
+  if (cheese->wheel_consumed || cheese->scroll_x == 0.0f || max <= 0.0f)
+    return;
+
+  f32 wanted = state->scroll_x + cheese->scroll_x * step;
+  f32 desired = min(max, max(0.0f, wanted));
+  if (desired != state->scroll_x) {
+    state->scroll_x = desired;
+    state->h_scrolled = true;
+    cheese->wheel_consumed = true;
+  }
+}
+
+//
+//
+//
+
+/**
  * @brief Keep the caret and visible line window inside the scrolled view.
  *
  * @param draw The text draw state.
  */
 static void cheese_text_fit_scroll(cheese_text_draw_t *draw) {
   if (draw->state && !draw->wrap) {
-    const cheese_text_line_t *line = &draw->lines[draw->caret_line];
+    if (!draw->state->h_scrolled) {
+      const cheese_text_line_t *line = &draw->lines[draw->caret_line];
 
-    f32 caret_px =
-        draw->layout ? cheese_text_layout_caret_x(
-                           draw->layout, draw->caret_line, draw->caret_b)
-                     : cheese_text_prefix_w(draw->font, draw->cur + line->start,
-                                            draw->caret_b - line->start);
-    f32 line_w = draw->layout
-                     ? line->width
-                     : cheese_text_prefix_w(draw->font, draw->cur + line->start,
-                                            line->end - line->start);
+      f32 caret_px =
+          draw->layout
+              ? cheese_text_layout_caret_x(draw->layout, draw->caret_line,
+                                           draw->caret_b)
+              : cheese_text_prefix_w(draw->font, draw->cur + line->start,
+                                     draw->caret_b - line->start);
+      f32 line_w = draw->layout ? line->width
+                                : cheese_text_prefix_w(draw->font,
+                                                       draw->cur + line->start,
+                                                       line->end - line->start);
 
-    if (caret_px - draw->state->scroll_x > draw->inner_w)
-      draw->state->scroll_x = caret_px - draw->inner_w;
+      if (caret_px - draw->state->scroll_x > draw->inner_w)
+        draw->state->scroll_x = caret_px - draw->inner_w;
 
-    if (caret_px - draw->state->scroll_x < 0.0f)
-      draw->state->scroll_x = caret_px;
+      if (caret_px - draw->state->scroll_x < 0.0f)
+        draw->state->scroll_x = caret_px;
 
-    if (draw->state->scroll_x < 0.0f)
-      draw->state->scroll_x = 0.0f;
+      if (line_w <= draw->inner_w)
+        draw->state->scroll_x = 0.0f;
+    }
 
-    if (line_w <= draw->inner_w)
-      draw->state->scroll_x = 0.0f;
-
+    f32 max_x =
+        draw->layout ? max(0.0f, draw->layout->width - draw->inner_w) : 0.0f;
+    draw->state->scroll_x = min(max(0.0f, draw->state->scroll_x), max_x);
     draw->scroll_x = draw->state->scroll_x;
+  }
+
+  if (draw->state) {
+    draw->state->content_w = draw->layout ? draw->layout->width : 0.0f;
+    draw->state->viewport_w = draw->inner_w;
   }
 
   if (draw->state && draw->multiline) {
@@ -1185,6 +1224,42 @@ static void cheese_text_draw_preedit(const cheese_text_draw_t *draw) {
 //
 //
 
+/**
+ * @brief Resolve the string a field lays out, hit-tests and draws.
+ *
+ * @details A masked field displays one `*` per codepoint so the caret, hit test
+ * and selection all use the masked widths; every other field displays its
+ * buffer verbatim.
+ *
+ * @param cheese The frame context that owns the display string.
+ * @param text The field buffer.
+ * @param len The buffer length in bytes.
+ * @param masked True to mask one `*` per codepoint.
+ * @param out_len Receives the display string length in bytes.
+ *
+ * @return The display string, valid for the rest of the frame.
+ */
+
+static const cstr *cheese_text_shown(cheese_t *cheese, const cstr *text,
+                                     u32 len, b32 masked, u32 *out_len) {
+  if (!masked) {
+    *out_len = len;
+    return text;
+  }
+
+  u32 n = (u32)cheese_utf8_count(text, len);
+  cstr *mask = arena_alloc_zeroed(cheese->frame_arena, cstr, n + 1);
+  for (u32 c = 0; c < n; c++)
+    mask[c] = '*';
+
+  *out_len = n;
+  return mask;
+}
+
+//
+//
+//
+
 b32 cheese_text_edit_copy(cheese_t *cheese, const cheese_text_input_t *state,
                           const cstr *buf) {
   if (!cheese || !state || !buf)
@@ -1533,6 +1608,11 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   b32 multiline = variant != CHEESE_TEXT_INPUT_LINE;
   b32 wrap = variant == CHEESE_TEXT_INPUT_WRAP;
 
+  // A wrapped field has no horizontal scroll. Clear an offset left over from a
+  // no-wrap field sharing this state before the click mapping reads it.
+  if (state && wrap)
+    state->scroll_x = 0.0f;
+
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_TEXT_INPUT, classes,
                               null);
@@ -1605,17 +1685,9 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   // Masked fields lay out and draw one '*' per codepoint, so the caret, hit
   // test and selection all use the masked widths.
-  const cstr *shown = cur;
   u32 shown_len = len;
-  if (state && state->masked) {
-    u32 n = (u32)cheese_utf8_count(cur, len);
-    cstr *mask = arena_alloc_zeroed(cheese->frame_arena, cstr, n + 1);
-    for (u32 c = 0; c < n; c++)
-      mask[c] = '*';
-    mask[n] = '\0';
-    shown = mask;
-    shown_len = n;
-  }
+  const cstr *shown =
+      cheese_text_shown(cheese, cur, len, state && state->masked, &shown_len);
 
   if (font) {
     layout = cheese_text_layout(
@@ -1636,6 +1708,13 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
                         line_height * 3.0f);
     scroll_y = cheese_scroll_offset(scroll, max_scroll);
     scroll_in = scroll_y;
+  }
+
+  if (state && !wrap && hovered && layout) {
+    // shortcut: one wheel gesture drives one axis; a diagonal notch takes the
+    // vertical first.
+    f32 max_x = max(0.0f, layout->width - inner_w);
+    cheese_text_wheel_x(cheese, state, max_x, inner_w * 0.25f);
   }
 
   if (state && hovered &&
@@ -1737,8 +1816,11 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
     else if (cheese_key_pressed(cheese, CHEESE_KEY_PAGE_UP))
       scroll_y -= (f32)page_lines * line_height;
   }
-
   b32 follow = state && state->caret != state->last_caret;
+  if (follow)
+    state->h_scrolled = false;
+  else if (state && !wrap && state->scroll_x != state->last_scroll_x)
+    state->h_scrolled = true;
   if (font && (changed || follow))
     cheese_font_shape_cache_clear(font);
 
@@ -1766,6 +1848,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   if (font) {
     if (changed) {
+      shown = cheese_text_shown(cheese, cur, len, state && state->masked,
+                                &shown_len);
       layout = cheese_text_layout(
           cheese, font, shown, shown_len, wrap ? inner_w : 0.0f,
           cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
@@ -1882,8 +1966,10 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
       cheese_pop_clip(cheese);
   }
 
-  if (state)
+  if (state) {
     state->last_caret = state->caret;
+    state->last_scroll_x = state->scroll_x;
+  }
 
   if (multiline && scroll_y != scroll_in)
     cheese_value_set_f32(scroll, scroll_y);

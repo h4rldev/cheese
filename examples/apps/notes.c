@@ -373,6 +373,15 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
                        note->body_state.viewport_h, note->body_state.content_h,
                        CHEESE_SCROLLBAR_VERTICAL);
 
+    if (note->body_state.content_w > note->body_state.viewport_w + 0.5f)
+      note->body_state.scroll_x = cheese_scrollbar(
+          cheese, "note-bar", (cheese_semantics_t){.name = "body hbar"},
+          ex + bar_gap, y + body_h - bar_w - bar_gap,
+          ew - bar_w - bar_gap * 2.0f, bar_w,
+          cheese_val_f32(note->body_state.scroll_x),
+          note->body_state.viewport_w, note->body_state.content_w,
+          CHEESE_SCROLLBAR_HORIZONTAL);
+
     cheese_pop_style(cheese);
     y += body_h + 10.0f;
 

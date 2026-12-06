@@ -1908,10 +1908,15 @@ typedef struct {
   i32 caret;                   /** < caret position, in codepoints. */
   cheese_text_select_t select; /** < selection span and pointer gestures. */
   f32 scroll_x;                /** < horizontal scroll offset, in pixels. */
-  i32 last_caret; /** < caret the viewport last followed (internal). */
-
-  f32 content_h;  /** < out: the wrapped text height, in pixels. */
-  f32 viewport_h; /** < out: the field's inner (clip) height, in pixels. */
+  i32 last_caret;    /** < caret the viewport last followed (internal). */
+  b32 h_scrolled;    /** < set while the wheel owns the horizontal offset; the
+                        caret follow resumes when the caret moves. */
+  f32 last_scroll_x; /** < horizontal offset this field last published
+                        (internal). */
+  f32 content_h;     /** < out: the wrapped text height, in pixels. */
+  f32 viewport_h;    /** < out: the field's inner (clip) height, in pixels. */
+  f32 content_w;     /** < out: the widest line width, in pixels. */
+  f32 viewport_w;    /** < out: the field's inner (clip) width, in pixels. */
 
   arena_t
       *undo_arena; /** < caller-owned snapshot storage (null disables undo). */

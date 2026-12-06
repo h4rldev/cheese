@@ -178,6 +178,75 @@ int main(void) {
   assert(ml_state.content_h < wrap_state.content_h &&
          "without wrap the same text stays one line");
 
+  ml_state.caret = (i32)strlen(cheese_state_get_str(mtext));
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_text_input(
+      &cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f, cheese_val_state(mtext),
+      &ml_state, cheese_val_state(mscroll), CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(ml_state.scroll_x > 0.0f && "a long line scrolls horizontally");
+
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(mtext), &ml_state,
+                    cheese_val_state(mscroll), CHEESE_TEXT_INPUT_WRAP, font);
+  cheese_end(&cheese);
+  assert(ml_state.scroll_x == 0.0f &&
+         "switching to wrap drops the horizontal scroll");
+
+  /* Horizontal wheel: a notch moves the view, and a caret move takes it back.
+   */
+  cheese_state_t *hwtext =
+      cheese_state_str(cheese.store, "hw", cheese_state_get_str(text));
+  cheese_text_input_t hw = {0};
+  cheese_input_t h_inside = {.mouse_x = 5.0f, .mouse_y = 5.0f};
+  cheese_input_t h_wheel = {.mouse_x = 5.0f, .mouse_y = 5.0f, .scroll_x = 1.0f};
+
+  cheese_begin(&cheese, frame, font, &g_renderer, h_wheel, 0.016f);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(hwtext), &hw, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(hw.scroll_x > 0.0f && "a horizontal wheel notch scrolls the field");
+
+  f32 wheel_x = hw.scroll_x;
+  cheese_begin(&cheese, frame, font, &g_renderer, h_inside, 0.016f);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(hwtext), &hw, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(hw.scroll_x == wheel_x &&
+         "the wheel offset survives while the caret does not move");
+
+  hw.caret = (i32)strlen(cheese_state_get_str(hwtext));
+  cheese_begin(&cheese, frame, font, &g_renderer, h_inside, 0.016f);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(hwtext), &hw, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(hw.scroll_x != wheel_x &&
+         "moving the caret takes the horizontal offset back");
+
+  /* A scrollbar drag writes scroll_x from outside the field; the caret follow
+   * must keep it until the caret moves. */
+  f32 end_x = hw.scroll_x;
+  hw.scroll_x = 30.0f;
+  cheese_begin(&cheese, frame, font, &g_renderer, h_inside, 0.016f);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(hwtext), &hw, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(end_x > 30.0f && hw.scroll_x == 30.0f &&
+         "an externally set offset survives the caret follow");
+
+  hw.caret = 3;
+  cheese_begin(&cheese, frame, font, &g_renderer, h_inside, 0.016f);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(hwtext), &hw, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(hw.scroll_x < 30.0f && "the caret follow resumes after a caret move");
+
   u64 id = find_text_id(&cheese);
   assert(id != 0 && "the field emits a semantics node");
 
