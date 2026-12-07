@@ -8,8 +8,8 @@
     # bread.url = "path:/home/h4rl/projects/bread";
     butter.url = "git+https://codeberg.org/h4rl/butter";
     # butter.url = "path:/home/h4rl/projects/butter";
-    # conjure.url = "git+https://codeberg.org/h4rl/conjure";
-    conjure.url = "path:/home/h4rl/projects/conjure";
+    conjure.url = "git+https://codeberg.org/h4rl/conjure";
+    # conjure.url = "path:/home/h4rl/projects/conjure";
     htils.url = "github:h4rldev/htils";
   };
 

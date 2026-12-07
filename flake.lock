@@ -51,11 +51,11 @@
         "nixpkgs": "nixpkgs_12"
       },
       "locked": {
-        "lastModified": 1796016298,
-        "narHash": "sha256-Zn45oC0+2mtrN+g2/2t8CKxpWYXNVc5JTCPm6u0FzGs=",
+        "lastModified": 1796668463,
+        "narHash": "sha256-VHaHhDD6a8JZx0+bAhqb9Jr1xE0IS/RNE4gs8VgXZds=",
         "ref": "refs/heads/main",
-        "rev": "5143d3db146edad1606cb62f63e6058a9f62ac42",
-        "revCount": 75,
+        "rev": "10f13cce321f2c1e08fa5072cfc3f772269bf94d",
+        "revCount": 76,
         "type": "git",
         "url": "https://codeberg.org/h4rl/butter"
       },
@@ -177,14 +177,17 @@
         "nixpkgs": "nixpkgs_13"
       },
       "locked": {
-        "lastModified": 1796014405,
-        "narHash": "sha256-HzEcVzAGNfDyXtgbgixSpOy4A84aFj/xKoXdJB7B2Pg=",
-        "path": "/home/h4rl/projects/conjure",
-        "type": "path"
+        "lastModified": 1796014567,
+        "narHash": "sha256-yCisXHKjHoCUdysQzWEKYFrZlK0ff2s2AQFQJkxUmKM=",
+        "ref": "refs/heads/main",
+        "rev": "c9c90f46cb1df198546512097dd82c8313af19d1",
+        "revCount": 85,
+        "type": "git",
+        "url": "https://codeberg.org/h4rl/conjure"
       },
       "original": {
-        "path": "/home/h4rl/projects/conjure",
-        "type": "path"
+        "type": "git",
+        "url": "https://codeberg.org/h4rl/conjure"
       }
     },
     "conjure_8": {
@@ -479,11 +482,11 @@
     },
     "nixpkgs_12": {
       "locked": {
-        "lastModified": 1795911899,
-        "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
+        "lastModified": 1796087880,
+        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "e713fda5ec9fad59317d86214b1ee646a11896ea",
+        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
         "type": "github"
       },
       "original": {
@@ -543,11 +546,11 @@
     },
     "nixpkgs_16": {
       "locked": {
-        "lastModified": 1795911899,
-        "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
+        "lastModified": 1796087880,
+        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "e713fda5ec9fad59317d86214b1ee646a11896ea",
+        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
         "type": "github"
       },
       "original": {
