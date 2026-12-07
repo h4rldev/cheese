@@ -77,11 +77,11 @@ void cheese_scroll_wheel(cheese_t *cheese, cheese_value_t x, cheese_value_t y,
  * @brief The wheel distance a view's clamp blocked this frame.
  * @details Frame state, reset every @ref cheese_begin. When this frame's wheel
  * input could not move a view because it already sat at its start or its end,
- * the blocked distance is reported here — signed logical pixels, positive past the
- * end, negative past the start — so a consumer can paint an overscroll hint.
- * The hint itself is consumer-owned; the core only reports the distance. A view
- * further out that takes the notch in the same frame overwrites its axes, so
- * only an overscroll at the outermost view survives to the end of the frame.
+ * the blocked distance is reported here as signed logical pixels: positive
+ * past the end, negative past the start. The hint itself is consumer-owned,
+ * and the core only reports the distance. A view further out that takes the
+ * notch in the same frame overwrites its axes, so only an overscroll at the
+ * outermost view survives to the end of the frame.
  *
  * @param cheese The cheese context; null reports 0.
  * @param offset The binding the caller owns, matched by identity.

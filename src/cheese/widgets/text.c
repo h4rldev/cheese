@@ -859,7 +859,7 @@ static void cheese_text_fit_scroll(cheese_text_draw_t *draw) {
  *
  * @param draw The text draw state; its line range is updated in place.
  *
- * @pre @p draw has a valid @c line_count, @c line_height, @c scroll_y and @c
+ * @pre @p draw has a valid @c line_count, @c line_height, @c scroll_y, and @c
  * inner_h.
  */
 static void cheese_text_visible_lines(cheese_text_draw_t *draw) {
@@ -1684,7 +1684,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   cheese_text_layout_t *layout = null;
 
   // Masked fields lay out and draw one '*' per codepoint, so the caret, hit
-  // test and selection all use the masked widths.
+  // test, and selection all use the masked widths.
   u32 shown_len = len;
   const cstr *shown =
       cheese_text_shown(cheese, cur, len, state && state->masked, &shown_len);

@@ -206,7 +206,7 @@ static b32 cheese_selection_hit(const cheese_t *cheese, u32 *out_run) {
 /**
  * @brief Whether the pointer is inside the selectable block around a run.
  * @details Unions the boxes of every run whose line touches the block
- * vertically, so a wrapped paragraph, a table row or a labelled group is one
+ * vertically, so a wrapped paragraph, a table row, or a labelled group is one
  * block, then allows a press within @ref CHEESE_SELECTION_PRESS_LINES line
  * heights of that block. A ragged last line therefore still lets a press land
  * in the space past its end and a card's padding works, while a press across
@@ -406,6 +406,18 @@ static u32 cheese_selection_ctx_caret(void *userdata, u32 line, f32 x) {
 //
 //
 
+/**
+ * @brief Move a flat byte offset by one unit over the flattened run buffer.
+ * @details Word steps walk the shared word helpers; a line step crosses into
+ * the next or previous run, since the flat buffer joins runs with a newline.
+ *
+ * @param userdata The @c cheese_selection_ctx_t.
+ * @param offset The flat byte offset to move from.
+ * @param direction Negative to move back, positive to move forward.
+ * @param unit The unit to step by.
+ *
+ * @return The resulting flat byte offset.
+ */
 static u32 cheese_selection_ctx_move(void *userdata, u32 offset, i32 direction,
                                      cheese_text_unit_t unit) {
   cheese_selection_ctx_t *ctx = userdata;

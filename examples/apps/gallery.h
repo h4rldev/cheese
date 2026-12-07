@@ -20,7 +20,7 @@
  * progress, LINE + WRAP text, dropdown (overlay core), tabs + image content
  * (composition), a table header + resizable playlist columns, virtualized list
  * with drag-reorder and FLIP, border styles and painters, the toast pattern,
- * tooltips and a context menu.
+ * tooltips, and a context menu.
  */
 
 /***********************************/
@@ -117,7 +117,7 @@ typedef struct {
  * @param persistent The persistent arena for every gallery-owned value.
  * @param font The loaded font the widgets draw with.
  *
- * @pre @c g, @c store, @c persistent and @c font must be non-null.
+ * @pre @c g, @c store, @c persistent, and @c font must be non-null.
  */
 void gallery_init(example_gallery_t *g, cheese_state_store_t *store,
                   arena_t *persistent, cheese_font_t *font);

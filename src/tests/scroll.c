@@ -126,7 +126,7 @@ static f32 hold(cheese_t *cheese, cheese_value_t offset, f32 current,
 /**
  * @brief Start one empty frame so the frame-scoped wheel state resets.
  *
- * @details The wheel is frame state — @ref cheese_end clears it — so tests
+ * @details The wheel is frame state, cleared by @ref cheese_end, so tests
  * call the scroll helpers between @ref cheese_begin and @ref cheese_end.
  *
  * @param cheese The cheese context.

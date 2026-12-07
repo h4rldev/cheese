@@ -67,7 +67,7 @@ void cheese_end_container(cheese_t *cheese);
  * @brief Open a scrollable viewport: children are offset by
  * @c (-scroll_x, -scroll_y) and clipped to the viewport.
  * @details While the pointer is over the viewport and no inner widget (a nested
- * viewport, list or text field) took this frame's wheel, the wheel moves the
+ * viewport, list, or text field) took this frame's wheel, the wheel moves the
  * bound offsets by a quarter of the viewport per notch, clamped to the content
  * extent. An axis with no bound value is not scrolled. Direction follows the
  * list: a positive `scroll_y` notch scrolls toward the start.
@@ -112,7 +112,15 @@ void cheese_scroll_into_view(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h);
 //
 //
 
-/** @brief Close the viewport opened by @ref cheese_begin_scroll. */
+/**
+ * @brief Close the viewport opened by @ref cheese_begin_scroll.
+ * @details Applies a pending @ref cheese_scroll_into_view reveal, then the
+ * frame's wheel notch when the pointer is over the viewport, to the bound
+ * scroll values; warns once when content overflows an unbound axis. Finally
+ * pops the layout, the clip, the scope, and the semantics node.
+ *
+ * @param cheese The cheese instance.
+ */
 void cheese_end_scroll(cheese_t *cheese);
 
 #endif // !CHEESE_WIDGETS_CONTAINER_H

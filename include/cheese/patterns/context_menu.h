@@ -23,7 +23,7 @@
  * The panel is queued this frame and drawn at @ref cheese_end, so a click on a
  * row is seen after this call returns: the chosen index is returned by the
  * *next* call, and a click wakes the next frame so that call happens. Rows draw
- * the resolved background, border, hover fill and text; while the pointer is
+ * the resolved background, border, hover fill, and text; while the pointer is
  * over the panel the cursor is @ref CHEESE_CURSOR_POINTER unless the style
  * resolves its own `"cursor"`.
  *

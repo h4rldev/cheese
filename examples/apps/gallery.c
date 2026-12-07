@@ -689,7 +689,7 @@ static void gallery_card_controls(cheese_t *cheese, example_gallery_t *g, f32 x,
 //
 //
 
-/** @brief Playlist card: the table header, the list, its bar and menu. */
+/** @brief Playlist card: the table header, the list, its bar, and its menu. */
 static void gallery_card_playlist(cheese_t *cheese, example_gallery_t *g, f32 x,
                                   f32 y, f32 w, f32 h) {
   b32 reduce = cheese_state_get_b32(g->reduce_motion);

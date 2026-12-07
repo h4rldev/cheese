@@ -9,6 +9,17 @@
 
 /***********************************/
 
+/**
+ * @brief Write one log line to stderr.
+ * @details Prefixes the line with a coloured level tag and flushes it.
+ * @c CHEESE_LOG_DEBUG is dropped in a release build. Repeated identical lines
+ * are coalesced by the history ring, so a log inside a draw path cannot flood
+ * the terminal.
+ *
+ * @param level The severity, which selects the tag and colour.
+ * @param fmt A printf format string.
+ * @param ... The format's arguments.
+ */
 void cheese_log(cheese_log_level_t level, const cstr *fmt, ...);
 
 //

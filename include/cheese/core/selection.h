@@ -28,7 +28,7 @@
  * run list, then, when the current selection spans this run, draws the run's
  * part of the highlight behind the glyphs (so the highlight lags the pointer by
  * one frame). The span covers every run between its two endpoints in draw
- * order, so wrapped lines, table rows and separate labels select as one flow.
+ * order, so wrapped lines, table rows, and separate labels select as one flow.
  * A bidirectional run passes its layout, so the highlight is drawn per visual
  * run and pointer positions map through the visual order while the recorded
  * text and every byte offset stay logical.
@@ -61,16 +61,17 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
  * @brief Run the per-frame selection pass.
  * @details Called by @ref cheese_end after the tree is drawn. Starts a
  * selection on a left press that no widget captured when the press lands
- * inside the selectable block around the nearest line — the union of the
- * touching line boxes, so a wrapped paragraph or a labelled group is one block
- * — or within one and a half line heights of that block. That covers a line's
- * margin, a card's padding, the gap between wrapped lines, the tail of a
- * ragged line and the space just below the last line, while a press across the
- * window clears the selection instead of grabbing text. The anchor is the text
+ * inside the selectable block around the nearest line (the union of the
+ * touching line boxes, so a wrapped paragraph or a labelled group is one
+ * block), or within one and a half line heights of that block. That covers a
+ * line's margin, a card's padding, the gap between wrapped lines, the tail of
+ * a ragged line, and the space just below the last line, while a press across
+ * the window clears the selection instead of grabbing text. The anchor is the
+ * text
  * position closest to the pointer. While the selection owns the capture a held
  * drag moves the focus the same way, so it extends across runs, into the gaps
  * around them, and across widgets. A single click anchors, a double click
- * selects the word and a triple click the drawn line under the pointer. A press
+ * selects the word, and a triple click the drawn line under the pointer. A press
  * when nothing is selectable clears the selection, and a selection whose runs
  * are no longer drawn clears on the next update. It copies the selection to the
  * clipboard on Ctrl+C while no widget owns the keyboard

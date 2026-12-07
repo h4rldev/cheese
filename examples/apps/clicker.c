@@ -77,7 +77,7 @@ static b32 clicker_click_paint(cheese_t *cheese, const cheese_paint_ctx_t *ctx,
 /**
  * @brief Lift the score glyphs in an arc while the click surface is held.
  * @details Installed as the score style's inherited `"text/glyph"`, so the
- * effect is per glyph, draw-only (layout, hit testing and semantics are
+ * effect is per glyph, draw-only (layout, hit testing, and semantics are
  * untouched) and follows the same press channel as the fill.
  *
  * @param cheese The active frame (supplies the content scale).

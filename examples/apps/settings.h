@@ -4,7 +4,7 @@
 /**
  * @brief A small settings sheet, one example app among several.
  * @details Backend-neutral: a centred column of form rows puts a label beside
- * its control, setting the window palette, the control text size and the row
+ * its control, setting the window palette, the control text size, and the row
  * density, and a Reset button asks for confirmation through a modal before it
  * restores the defaults. Every value is a shared state binding, so the sheet is
  * a demo of the form-row, dropdown and modal seams.
@@ -73,7 +73,7 @@ void settings_init(example_settings_t *s, cheese_state_store_t *store,
  * @brief Draw one settings frame.
  * @details Must run between `cheese_begin` and `cheese_end`. Applies the bound
  * palette, then draws the centred column of form rows: a theme dropdown, a text
- * size slider, a compact density checkbox and a reset button, plus the reset
+ * size slider, a compact density checkbox, and a reset button, plus the reset
  * confirmation modal while it is open.
  *
  * @param cheese The frame's cheese context.

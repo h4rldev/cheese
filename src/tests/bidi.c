@@ -220,7 +220,7 @@ static void stub_emit(void *userdata, const cheese_glyph_quad_t *quad) {
 
 /**
  * @brief Record a text run and shape it.
- * @details Keeps the pen x, the shaping direction and the run's bytes, then
+ * @details Keeps the pen x, the shaping direction, and the run's bytes, then
  * shapes the run so its glyphs reach the atlas exactly as a real backend
  * would.
  *
@@ -325,7 +325,7 @@ static cheese_input_t key_event(cheese_key_t key, u32 codepoint, u32 mods) {
  * @param state The field's persistent editing state.
  * @param input The frame's input.
  *
- * @pre @p cheese, @p frame, @p field and @p state are non-null.
+ * @pre @p cheese, @p frame, @p field, and @p state are non-null.
  *
  * @see cheese_text_input().
  */

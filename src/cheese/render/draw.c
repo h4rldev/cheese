@@ -729,7 +729,7 @@ static b32 cheese_draw_filter_primitive(cheese_t *cheese,
  * @brief Draw one already-laid-out text run through the renderer.
  * @details The caller owns direction and selection: this draws exactly the
  * bytes it is given as one run, with the pen at @p x, @p y. It applies the
- * current style's font size, `"text/weight"`, `"text/style"` and
+ * current style's font size, `"text/weight"`, `"text/style"`, and
  * `"text/letter_spacing"` to @p font, installs the inherited `"text/glyph"`
  * filter, scales the pen and the size by the frame's content scale, draws the
  * run's underline/strikethrough through @ref cheese_draw_text_decorate, and

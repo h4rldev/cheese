@@ -52,7 +52,7 @@ typedef struct {
  * @param store The example's state store.
  * @param font The loaded font the app draws with.
  *
- * @pre @c c, @c persistent, @c store and @c font must be non-null.
+ * @pre @c c, @c persistent, @c store, and @c font must be non-null.
  */
 void clicker_init(example_clicker_t *c, arena_t *persistent,
                   cheese_state_store_t *store, cheese_font_t *font);
@@ -80,7 +80,7 @@ void clicker_tick(example_clicker_t *c, f32 dt);
 /**
  * @brief Draw one clicker frame.
  * @details Must run between `cheese_begin` and `cheese_end`. Applies the dark
- * palette when the backend applied none, then draws the title, score, rate and
+ * palette when the backend applied none, then draws the title, score, rate, and
  * the three buttons from the current logical window size.
  *
  * @param cheese The frame's cheese context.

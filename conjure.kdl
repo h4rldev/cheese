@@ -66,6 +66,12 @@ project {
           c_flags append "-DCHEESE_APP_DEFAULT=settings"
           ld_flags -lbutter-wayland-debug -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -lvulkan -ldl
         }
+
+        player-butter-wayland {
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
+          c_flags append "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lbutter-wayland-debug -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -lvulkan -ldl
+        }
       }
     }
 
@@ -100,6 +106,12 @@ project {
         settings-butter-wayland {
           src "examples/butter.c" "renderers/butter.c" "examples/apps"
           c_flags append "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lbutter-wayland -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -lvulkan -ldl
+        }
+
+        player-butter-wayland {
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
+          c_flags append "-DCHEESE_APP_DEFAULT=player"
           ld_flags -lbutter-wayland -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -lvulkan -ldl
         }
       }
@@ -138,6 +150,12 @@ project {
           c_flags "-DCHEESE_APP_DEFAULT=settings"
           ld_flags -lbutter-x11-debug -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
         }
+
+        player-butter-x11 {
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
+        }
       }
     }
 
@@ -172,6 +190,12 @@ project {
         settings-butter-x11 {
           src "examples/butter.c" "renderers/butter.c" "examples/apps"
           c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
+        }
+
+        player-butter-x11 {
+          src "examples/butter.c" "renderers/butter.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
           ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
         }
       }
@@ -209,6 +233,12 @@ project {
           c_flags "-DCHEESE_APP_DEFAULT=settings"
           ld_flags -lraylib -lm
         }
+
+        player-raylib {
+          src "examples/raylib.c" "renderers/raylib.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lraylib -lm
+        }
       }
     }
 
@@ -244,6 +274,12 @@ project {
           c_flags "-DCHEESE_APP_DEFAULT=settings"
           ld_flags -lraylib -lm
         }
+
+        player-raylib {
+          src "examples/raylib.c" "renderers/raylib.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lraylib -lm
+        }
       }
     }
 
@@ -277,6 +313,12 @@ project {
         settings-sdl3 {
           src "examples/sdl3.c" "renderers/sdl3.c" "examples/apps"
           c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lSDL3 -lm
+        }
+
+        player-sdl3 {
+          src "examples/sdl3.c" "renderers/sdl3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
           ld_flags -lSDL3 -lm
         }
         
@@ -327,6 +369,12 @@ project {
           ld_flags -lSDL3 -lm
         }
 
+        player-sdl3 {
+          src "examples/sdl3.c" "renderers/sdl3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lSDL3 -lm
+        }
+
         sdl3_leak {
           src "src/renderer_tests/sdl3_leak.c" "renderers/sdl3.c"
           ld_flags -lSDL3 -lm
@@ -373,6 +421,12 @@ project {
           c_flags "-DCHEESE_APP_DEFAULT=settings"
           ld_flags -lSDL2 -lSDL3 -lm
         }
+
+        player-sdl2 {
+          src "examples/sdl2.c" "renderers/sdl2.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lSDL2 -lSDL3 -lm
+        }
       }
     }
 
@@ -406,6 +460,12 @@ project {
         settings-sdl2 {
           src "examples/sdl2.c" "renderers/sdl2.c" "examples/apps"
           c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lSDL2 -lSDL3 -lm
+        }
+
+        player-sdl2 {
+          src "examples/sdl2.c" "renderers/sdl2.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
           ld_flags -lSDL2 -lSDL3 -lm
         }
       }

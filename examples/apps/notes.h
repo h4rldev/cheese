@@ -4,9 +4,9 @@
 /**
  * @brief A small multi-note editor, one example app among several.
  * @details Backend-neutral: a resizable sidebar lists the notes, and the
- * editor beside it edits the selected one — a wrapping body, a single-line
+ * editor beside it edits the selected one: a wrapping body, a single-line
  * title, a font-size dropdown, a soft-wrap toggle, a scrollbar, a live
- * word/character count and a Clear button. Notes live in state strings only;
+ * word/character count, and a Clear button. Notes live in state strings only;
  * there is deliberately no file I/O, so this stays a UI demo.
  */
 
@@ -86,7 +86,7 @@ void notes_init(example_notes_t *n, cheese_state_store_t *store,
  * @brief Draw one notes frame.
  * @details Must run between `cheese_begin` and `cheese_end`. Applies the dark
  * palette when the backend applied none, then draws the sidebar (heading, New
- * note button, note list), the splitter and the editor for the selected note.
+ * note button, note list), the splitter, and the editor for the selected note.
  *
  * @param cheese The frame's cheese context.
  * @param n The notes state to draw.

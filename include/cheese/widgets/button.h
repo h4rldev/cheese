@@ -39,7 +39,7 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
 
 /**
  * @brief Draw a button with explicit colors.
- * @details Hover and pressed states, the focus ring, the pointer cursor and
+ * @details Hover and pressed states, the focus ring, the pointer cursor, and
  * `CHEESE_ROLE_BUTTON` semantics come from the resolved style. A zero
  * @p bg_color uses the resolved background; a zero @p hover_color keeps the
  * normal fill; a zero @p text_color uses the resolved text color. Pressing

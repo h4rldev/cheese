@@ -35,7 +35,15 @@
 //
 
 /**
- * @note Needs documentation.
+ * @brief Fill a style's unset fields from another style.
+ * @details Inherit semantics: a field keeps its own value when it is set and
+ * takes @p src's when it is not (`0` color, negative float, `0` font size), and
+ * the typed property bag is merged by presence. This is the outer-to-inner
+ * merge the scope stack is built from.
+ *
+ * @param arena Arena for any property list the merge has to copy into.
+ * @param dest The style to fill in place.
+ * @param src The style whose values fill @p dest's unset fields.
  */
 void cheese_style_merge(arena_t *arena, cheese_style_t *dest,
                         const cheese_style_t *src);
@@ -45,9 +53,16 @@ void cheese_style_merge(arena_t *arena, cheese_style_t *dest,
 //
 
 /**
- * @not Needs documentation.
+ * @brief Copy a style's set fields onto another style.
+ * @details The inverse of @ref cheese_style_merge: only @p src's set fields
+ * (non-zero color, non-negative float, non-zero font size, and each present
+ * property) are written onto @p dest, so @p dest's other fields are untouched.
+ *
+ * @param arena Arena for any property list the copy has to allocate.
+ * @param dest The style to write onto in place.
+ * @param src The style whose set fields win.
  */
-void cheese_style_override(arena_t *arena, cheese_style_t *des,
+void cheese_style_override(arena_t *arena, cheese_style_t *dest,
                            const cheese_style_t *src);
 
 //
@@ -106,21 +121,42 @@ f32 cheese_style_state_layer_alpha(cheese_t *cheese,
 //
 //
 
-/** @brief Set the background color. `0` = inherit. */
+/**
+ * @brief Set the Background color.
+ * @details Stored on the flat @c bg_color field; `0` means inherit, so an
+ * outer scope's value shows through.
+ *
+ * @param style The style to write.
+ * @param color The background color, or `0` to inherit.
+ */
 void cheese_style_set_bg_color(cheese_style_t *style, cheese_color_t color);
 
 //
 //
 //
 
-/** @brief Set the hover background color. `0` = inherit. */
+/**
+ * @brief Set the Background color used while hovered.
+ * @details Stored on the flat @c hover_color field; `0` means inherit, so an
+ * outer scope's value shows through.
+ *
+ * @param style The style to write.
+ * @param color The background color used while hovered, or `0` to inherit.
+ */
 void cheese_style_set_hover_color(cheese_style_t *style, cheese_color_t color);
 
 //
 //
 //
 
-/** @brief Set the pressed background color. `0` = inherit. */
+/**
+ * @brief Set the Background color used while pressed.
+ * @details Stored on the flat @c pressed_color field; `0` means inherit, so an
+ * outer scope's value shows through.
+ *
+ * @param style The style to write.
+ * @param color The background color used while pressed, or `0` to inherit.
+ */
 void cheese_style_set_pressed_color(cheese_style_t *style,
                                     cheese_color_t color);
 
@@ -128,7 +164,14 @@ void cheese_style_set_pressed_color(cheese_style_t *style,
 //
 //
 
-/** @brief Set the disabled background color. `0` = inherit. */
+/**
+ * @brief Set the Background color used while disabled.
+ * @details Stored on the flat @c disabled_color field; `0` means inherit, so an
+ * outer scope's value shows through.
+ *
+ * @param style The style to write.
+ * @param color The background color used while disabled, or `0` to inherit.
+ */
 void cheese_style_set_disabled_color(cheese_style_t *style,
                                      cheese_color_t color);
 
@@ -136,14 +179,28 @@ void cheese_style_set_disabled_color(cheese_style_t *style,
 //
 //
 
-/** @brief Set the focused background color. `0` = inherit. */
+/**
+ * @brief Set the Background color used while focused.
+ * @details Stored on the flat @c focus_color field; `0` means inherit, so an
+ * outer scope's value shows through.
+ *
+ * @param style The style to write.
+ * @param color The background color used while focused, or `0` to inherit.
+ */
 void cheese_style_set_focus_color(cheese_style_t *style, cheese_color_t color);
 
 //
 //
 //
 
-/** @brief Set the text color. `0` = inherit. */
+/**
+ * @brief Set the text color.
+ * @details Stored on the flat @c text_color field; `0` means inherit, so an
+ * outer scope's value shows through. Widgets draw their labels with it.
+ *
+ * @param style The style to write.
+ * @param color The text color, or `0` to inherit.
+ */
 void cheese_style_set_text_color(cheese_style_t *style, cheese_color_t color);
 
 //
@@ -154,7 +211,11 @@ void cheese_style_set_text_color(cheese_style_t *style, cheese_color_t color);
  * @brief Set the interaction-state overlay color.
  * @details When the explicit `hover`/`pressed`/`focus`/`disabled` colors are
  * unset, @ref cheese_style_apply_state overlays this color on @c bg_color at
- * the state's alpha (see @ref cheese_style_state_layer_alpha). `0` = inherit.
+ * the state's alpha (see @ref cheese_style_state_layer_alpha). Stored on the
+ * flat @c state_layer_color field; `0` means inherit.
+ *
+ * @param style The style to write.
+ * @param color The overlay color, or `0` to inherit.
  */
 void cheese_style_set_state_layer_color(cheese_style_t *style,
                                         cheese_color_t color);
@@ -200,21 +261,40 @@ void cheese_style_set_state_alpha_inherit(cheese_t *cheese,
 //
 //
 
-/** @brief Inherit the corner radius from the style stack. */
+/**
+ * @brief Inherit the corner radius from the style stack.
+ * @details Sets every corner to the inherit sentinel, so the enclosing scope's
+ * radius shows through again.
+ *
+ * @param style The style to write.
+ */
 void cheese_style_set_corner_radius_inherit(cheese_style_t *style);
 
 //
 //
 //
 
-/** @brief Set a uniform corner radius on all four corners. */
+/**
+ * @brief Set one corner radius on all four corners.
+ *
+ * @param style The style to write.
+ * @param radius The radius in logical pixels, or a negative value to inherit.
+ */
 void cheese_style_set_corner_radius_uniform(cheese_style_t *style, f32 radius);
 
 //
 //
 //
 
-/** @brief Set each corner radius individually. */
+/**
+ * @brief Set each corner radius individually.
+ *
+ * @param style The style to write.
+ * @param top_left The top-left radius in logical pixels.
+ * @param top_right The top-right radius in logical pixels.
+ * @param bottom_left The bottom-left radius in logical pixels.
+ * @param bottom_right The bottom-right radius in logical pixels.
+ */
 void cheese_style_set_corner_radius(cheese_style_t *style, f32 top_left,
                                     f32 top_right, f32 bottom_left,
                                     f32 bottom_right);
@@ -223,21 +303,40 @@ void cheese_style_set_corner_radius(cheese_style_t *style, f32 top_left,
 //
 //
 
-/** @brief Inherit the padding from the style stack. */
+/**
+ * @brief Inherit the padding from the style stack.
+ * @details Sets every edge to the inherit sentinel, so the enclosing scope's
+ * padding shows through again.
+ *
+ * @param style The style to write.
+ */
 void cheese_style_set_padding_inherit(cheese_style_t *style);
 
 //
 //
 //
 
-/** @brief Set uniform padding on all four edges. */
+/**
+ * @brief Set one padding value on all four edges.
+ *
+ * @param style The style to write.
+ * @param padding The padding in logical pixels, or a negative value to inherit.
+ */
 void cheese_style_set_padding_uniform(cheese_style_t *style, f32 padding);
 
 //
 //
 //
 
-/** @brief Set each padding edge individually (left, bottom, top, right). */
+/**
+ * @brief Set each padding edge individually.
+ *
+ * @param style The style to write.
+ * @param padding_left The left edge in logical pixels.
+ * @param padding_bottom The bottom edge in logical pixels.
+ * @param padding_top The top edge in logical pixels.
+ * @param padding_right The right edge in logical pixels.
+ */
 void cheese_style_set_padding(cheese_style_t *style, f32 padding_left,
                               f32 padding_bottom, f32 padding_top,
                               f32 padding_right);
@@ -246,21 +345,40 @@ void cheese_style_set_padding(cheese_style_t *style, f32 padding_left,
 //
 //
 
-/** @brief Inherit the margin from the style stack. */
+/**
+ * @brief Inherit the margin from the style stack.
+ * @details Sets every edge to the inherit sentinel, so the enclosing scope's
+ * margin shows through again.
+ *
+ * @param style The style to write.
+ */
 void cheese_style_set_margin_inherit(cheese_style_t *style);
 
 //
 //
 //
 
-/** @brief Set a uniform margin on all four edges. */
+/**
+ * @brief Set one margin value on all four edges.
+ *
+ * @param style The style to write.
+ * @param margin The margin in logical pixels, or a negative value to inherit.
+ */
 void cheese_style_set_margin_uniform(cheese_style_t *style, f32 margin);
 
 //
 //
 //
 
-/** @brief Set each margin edge individually (left, bottom, top, right). */
+/**
+ * @brief Set each margin edge individually.
+ *
+ * @param style The style to write.
+ * @param margin_left The left edge in logical pixels.
+ * @param margin_bottom The bottom edge in logical pixels.
+ * @param margin_top The top edge in logical pixels.
+ * @param margin_right The right edge in logical pixels.
+ */
 void cheese_style_set_margin(cheese_style_t *style, f32 margin_left,
                              f32 margin_bottom, f32 margin_top,
                              f32 margin_right);
@@ -269,7 +387,14 @@ void cheese_style_set_margin(cheese_style_t *style, f32 margin_left,
 //
 //
 
-/** @brief Set the font size. `0` = inherit. */
+/**
+ * @brief Set the font size.
+ * @details Stored on the flat @c font_size field; `0` means inherit. Widgets
+ * read it as their label size in logical pixels.
+ *
+ * @param style The style to write.
+ * @param font_size The size in logical pixels, or `0` to inherit.
+ */
 void cheese_style_set_font_size(cheese_style_t *style, u32 font_size);
 
 //
@@ -359,7 +484,7 @@ void cheese_style_set_text_decoration(cheese_t *cheese, cheese_style_t *style,
  * @details Stored as the inherited core property `"text/line_height"`.
  * @ref cheese_text_line_height multiplies the font's natural line height by
  * this value; absent or `<= 0` keeps the natural height. It affects text
- * widgets' line boxes (caret, selection, row heights and auto sizing), not the
+ * widgets' line boxes (caret, selection, row heights, and auto sizing), not the
  * glyphs themselves.
  *
  * @param cheese The cheese context (for the arena and the core id).
@@ -557,7 +682,7 @@ void cheese_style_set_text_glyph_inherit(cheese_t *cheese,
  * @brief Set the style's non-text draw filter.
  * @details Stored as the inherited core property `"draw/filter"`
  * (@ref cheese_primitive_filter_t copied into the frame arena). Every rect
- * (solid or gradient), line, arc, triangle batch and texture drawn through the
+ * (solid or gradient), line, arc, triangle batch, and texture drawn through the
  * public helpers while this style resolves passes through @p fn first, so
  * effects that values cannot express (distortion, glow, texture warping)
  * reach any widget's geometry. Passing null clears the property.
@@ -787,7 +912,13 @@ b32 cheese_style_get_selectable(const cheese_t *cheese,
 //
 //
 
-/** @brief Get the left padding. */
+/**
+ * @brief Get the left padding.
+ *
+ * @param style The style to read.
+ *
+ * @return The left padding in logical pixels.
+ */
 static inline f32 cheese_style_get_pad_left(const cheese_style_t *style) {
   return style->padding.left;
 }
@@ -796,7 +927,13 @@ static inline f32 cheese_style_get_pad_left(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the bottom padding. */
+/**
+ * @brief Get the bottom padding.
+ *
+ * @param style The style to read.
+ *
+ * @return The bottom padding in logical pixels.
+ */
 static inline f32 cheese_style_get_pad_bottom(const cheese_style_t *style) {
   return style->padding.bottom;
 }
@@ -805,7 +942,13 @@ static inline f32 cheese_style_get_pad_bottom(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the top padding. */
+/**
+ * @brief Get the top padding.
+ *
+ * @param style The style to read.
+ *
+ * @return The top padding in logical pixels.
+ */
 static inline f32 cheese_style_get_pad_top(const cheese_style_t *style) {
   return style->padding.top;
 }
@@ -814,7 +957,13 @@ static inline f32 cheese_style_get_pad_top(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the right padding. */
+/**
+ * @brief Get the right padding.
+ *
+ * @param style The style to read.
+ *
+ * @return The right padding in logical pixels.
+ */
 static inline f32 cheese_style_get_pad_right(const cheese_style_t *style) {
   return style->padding.right;
 }
@@ -823,7 +972,13 @@ static inline f32 cheese_style_get_pad_right(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the left margin. */
+/**
+ * @brief Get the left margin.
+ *
+ * @param style The style to read.
+ *
+ * @return The left margin in logical pixels.
+ */
 static inline f32 cheese_style_get_margin_left(const cheese_style_t *style) {
   return style->margin.left;
 }
@@ -832,7 +987,13 @@ static inline f32 cheese_style_get_margin_left(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the bottom margin. */
+/**
+ * @brief Get the bottom margin.
+ *
+ * @param style The style to read.
+ *
+ * @return The bottom margin in logical pixels.
+ */
 static inline f32 cheese_style_get_margin_bottom(const cheese_style_t *style) {
   return style->margin.bottom;
 }
@@ -841,7 +1002,13 @@ static inline f32 cheese_style_get_margin_bottom(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the top margin. */
+/**
+ * @brief Get the top margin.
+ *
+ * @param style The style to read.
+ *
+ * @return The top margin in logical pixels.
+ */
 static inline f32 cheese_style_get_margin_top(const cheese_style_t *style) {
   return style->margin.top;
 }
@@ -850,7 +1017,13 @@ static inline f32 cheese_style_get_margin_top(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the right margin. */
+/**
+ * @brief Get the right margin.
+ *
+ * @param style The style to read.
+ *
+ * @return The right margin in logical pixels.
+ */
 static inline f32 cheese_style_get_margin_right(const cheese_style_t *style) {
   return style->margin.right;
 }
@@ -859,7 +1032,13 @@ static inline f32 cheese_style_get_margin_right(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the combined top + bottom margin. */
+/**
+ * @brief Get the combined top and bottom margin.
+ *
+ * @param style The style to read.
+ *
+ * @return The vertical margin in logical pixels.
+ */
 static inline f32 cheese_style_get_margin_height(const cheese_style_t *style) {
   return cheese_style_get_margin_top(style) +
          cheese_style_get_margin_bottom(style);
@@ -869,7 +1048,13 @@ static inline f32 cheese_style_get_margin_height(const cheese_style_t *style) {
 //
 //
 
-/** @brief Get the combined left + right margin. */
+/**
+ * @brief Get the combined left and right margin.
+ *
+ * @param style The style to read.
+ *
+ * @return The horizontal margin in logical pixels.
+ */
 static inline f32 cheese_style_get_margin_width(const cheese_style_t *style) {
   return cheese_style_get_margin_left(style) +
          cheese_style_get_margin_right(style);

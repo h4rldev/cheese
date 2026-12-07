@@ -25,7 +25,16 @@ typedef u32 cheese_color_t;
 //
 //
 
-/** @brief Pack an RGBA color (each channel `0..255`). */
+/**
+ * @brief Pack an RGBA color.
+ *
+ * @param r Red channel, `0..255`.
+ * @param g Green channel, `0..255`.
+ * @param b Blue channel, `0..255`.
+ * @param a Alpha channel, `0..255`, where `0` is transparent.
+ *
+ * @return The packed `0xAARRGGBB` value.
+ */
 #define cheese_color_rgba(r, g, b, a)                                          \
   ((cheese_color_t)(((a) << 24) | ((r) << 16) | ((g) << 8) | (b)))
 #define cheese_color_rgb(r, g, b) cheese_color_rgba(r, g, b, 255)
@@ -47,7 +56,13 @@ typedef struct {
 //
 //
 
-/** @brief Build a solid four-corner fill from one color. */
+/**
+ * @brief Build a solid four-corner fill from one color.
+ *
+ * @param color The fill color.
+ *
+ * @return A gradient with all four corners equal to @p color.
+ */
 static inline cheese_gradient_t cheese_gradient_solid(cheese_color_t color) {
   return (cheese_gradient_t){color, color, color, color};
 }
@@ -296,7 +311,7 @@ typedef enum {
 /**
  * @brief A resolved rounded-rect border ring.
  *
- * @details Per-side widths and colors are ordered left, top, right, bottom;
+ * @details Per-side widths and colors are ordered left, top, right, and bottom;
  * per-corner colors are ordered top-left, top-right, bottom-right,
  * bottom-left. A zero corner color blends the two adjacent side colors along
  * an arc (see @ref cheese_border_run_t). This is plain data: build it by hand
@@ -537,7 +552,15 @@ typedef struct {
   } literal;
 } cheese_value_t;
 
-/** @brief A literal @ref cheese_value_t. */
+/**
+ * @brief Build a literal @ref cheese_value_t.
+ * @details The value is copied into the value itself, so no state is bound and
+ * no frame wake follows a change.
+ *
+ * @param v The literal value.
+ *
+ * @return A value carrying @p v.
+ */
 #define cheese_val_b32(v) ((cheese_value_t){.literal.b32 = (v)})
 #define cheese_val_i32(v) ((cheese_value_t){.literal.i32 = (v)})
 #define cheese_val_u32(v) ((cheese_value_t){.literal.u32 = (v)})
@@ -545,7 +568,15 @@ typedef struct {
 #define cheese_val_f64(v) ((cheese_value_t){.literal.f64 = (v)})
 #define cheese_val_str(v) ((cheese_value_t){.literal.str = (v)})
 
-/** @brief A state-bound @ref cheese_value_t. */
+/**
+ * @brief Build a state-bound @ref cheese_value_t.
+ * @details A widget that reads a bound value registers a dependency, so a
+ * change to @p s wakes a frame.
+ *
+ * @param s The state value to bind.
+ *
+ * @return A value bound to @p s.
+ */
 #define cheese_val_state(s) ((cheese_value_t){.state = (s)})
 
 //
@@ -1352,7 +1383,7 @@ typedef struct {
 /**
  * @brief A non-text draw filter.
  * @details Called by @ref cheese_draw_rect, @ref cheese_draw_rect_gradient,
- * @ref cheese_draw_line, @ref cheese_draw_arc, @ref cheese_draw_triangles and
+ * @ref cheese_draw_line, @ref cheese_draw_arc, @ref cheese_draw_triangles, and
  * @ref cheese_draw_texture when the resolved style carries the inherited
  * `"draw/filter"` property. The hook may inspect the primitive, mutate its
  * fields in place (move it, recolor it, thicken it, reshape a rect, retint a
@@ -1859,17 +1890,48 @@ typedef struct {
 
   u32 (*line_of)(void *ud, f32 y); /**< Line index containing local y. */
 
-  /** @brief Byte offset nearest local x on a line. */
+  /**
+   * @brief Byte offset nearest local x on a line.
+   *
+   * @param ud The model's userdata.
+   * @param line The line index.
+   * @param x The local x to map.
+   *
+   * @return The byte offset in the model's text.
+   */
   u32 (*caret_from_x)(void *ud, u32 line, f32 x);
 
-  /** @brief Move a byte offset by one unit, clamped to the text. */
+  /**
+   * @brief Move a byte offset by one unit, clamped to the text.
+   *
+   * @param ud The model's userdata.
+   * @param offset The byte offset to move from.
+   * @param direction Negative to move back, positive to move forward.
+   * @param unit The unit to step by.
+   *
+   * @return The resulting byte offset.
+   */
   u32 (*caret_move)(void *ud, u32 offset, i32 direction,
                     cheese_text_unit_t unit);
 
-  /** @brief Caret-cell rect at a byte offset, in local coordinates. */
+  /**
+   * @brief Caret-cell rect at a byte offset, in local coordinates.
+   *
+   * @param ud The model's userdata.
+   * @param offset The byte offset.
+   * @param out Receives the caret's rect.
+   */
   void (*caret_rect)(void *ud, u32 offset, cheese_rect_t *out);
 
-  /** @brief Byte range of a line; `end` excludes its trailing newline. */
+  /**
+   * @brief Byte range of a line.
+   *
+   * @param ud The model's userdata.
+   * @param line The line index.
+   * @param start Receives the line's first byte.
+   * @param end Receives one past the line's last byte, excluding its trailing
+   * newline.
+   */
   void (*line_range)(void *ud, u32 line, u32 *start, u32 *end);
 
   void (*line_rect)(
@@ -2063,9 +2125,9 @@ typedef struct {
  * index move.
  * @details The pattern owns the pointer maths only: the row geometry is fed in
  * every frame, and the ghost and insertion indicator are drawn by the caller
- * from the geometry published here, so any row content (a label, a thumbnail, a
- * whole widget) can be dragged. There is no registry and no capture id — two
- * independent lists simply keep two structs.
+ * from the geometry published here, so any row content (a label, a thumbnail,
+ * or a whole widget) can be dragged. There is no registry and no capture id,
+ * so two independent lists simply keep two structs.
  *
  * Zero-initialise once, then each frame call @ref cheese_drag_reorder_row for
  * every visible row in draw order and @ref cheese_drag_reorder_frame once after
@@ -2312,7 +2374,12 @@ typedef struct {
 //
 //
 
-/** @brief Deferred draw callback for an overlay (run at @ref cheese_end). */
+/**
+ * @brief Deferred draw callback for an overlay, run at @ref cheese_end.
+ *
+ * @param cheese The frame's cheese context.
+ * @param userdata The pointer given when the overlay was queued.
+ */
 typedef void (*cheese_overlay_draw_fn)(cheese_t *cheese, void *userdata);
 
 //
@@ -2332,7 +2399,12 @@ typedef struct {
 //
 //
 
-/** @brief Callback invoked when the cursor a hovered widget wants changes. */
+/**
+ * @brief Callback invoked when the cursor a hovered widget wants changes.
+ *
+ * @param userdata The pointer given to @ref cheese_cursor_request.
+ * @param cursor The cursor the frame asked for.
+ */
 typedef void (*cheese_cursor_callback_t)(void *userdata,
                                          cheese_cursor_t cursor);
 
@@ -2343,6 +2415,10 @@ typedef void (*cheese_cursor_callback_t)(void *userdata,
 /**
  * @brief Return the clipboard's current text, or null.
  * @details Borrowed by the caller for the frame; the platform owns it.
+ *
+ * @param userdata The pointer given when the hook was installed.
+ *
+ * @return The clipboard text, or null when it is empty.
  */
 typedef const cstr *(*cheese_clipboard_get_fn)(void *userdata);
 
@@ -2350,7 +2426,12 @@ typedef const cstr *(*cheese_clipboard_get_fn)(void *userdata);
 //
 //
 
-/** @brief Replace the clipboard's text; the platform copies it. */
+/**
+ * @brief Replace the clipboard's text; the platform copies it.
+ *
+ * @param userdata The pointer given when the hook was installed.
+ * @param text The text to store, or null to clear the clipboard.
+ */
 typedef void (*cheese_clipboard_set_fn)(void *userdata, const cstr *text);
 
 //
@@ -2360,7 +2441,7 @@ typedef void (*cheese_clipboard_set_fn)(void *userdata, const cstr *text);
 /**
  * @brief Consumer-owned scroll motion.
  * @details Called by @ref cheese_scroll_apply instead of storing the offset
- * directly, so momentum, snapping or a tween can drive every view at once. The
+ * directly, so momentum, snapping, or a tween can drive every view at once. The
  * hook returns the offset to display now; returning @p current holds the view
  * in place, and such a hook must wake a frame from its own tick. Direct 1:1
  * manipulation (a scrollbar drag) writes the binding itself and never passes
@@ -2617,7 +2698,7 @@ typedef enum {
 /**
  * @brief Optional app callbacks.
  * @details A thin, optional convenience over the raw API. The consumer owns
- * `main()`, the window, events and the frame pump; it calls these pumps from
+ * `main()`, the window, events, and the frame pump; it calls these pumps from
  * its own loop. Skipping the harness and calling the raw API is equally
  * valid.
  */

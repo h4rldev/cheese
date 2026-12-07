@@ -85,7 +85,7 @@ static b32 context_menu_inside(f32 x, f32 y, f32 rx, f32 ry, f32 rw, f32 rh) {
 /**
  * @brief Draw one queued context-menu panel and record a pick.
  * @details Draws the panel fill and border, then each row's hover fill,
- * semantic node and label, and writes the chosen index and closes the popup
+ * semantic node, and label, and writes the chosen index and closes the popup
  * when a row is clicked. Ends by asking @ref cheese_popup_dismissed whether
  * the panel should close this frame.
  *

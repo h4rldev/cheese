@@ -1136,7 +1136,8 @@ static inline void cheese_anim_moving_gradient_init(
 /**
  * @brief Sample the looping four-stop palette at a wrapped position.
  * @details @p t wraps at 1; each quarter of the cycle lerps between two
- * adjacent stops, giving a continuous a→b→c→d→a loop.
+ * adjacent stops, so the palette loops continuously from the first stop to
+ * the last and back.
  *
  * @param grad The gradient state.
  * @param t The palette position; only the fractional part is used.
@@ -1505,7 +1506,7 @@ typedef struct {
  * drawn at its new position, but the returned offset keeps it at the position
  * it was drawn at last frame and eases that offset to zero, so a row slides
  * from where it was to where it now belongs instead of jumping. Draw-only: the
- * caller adds the offset to the draw geometry, so layout, hit testing and
+ * caller adds the offset to the draw geometry, so layout, hit testing, and
  * semantics keep the target position.
  *
  * Call @ref cheese_anim_flip_begin once per frame, then
@@ -1674,7 +1675,7 @@ static inline f32 cheese_anim_flip_offset(cheese_t *cheese,
  * @details Holds only the motion. The consumer measures the text, ticks the
  * state once per frame, and draws the run with @ref cheese_anim_marquee_draw
  * inside its own clip; the preset draws a second copy `text width + gap` apart
- * while the text overflows, so the wrap is seamless. Layout, measurement and
+ * while the text overflows, so the wrap is seamless. Layout, measurement, and
  * hit testing never change. Reduced motion is the consumer's call: skip
  * @ref cheese_anim_marquee_tick (or re-@ref cheese_anim_marquee_init) and the
  * text stays still.

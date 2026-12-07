@@ -103,7 +103,7 @@ void files_init(example_files_t *f, cheese_state_store_t *store,
  * @details Must run between `cheese_begin` and `cheese_end`. Applies the dark
  * palette when the backend applied none, then draws the folder sidebar, the
  * splitter, the breadcrumb and filter header, the file table with its
- * scrollbar, the footer and the right-click menu.
+ * scrollbar, the footer, and the right-click menu.
  *
  * @param cheese The frame's cheese context.
  * @param f The browser state to draw.

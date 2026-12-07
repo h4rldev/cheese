@@ -12,7 +12,7 @@
 /**
  * @brief Draw a textured image.
  * @details Draws @c texture (from @ref cheese_texture_upload) into the box with
- * the given @c fit: stretch, contain (letterbox) or cover (crop, clipped to the
+ * the given @c fit: stretch, contain (letterbox), or cover (crop, clipped to the
  * box). @c tint modulates the texture (0 = none). A texture with @c id 0 draws
  * the style background instead, so an async decode can show a placeholder.
  *

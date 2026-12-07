@@ -117,7 +117,7 @@ b32 cheese_text_edit_paste(cheese_t *cheese, cheese_text_input_t *state,
 /**
  * @brief Draw an editable text field bound to a string value.
  * @details Focus with a click; keys edit only while focused (see
- * @ref cheese_text_edit, the shared core). The caret, selection anchor and
+ * @ref cheese_text_edit, the shared core). The caret, selection anchor, and
  * horizontal scroll live in the caller-owned @c state, so they persist across
  * frames (cheese keeps no per-widget storage). @c variant selects single-line
  * (@ref CHEESE_TEXT_INPUT_LINE, Enter ignored), multiline

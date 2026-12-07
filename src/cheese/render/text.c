@@ -336,7 +336,7 @@ static f32 cheese_text_run_prefix(cheese_t *cheese, cheese_font_t *font,
 
 /**
  * @brief Whether a byte is part of a word.
- * @details Letters, digits, underscore and every non-ASCII byte count, so a
+ * @details Letters, digits, underscore, and every non-ASCII byte count, so a
  * word step keeps a UTF-8 sequence and a non-Latin word together.
  *
  * @param c The byte to test.

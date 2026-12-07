@@ -25,21 +25,37 @@ void cheese_push_scope(cheese_t *cheese, cheese_style_t style,
 //
 //
 
-/** @brief Pop the scope pushed by @ref cheese_push_scope. */
+/**
+ * @brief Pop the scope pushed by @ref cheese_push_scope.
+ *
+ * @param cheese The cheese instance.
+ */
 void cheese_pop_scope(cheese_t *cheese);
 
 //
 //
 //
 
-/** @brief Push @c style as the current style for the following widgets. */
+/**
+ * @brief Push a style as the innermost scope.
+ * @details Merges @p style onto the current scope, so its set fields win for
+ * every widget drawn until the matching @ref cheese_pop_style; unset fields keep
+ * inheriting from the scopes below.
+ *
+ * @param cheese The cheese instance.
+ * @param style The style to merge onto the current scope.
+ */
 void cheese_push_style(cheese_t *cheese, cheese_style_t style);
 
 //
 //
 //
 
-/** @brief Pop the style pushed by @ref cheese_push_style. */
+/**
+ * @brief Pop the style pushed by @ref cheese_push_style.
+ *
+ * @param cheese The cheese instance.
+ */
 void cheese_pop_style(cheese_t *cheese);
 
 //
@@ -93,7 +109,17 @@ void cheese_style_apply_state(cheese_t *cheese, cheese_style_t *style,
 //
 //
 
-/** @brief Resolve a widget's style from the stack and its classes. */
+/**
+ * @brief Resolve a widget's style from the scope stack and its classes.
+ * @details Fills @p out from the inherited root scope, the remaining lexical
+ * scopes from outer to inner, then the widget's own @p classes; later wins by
+ * presence. No role default and no state layer: use
+ * @ref cheese_style_resolve_scoped for those.
+ *
+ * @param cheese The cheese instance.
+ * @param out Receives the resolved style.
+ * @param classes A space-separated class list, or null for none.
+ */
 void cheese_style_resolve(cheese_t *cheese, cheese_style_t *out,
                           const cstr *classes);
 
@@ -104,9 +130,10 @@ void cheese_style_resolve(cheese_t *cheese, cheese_style_t *out,
 /**
  * @brief Resolve a style by scope walk.
  * @details Cascade, lowest first: the inherited root/base scope, then the typed
- * @c role default, then the remaining lexical scopes (outer → inner), then the
- * widget's @c classes, and finally @c explicit. Later wins by presence. This
- * prevents a broad inherited value from hiding a role's more specific default.
+ * @c role default, then the remaining lexical scopes (from outer to inner),
+ * then the widget's @c classes, and finally @c explicit. Later wins by
+ * presence. This prevents a broad inherited value from hiding a role's more
+ * specific default.
  * No specificity and no rule matcher - a widget that wants an interaction state
  * applies @ref cheese_style_apply_state to the result, and one that wants an
  * override passes @c explicit.

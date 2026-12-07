@@ -63,7 +63,7 @@ static cheese_renderer_t g_renderer = {
  * @brief Lay out a plain vertical flow of @p rows rows, @p height tall.
  *
  * @details The scroll viewport copies its parent flow, so the test pins the
- * direction, wrapping, grid columns and spacing before placing rows.
+ * direction, wrapping, grid columns, and spacing before placing rows.
  *
  * @param cheese The cheese context.
  * @param rows The number of rows to place.

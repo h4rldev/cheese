@@ -68,8 +68,8 @@ void cheese_focus_move(cheese_t *cheese, i32 dir);
 /**
  * @brief Move focus to the nearest focusable node in a direction.
  * @details Scores candidates by bounds centre: axis distance + twice the
- * off-axis distance. Nothing focused → first focusable. Call directly from a
- * custom widget that wants its own arrow keys.
+ * off-axis distance. When nothing is focused, the first focusable node wins.
+ * Call directly from a custom widget that wants its own arrow keys.
  *
  * @param cheese The cheese context.
  * @param dir The focus direction (see @ref cheese_focus_dir_t).

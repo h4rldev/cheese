@@ -13,13 +13,13 @@
  * @brief Declare a keyboard shortcut for the rest of the frame.
  * @details The binding is frame-scoped: declare it every frame the owning view
  * draws, which is the view's own draw call in immediate mode. Key and
- * modifiers match exactly, so Ctrl+S, S and Ctrl+Shift+S are three different
+ * modifiers match exactly, so Ctrl+S, S, and Ctrl+Shift+S are three different
  * chords. A binding declared in a deeper style scope shadows one declared
  * outside it on the same chord, and a later declaration shadows an earlier one
  * at the same depth. Auto-repeat is ignored; use
  * @ref cheese_shortcut_bind_repeat when a held chord should fire again. While
  * a text field owns the keyboard (`cheese_t::edit_id` is set) a binding only
- * matches when it requires Ctrl, Alt or Super, so typing keeps its bare keys.
+ * matches when it requires Ctrl, Alt, or Super, so typing keeps its bare keys.
  * Query with @ref cheese_shortcut in the same frame: the key event and the
  * binding are both frame state.
  *

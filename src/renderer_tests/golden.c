@@ -68,7 +68,7 @@ static void golden_path(cstr *out, u64 size, const cstr *leaf) {
 
 /**
  * @brief Draw a frame that exercises renderer paths the gallery does not:
- * gradients, shadows, dashed borders, a focus ring, a rounded clip and a
+ * gradients, shadows, dashed borders, a focus ring, a rounded clip, and a
  * transform.
  *
  * @param cheese The cheese context.
@@ -153,6 +153,7 @@ static void golden_primitives(cheese_t *cheese, cheese_font_t *font) {
 /** @brief The scenes the harness renders, in golden-file order. */
 static const golden_scene_t scenes[] = {
     {"gallery_wide", 1000, 700, "gallery", null},
+    {"player", 1000, 700, "player", null},
     {"gallery_narrow", 533, 400, "gallery", null},
     {"clicker", 640, 480, "clicker", null},
     {"notes", 640, 480, "notes", null},

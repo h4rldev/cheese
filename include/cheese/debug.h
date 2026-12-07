@@ -11,7 +11,7 @@
  * @brief A display-ready snapshot of process/renderer metrics.
  * @details Renderer- and platform-agnostic: the app fills it from whatever
  * source it has (e.g. `/proc` for RSS/PSS/CPU, the renderer's stats for frame
- * time, FPS, GPU load and VRAM). @ref cheese_debug_monitor only formats and
+ * time, FPS, GPU load, and VRAM). @ref cheese_debug_monitor only formats and
  * draws it. Fields are all display-ready:
  * - @c rss_mib, @c pss_mib: resident/proportional set size in MiB;
  * - @c cpu_pct: process CPU load, percent;

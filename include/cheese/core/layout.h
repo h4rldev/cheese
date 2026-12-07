@@ -12,7 +12,7 @@
 /**
  * @brief The zero/base layout.
  *
- * @return A layout with a zero box, horizontal flow, spacing 4 and start
+ * @return A layout with a zero box, horizontal flow, spacing 4, and start
  * alignment.
  */
 cheese_layout_t cheese_layout_default(void);
@@ -35,7 +35,14 @@ cheese_layout_t *cheese_current_layout(cheese_t *cheese);
 //
 //
 
-/** @brief A fixed-pixel size spec. */
+/**
+ * @brief Build a fixed-pixel size spec.
+ * @details The child keeps this extent whatever its parent's extent is.
+ *
+ * @param v The extent in logical pixels.
+ *
+ * @return A @ref cheese_size_t in @c CHEESE_SIZE_FIXED mode.
+ */
 static inline cheese_size_t cheese_px(f32 v) {
   return (cheese_size_t){.mode = CHEESE_SIZE_FIXED, .value = v};
 }
@@ -44,7 +51,15 @@ static inline cheese_size_t cheese_px(f32 v) {
 //
 //
 
-/** @brief A size spec as a fraction of the parent extent. */
+/**
+ * @brief Build a proportional size spec.
+ * @details The child's extent is @p fraction times its parent's extent on the
+ * same axis, so `0.5f` is half the parent.
+ *
+ * @param fraction The share of the parent extent, where `1.0f` is the whole.
+ *
+ * @return A @ref cheese_size_t in @c CHEESE_SIZE_PERCENT mode.
+ */
 static inline cheese_size_t cheese_pct(f32 fraction) {
   return (cheese_size_t){.mode = CHEESE_SIZE_PERCENT, .value = fraction};
 }
@@ -120,7 +135,15 @@ void cheese_advance_cursor(cheese_t *cheese, f32 w, f32 h);
 
 /**
  * @brief Compute a widget's position from the layout's cross alignment.
- * @details Unused by the widgets today.
+ * @details Writes the cross-axis origin for a widget of the given size and, for
+ * @c CHEESE_ALIGN_FILL, overwrites the size itself so the widget spans the
+ * container. Unused by the widgets today.
+ *
+ * @param layout The layout holding the container rect and alignments.
+ * @param widget_w The widget width in; the filled width out.
+ * @param widget_h The widget height in; the filled height out.
+ * @param out_x Receives the widget's x origin.
+ * @param out_y Receives the widget's y origin.
  */
 void cheese_layout_get_aligned_pos(const cheese_layout_t *layout, f32 *widget_w,
                                    f32 *widget_h, f32 *out_x, f32 *out_y);
@@ -129,21 +152,37 @@ void cheese_layout_get_aligned_pos(const cheese_layout_t *layout, f32 *widget_w,
 //
 //
 
-/** @brief Set the layout's main axis (horizontal vs vertical). */
+/**
+ * @brief Set the layout's main axis.
+ *
+ * @param layout The layout to write.
+ * @param horizontal True to place children left to right, false to stack them
+ * top to bottom.
+ */
 void cheese_layout_set_horizontal(cheese_layout_t *layout, b32 horizontal);
 
 //
 //
 //
 
-/** @brief Set the spacing between placed widgets on the main axis. */
+/**
+ * @brief Set the gap between placed widgets on the main axis.
+ *
+ * @param layout The layout to write.
+ * @param spacing The gap in logical pixels.
+ */
 void cheese_layout_set_spacing(cheese_layout_t *layout, f32 spacing);
 
 //
 //
 //
 
-/** @brief Set the cross-axis alignment for X. */
+/**
+ * @brief Set the cross-axis alignment for x.
+ *
+ * @param layout The layout to write.
+ * @param align_x The alignment applied to each child's x origin.
+ */
 void cheese_layout_set_align_x(cheese_layout_t *layout,
                                cheese_alignment_t align_x);
 
@@ -151,7 +190,12 @@ void cheese_layout_set_align_x(cheese_layout_t *layout,
 //
 //
 
-/** @brief Set the cross-axis alignment for Y. */
+/**
+ * @brief Set the cross-axis alignment for y.
+ *
+ * @param layout The layout to write.
+ * @param align_y The alignment applied to each child's y origin.
+ */
 void cheese_layout_set_align_y(cheese_layout_t *layout,
                                cheese_alignment_t align_y);
 
@@ -159,7 +203,12 @@ void cheese_layout_set_align_y(cheese_layout_t *layout,
 //
 //
 
-/** @brief Enable or disable wrapping when a line overflows the main extent. */
+/**
+ * @brief Enable or disable wrapping.
+ *
+ * @param layout The layout to write.
+ * @param wrap True to start a new line when a child overflows the main extent.
+ */
 void cheese_layout_set_wrap(cheese_layout_t *layout, b32 wrap);
 
 //
@@ -170,6 +219,9 @@ void cheese_layout_set_wrap(cheese_layout_t *layout, b32 wrap);
  * @brief Lay children out in a grid of @c columns.
  * @details Implies wrapping and forces each cell's main-axis size to the column
  * width.
+ *
+ * @param layout The layout to write.
+ * @param columns The column count; values above one turn wrapping on.
  */
 void cheese_layout_set_columns(cheese_layout_t *layout, u32 columns);
 
@@ -191,14 +243,26 @@ void cheese_layout_set_cross(cheese_layout_t *layout, cheese_size_mode_t mode,
 //
 //
 
-/** @brief Push @c layout as the current layout for the following widgets. */
+/**
+ * @brief Push a layout as the current one for the following widgets.
+ * @details The pushed layout re-anchors the child origin at its own position,
+ * so the auto-placed widgets lay themselves out into it until the matching
+ * @ref cheese_pop_layout.
+ *
+ * @param cheese The cheese instance.
+ * @param layout The layout to install.
+ */
 void cheese_push_layout(cheese_t *cheese, cheese_layout_t layout);
 
 //
 //
 //
 
-/** @brief Pop the layout pushed by @ref cheese_push_layout. */
+/**
+ * @brief Pop the layout pushed by @ref cheese_push_layout.
+ *
+ * @param cheese The cheese instance.
+ */
 void cheese_pop_layout(cheese_t *cheese);
 
 //
@@ -225,7 +289,11 @@ void cheese_push_anchor(cheese_t *cheese, cheese_anchor_t anchor, f32 dx,
 //
 //
 
-/** @brief Pop the layout pushed by @ref cheese_push_anchor. */
+/**
+ * @brief Pop the anchor pushed by @ref cheese_push_anchor.
+ *
+ * @param cheese The cheese instance.
+ */
 void cheese_pop_anchor(cheese_t *cheese);
 
 #endif // !CHEESE_CORE_LAYOUT_H

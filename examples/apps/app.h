@@ -5,7 +5,7 @@
  * @brief One self-contained example app.
  * @details An app owns its persistent state and draws one full frame between
  * `cheese_begin` and `cheese_end`; it never touches the window, the renderer,
- * input or the main loop. The backend examples pick one by name, either baked
+ * input, or the main loop. The backend examples pick one by name, either baked
  * in at build time (`-DCHEESE_APP_DEFAULT`) or overridden with `CHEESE_APP`, so
  * every app runs on every renderer as its own executable.
  */

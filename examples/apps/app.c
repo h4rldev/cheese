@@ -6,6 +6,7 @@
 #include "files.h"
 #include "gallery.h"
 #include "notes.h"
+#include "player.h"
 #include "settings.h"
 
 #include "app.h"
@@ -30,6 +31,8 @@ static const example_app_t apps[] = {
     {"notes", notes_app_init, null, notes_app_draw, notes_app_destroy},
     {"files", files_app_init, null, files_app_draw, null},
     {"settings", settings_app_init, null, settings_app_draw, null},
+    {"player", player_app_init, player_app_tick, player_app_draw,
+     player_app_destroy},
 };
 
 //

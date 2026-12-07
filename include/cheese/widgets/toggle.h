@@ -187,7 +187,7 @@ void cheese_toggle_set_gap(cheese_t *cheese, cheese_style_t *style, f32 gap);
 /**
  * @brief Set the indicator size as a multiple of the line height.
  * @details Sets the widget-owned `"toggle/indicator/scale"` property on
- * @p style; absent, it is `0.8f`. Checkboxes, radios and the toggle core all
+ * @p style; absent, it is `0.8f`. Checkboxes, radios, and the toggle core all
  * read it.
  *
  * @param cheese The cheese context.

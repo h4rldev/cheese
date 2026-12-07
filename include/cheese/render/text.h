@@ -31,7 +31,7 @@ f32 cheese_text_prefix_w(cheese_font_t *font, const cstr *base, u32 len);
  * @brief Move a byte offset back to the start of the previous word.
  * @details Skips bytes that are not part of a word, then walks back over the
  * word, so Ctrl+Left and Ctrl+Backspace land on a word start. Letters, digits,
- * underscore and every non-ASCII byte count as word bytes; the walk steps
+ * underscore, and every non-ASCII byte count as word bytes; the walk steps
  * codepoints, so a UTF-8 sequence is never split.
  *
  * @param s The buffer.
@@ -49,7 +49,7 @@ u32 cheese_text_word_prev(const cstr *s, u32 i);
  * @brief Move a byte offset forward to the end of the next word.
  * @details Skips bytes that are not part of a word, then walks forward over the
  * words, so Ctrl+Right and Ctrl+Delete land past a word. Letters, digits,
- * underscore and every non-ASCII byte count as word bytes; the walk steps
+ * underscore, and every non-ASCII byte count as word bytes; the walk steps
  * codepoints, so a UTF-8 sequeence is never split.
  *
  * @param s The buffer.
@@ -69,7 +69,7 @@ u32 cheese_text_word_next(const cstr *s, u32 len, u32 i);
  * @details Reads the inherited core property `"text/line_height"` and
  * multiplies the font's natural line height by it. An absent property, a
  * non-positive multiplier, or no active font returns the natural height. Text
- * widgets use it for line boxes, caret/selection geometry, row heights and
+ * widgets use it for line boxes, caret/selection geometry, row heights, and
  * auto sizing, so a style can loosen or tighten line spacing without changing
  * the glyphs. The measurement runs at the style's `font_size` (or the font's
  * base size) and restores the font's previous active size.
@@ -146,7 +146,7 @@ b32 cheese_text_italic(const cheese_t *cheese, const cheese_style_t *style,
  * @brief Whether a string needs the bidi layout path.
  * @details True when the string contains a right-to-left character (R, AL or
  * AN) or an explicit bidi control (embedding, override or isolate). Plain
- * ASCII, Latin-1, Greek, Cyrillic, CJK and emoji report false, so such a
+ * ASCII, Latin-1, Greek, Cyrillic, CJK, and emoji report false, so such a
  * string is laid out and drawn exactly as before.
  *
  * @param s The text.
@@ -315,9 +315,9 @@ f32 cheese_text_line_x(const cheese_text_layout_t *layout, u32 line);
 
 /**
  * @brief The caret x position of a byte offset in a laid-out line.
- * @details Maps @c byte to the visual run holding the byte before it — the
- * caret sits after the preceding character — and returns the
- * caret position within that run: left-to-right runs measure from the run's
+ * @details Maps @c byte to the visual run holding the byte before it, since
+ * the caret sits after the preceding character, and returns the caret
+ * position within that run: left-to-right runs measure from the run's
  * left edge, right-to-left runs from its right edge, so a right-to-left caret
  * moves left as the byte offset advances.
  *

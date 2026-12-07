@@ -102,7 +102,7 @@ void cheese_draw_fill(cheese_t *cheese, const cheese_style_t *style, f32 x,
 
 /**
  * @brief Resolve a style's border properties into a ring.
- * @details Reads `"border/width"`, `"border/sides"` and `"border/color"`, the
+ * @details Reads `"border/width"`, `"border/sides"`, and `"border/color"`, the
  * per-side overrides (`"border/{left,top,right,bottom}/{width,color}"`) and the
  * per-corner arc colors
  * (`"border/{top_left,top_right,bottom_right,bottom_left}/color"`); see @ref
@@ -228,7 +228,7 @@ void cheese_draw_triangles(cheese_t *cheese, const cheese_vertex_t *vertices,
  * it. When the style carries a `"border/painter"` property
  * (@ref cheese_style_prop_set_border_painter) that painter is called instead,
  * which allows any border shape or pattern at all. Otherwise the core strokes
- * the ring, honouring `"border/dash"`, `"border/gap"` and
+ * the ring, honouring `"border/dash"`, `"border/gap"`, and
  * `"border/dash_offset"` for dashed and dotted borders; a dash of `0` is a
  * solid ring. A no-op when every side resolves to width <= 0 or the renderer
  * has no @c draw_triangles slot.
@@ -246,7 +246,7 @@ void cheese_draw_border(cheese_t *cheese, const cheese_style_t *style, f32 x,
 
 /**
  * @brief Draw a widget's focus ring from its resolved style.
- * @details Reads the `"focus_ring/width"`, `"focus_ring/color"` and
+ * @details Reads the `"focus_ring/width"`, `"focus_ring/color"`, and
  * `"focus_ring/offset"` properties (see @ref cheese_core_style_props_t); a
  * no-op unless the width is positive and the color is set. Drawn that many
  * pixels outside `[x,y,w,h]`, following the widget's corner radius grown by the
@@ -481,7 +481,13 @@ void cheese_push_clip_rounded(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
 //
 //
 
-/** @brief Pop the clip pushed by @ref cheese_push_clip. */
+/**
+ * @brief Pop the clip pushed by @ref cheese_push_clip.
+ * @details Restores the clip that was active before the matching push, so
+ * nested clips unwind in order.
+ *
+ * @param cheese The cheese instance.
+ */
 void cheese_pop_clip(cheese_t *cheese);
 
 #endif // !CHEESE_RENDER_DRAW_H

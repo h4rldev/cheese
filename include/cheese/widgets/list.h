@@ -48,7 +48,7 @@ i32 cheese_list(cheese_t *cheese, const cstr *classes,
  * content space and `offsets[count]` is the content height, so a row's height
  * is `offsets[i + 1] - offsets[i]`. The table must be non-decreasing with
  * `offsets[0] == 0`; the caller owns it and may cache it, rebuilding it only
- * when the data or the layout width changes. Section headers, dividers and
+ * when the data or the layout width changes. Section headers, dividers, and
  * wrapped rows are one tall (or short) entry each, and a row's rect is both its
  * draw box and its hover/click box. The wheel scrolls a quarter viewport per
  * notch when the pointer is over the viewport; @c scroll_y is clamped to

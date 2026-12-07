@@ -319,8 +319,8 @@ void cheese_font_shape_run(cheese_font_t *font, const string *text, f32 x,
  * @brief Ensures the glyphs of @p text exist in the font's active atlas.
  * @details Shapes @p text and loads every glyph it needs, so the atlas
  * insertion (and a backend's deferred texture upload) happens before the next
- * frame is drawn. Call it when text becomes known outside a frame — for
- * example an IME preedit from an input event — to avoid a one-frame delay on
+ * frame is drawn. Call it when text becomes known outside a frame, for
+ * example an IME preedit from an input event, to avoid a one-frame delay on
  * newly seen glyphs.
  *
  * @param font The font to prepare glyphs in.

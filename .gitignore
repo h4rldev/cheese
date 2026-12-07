@@ -117,6 +117,7 @@ clicker-*
 notes-*
 settings-*
 files-*
+player-*
 
 !/src/cheese/style
 !/include/cheese/style
