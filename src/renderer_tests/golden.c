@@ -159,6 +159,7 @@ static const golden_scene_t scenes[] = {
     {"notes", 640, 480, "notes", null},
     {"files", 1000, 700, "files", null},
     {"settings", 720, 560, "settings", null},
+    {"dashboard", 1000, 700, "dashboard", null},
     {"primitives", 320, 260, null, golden_primitives},
 };
 

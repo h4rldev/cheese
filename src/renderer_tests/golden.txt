@@ -5,4 +5,5 @@ clicker 0x1fede019bd0215a3
 notes 0x309389dc9cdaa493
 files 0x6a1052fc1742b0e3
 settings 0xae12416a1a6b4473
+dashboard 0xbe429c04403adeb3
 primitives 0x7008d321b9cb2c43

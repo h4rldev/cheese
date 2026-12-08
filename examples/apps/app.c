@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "clicker.h"
+#include "dashboard.h"
 #include "files.h"
 #include "gallery.h"
 #include "notes.h"
@@ -33,6 +34,8 @@ static const example_app_t apps[] = {
     {"settings", settings_app_init, null, settings_app_draw, null},
     {"player", player_app_init, player_app_tick, player_app_draw,
      player_app_destroy},
+    {"dashboard", dashboard_app_init, dashboard_app_tick, dashboard_app_draw,
+     null},
 };
 
 //

@@ -118,6 +118,7 @@ notes-*
 settings-*
 files-*
 player-*
+dashboard-*
 
 !/src/cheese/style
 !/include/cheese/style
