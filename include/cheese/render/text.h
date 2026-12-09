@@ -88,6 +88,28 @@ f32 cheese_text_line_height(const cheese_t *cheese, const cheese_style_t *style,
 //
 
 /**
+ * @brief The distance from a line box's top to its glyph baseline.
+ * @details Three quarters of @ref cheese_text_line_height, raised to the active
+ * variant's ascender when the font's ascent is taller than the line box, so
+ * tall glyphs keep their ink inside the box. Line boxes advance by the line
+ * height; this offset places a single line of text in one. The font's size,
+ * weight and italic are borrowed from the style and restored afterwards.
+ *
+ * @param cheese The cheese context (for the core property ids).
+ * @param style The resolved style.
+ * @param font The font, or null for a zero offset.
+ *
+ * @return The baseline offset in logical pixels from the line box's top.
+ */
+f32 cheese_text_baseline_offset(const cheese_t *cheese,
+                                const cheese_style_t *style,
+                                const cheese_font_t *font);
+
+//
+//
+//
+
+/**
  * @brief The letter spacing for a style.
  * @details Reads the inherited core property `"text/letter_spacing"` in logical
  * pixels; absent or null style returns `0`.

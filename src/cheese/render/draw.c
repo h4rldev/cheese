@@ -10,7 +10,9 @@
 #include <cheese/core/state.h>
 #include <cheese/core/transform.h>
 
+#include <cheese/style/align.h>
 #include <cheese/style/prop.h>
+#include <cheese/style/resolve.h>
 #include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
@@ -1450,6 +1452,30 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
 
   font->direction = old_direction;
   cheese_font_set_style(font, old_size, old_weight, old_italic);
+}
+
+void cheese_draw_text_box(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                          f32 y, f32 w, f32 h, const string *text,
+                          cheese_font_t *font, cheese_color_t color,
+                          cheese_alignment_t align_x,
+                          cheese_alignment_t align_y) {
+  if (!cheese || !style || !font || !text)
+    return;
+
+  cheese_push_style(cheese, *style);
+
+  f32 line_height = cheese_text_line_height(cheese, style, font);
+  f32 text_w = cheese_text_measure(cheese, style, font, text);
+  cheese_text_direction_t direction =
+      cheese_text_direction(cheese, style, CHEESE_TEXT_DIRECTION_AUTO);
+
+  f32 text_x = cheese_text_align_x_dir(align_x, direction, x, w, text_w);
+  f32 text_y = cheese_text_align_y(align_y, y, h, line_height) +
+               cheese_text_baseline_offset(cheese, style, font);
+
+  cheese_draw_text(cheese, text_x, text_y, text, font, color, 1.0f);
+
+  cheese_pop_style(cheese);
 }
 
 void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,

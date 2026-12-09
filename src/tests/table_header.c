@@ -247,6 +247,27 @@ int main(void) {
   assert(g_cursor != CHEESE_CURSOR_RESIZE_EW &&
          "a pointer outside the grab zone is not a resize");
 
+  cheese_input_t tail = base;
+  tail.mouse_x = 299.0f;
+  tail.mouse_y = 52.0f;
+  (void)step(&cheese, arena, tail, &state, 300.0f, widths);
+  assert(g_cursor == CHEESE_CURSOR_RESIZE_EW &&
+         "the table's right edge requests the resize cursor");
+
+  tail.mouse_buttons = CHEESE_MOUSE_LEFT;
+  (void)step(&cheese, arena, tail, &state, 300.0f, widths);
+  assert(state.dragging && state.pressed == 2 &&
+         "the right edge starts a drag on the last column");
+
+  tail.mouse_x = 289.0f;
+  (void)step(&cheese, arena, tail, &state, 300.0f, widths);
+  assert(widths[2] == 50.0f &&
+         "dragging the right edge resizes the last column");
+
+  cheese_input_t done = base;
+  done.mouse_x = 289.0f;
+  (void)step(&cheese, arena, done, &state, 300.0f, widths);
+
   arena_free(arena);
   return 0;
 }

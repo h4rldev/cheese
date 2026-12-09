@@ -140,8 +140,10 @@ void cheese_layout_place(cheese_t *cheese, f32 *w, f32 *h, f32 *out_x,
   f32 main_origin = layout->horizontal ? layout->origin_x : layout->origin_y;
   f32 main_limit = layout->horizontal ? layout->width : layout->height;
 
+  // Column widths come from a float division, so a row that exactly fills its
+  // width can drift a tiny fraction past the limit; that must not wrap.
   if (layout->wrap && main_limit > 0.0f && main_pos > main_origin &&
-      (main_pos + main) > (main_origin + main_limit)) {
+      (main_pos + main) > (main_origin + main_limit) + 0.01f) {
     if (layout->horizontal)
       layout->y += layout->line_cross + layout->spacing;
     else

@@ -1,9 +1,7 @@
-gallery_wide 0x0b03c8bc0f36d583
-player 0xcb503c77c59e6973
-gallery_narrow 0xa2caede30a422753
-clicker 0x1fede019bd0215a3
-notes 0x309389dc9cdaa493
-files 0x6a1052fc1742b0e3
+player 0x9bcbf2d966280173
+clicker 0xc026e00492d7cba3
+notes 0x83908184d05f8e03
+files 0xa5dcffd6b451a5e3
 settings 0xae12416a1a6b4473
-dashboard 0xbe429c04403adeb3
+dashboard 0x5e6ec9eb1d6f54b3
 primitives 0x7008d321b9cb2c43

@@ -22,6 +22,7 @@
 #define PLAYER_COLUMN_GAP 40.0f
 #define PLAYER_DISC_R 148.0f
 #define PLAYER_ROW_H 44.0f
+#define PLAYER_CELL_PAD 8.0f
 #define PLAYER_TRANSPORT 52.0f
 #define PLAYER_RTL_WEIGHT 500.0f
 
@@ -692,12 +693,11 @@ static void player_draw_lyrics(cheese_t *cheese, example_player_t *p,
   f32 text_h = cheese_text_line_height(cheese, &body, p->font);
 
   if (!song->lyrics || song->lyric_count == 0) {
-    cheese_push_style(cheese, body);
-    cheese_draw_text(
-        cheese, x, y + text_h * 0.75f,
+    cheese_draw_text_box(
+        cheese, &body, x, y, w, text_h,
         string_from_cstr(cheese->frame_arena, "No lyrics for this track."),
-        p->font, pal->on_surface_variant, 1.0f);
-    cheese_pop_style(cheese);
+        p->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+        CHEESE_ALIGN_START);
     return;
   }
 
@@ -708,32 +708,35 @@ static void player_draw_lyrics(cheese_t *cheese, example_player_t *p,
 
   cheese_style_t lyric = cheese_style_new();
   cheese_style_set_font_size(&lyric, 20);
-  if (song->rtl)
+  if (song->rtl) {
     cheese_style_set_text_weight(cheese, &lyric, PLAYER_RTL_WEIGHT);
+    cheese_style_set_text_direction(cheese, &lyric, CHEESE_TEXT_DIRECTION_RTL);
+  }
   cheese_style_t underline = cheese_style_new();
   cheese_style_set_text_decoration(cheese, &underline,
                                    CHEESE_TEXT_DECORATION_UNDERLINE);
   f32 line_h = cheese_text_line_height(cheese, &lyric, p->font);
   f32 step = line_h + 14.0f;
-  cheese_text_direction_t dir =
-      song->rtl ? CHEESE_TEXT_DIRECTION_RTL : CHEESE_TEXT_DIRECTION_AUTO;
+  f32 base_off = cheese_text_baseline_offset(cheese, &lyric, p->font);
 
-  cheese_push_style(cheese, lyric);
   for (u32 i = 0; i < song->lyric_count; i++) {
     string *line = string_from_cstr(cheese->frame_arena, song->lyrics[i]);
     b32 now = i == current;
-    f32 line_w = cheese_text_measure(cheese, &lyric, p->font, line);
-    f32 lx = song->rtl ? x + w - line_w : x;
-    f32 baseline = y + (f32)i * step + line_h * 0.75f;
+    f32 top = y + (f32)i * step;
 
-    cheese_draw_text_ex(cheese, lx, baseline, line, p->font,
-                        now ? pal->primary : pal->on_surface_variant, 1.0f,
-                        dir);
-    if (now)
-      cheese_draw_text_decoration(cheese, &underline, lx, baseline, line_w,
-                                  line_h, pal->primary);
+    cheese_draw_text_box(cheese, &lyric, x, top, w, line_h, line, p->font,
+                         now ? pal->primary : pal->on_surface_variant,
+                         CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+    if (now) {
+      f32 line_w = cheese_text_measure(cheese, &lyric, p->font, line);
+      f32 lx = cheese_text_align_x_dir(
+          CHEESE_ALIGN_START,
+          cheese_text_direction(cheese, &lyric, CHEESE_TEXT_DIRECTION_AUTO), x,
+          w, line_w);
+      cheese_draw_text_decoration(cheese, &underline, lx, top + base_off,
+                                  line_w, line_h, pal->primary);
+    }
   }
-  cheese_pop_style(cheese);
 }
 
 //
@@ -773,8 +776,6 @@ static void player_draw_info(cheese_t *cheese, example_player_t *p,
   cheese_style_set_font_size(&label, 13);
   cheese_style_t value = cheese_style_new();
   cheese_style_set_font_size(&value, 15);
-  f32 label_h = cheese_text_line_height(cheese, &label, p->font);
-  f32 value_h = cheese_text_line_height(cheese, &value, p->font);
   f32 row_h = 34.0f;
 
   for (u32 i = 0; i < 8; i++) {
@@ -783,18 +784,15 @@ static void player_draw_info(cheese_t *cheese, example_player_t *p,
       cheese_draw_line(cheese, x, ry, x + w, ry, 1.0f,
                        cheese_color_lerp(pal->surface, pal->outline, 0.5f));
 
-    cheese_push_style(cheese, label);
-    cheese_draw_text(cheese, x, ry + (row_h - label_h) * 0.5f + label_h * 0.75f,
-                     string_from_cstr(cheese->frame_arena, labels[i]), p->font,
-                     pal->on_surface_variant, 1.0f);
-    cheese_pop_style(cheese);
+    cheese_draw_text_box(cheese, &label, x, ry, w, row_h,
+                         string_from_cstr(cheese->frame_arena, labels[i]),
+                         p->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+                         CHEESE_ALIGN_CENTER);
 
-    cheese_push_style(cheese, value);
-    cheese_draw_text(cheese, x + 132.0f,
-                     ry + (row_h - value_h) * 0.5f + value_h * 0.75f,
-                     string_from_cstr(cheese->frame_arena, values[i]), p->font,
-                     pal->on_surface, 1.0f);
-    cheese_pop_style(cheese);
+    cheese_draw_text_box(cheese, &value, x + 132.0f, ry, w - 132.0f, row_h,
+                         string_from_cstr(cheese->frame_arena, values[i]),
+                         p->font, pal->on_surface, CHEESE_ALIGN_START,
+                         CHEESE_ALIGN_CENTER);
   }
 }
 
@@ -844,50 +842,46 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
 
   f32 tx = ax + art + 20.0f;
   f32 tw = px + pw - 20.0f - tx;
-  cheese_text_direction_t body_dir =
-      song->rtl ? CHEESE_TEXT_DIRECTION_RTL : CHEESE_TEXT_DIRECTION_AUTO;
 
   cheese_style_t title = cheese_style_new();
   cheese_style_set_font_size(&title, 22);
-  if (song->rtl)
+  if (song->rtl) {
     cheese_style_set_text_weight(cheese, &title, PLAYER_RTL_WEIGHT);
+    cheese_style_set_text_direction(cheese, &title, CHEESE_TEXT_DIRECTION_RTL);
+  }
   f32 title_h = cheese_text_line_height(cheese, &title, p->font);
   string *title_text = string_from_cstr(cheese->frame_arena, song->title);
-  f32 title_w = cheese_text_measure(cheese, &title, p->font, title_text);
-  f32 title_x =
-      cheese_text_align_x_dir(CHEESE_ALIGN_START, body_dir, tx, tw, title_w);
-  cheese_push_style(cheese, title);
   cheese_push_clip(cheese, tx, ay, tw, title_h + 6.0f);
-  cheese_draw_text_ex(cheese, title_x, ay + title_h * 0.75f, title_text,
-                      p->font, pal->on_surface, 1.0f, body_dir);
+  cheese_draw_text_box(cheese, &title, tx, ay, tw, title_h, title_text, p->font,
+                       pal->on_surface, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
   cheese_pop_clip(cheese);
-  cheese_pop_style(cheese);
 
   cheese_style_t body = cheese_style_new();
   cheese_style_set_font_size(&body, 14);
-  if (song->rtl)
+  if (song->rtl) {
     cheese_style_set_text_weight(cheese, &body, PLAYER_RTL_WEIGHT);
+    cheese_style_set_text_direction(cheese, &body, CHEESE_TEXT_DIRECTION_RTL);
+  }
+
   f32 body_h = cheese_text_line_height(cheese, &body, p->font);
   cstr line[96];
+  cstr length[16];
+
   snprintf(line, sizeof line, "%s - %s", song->artist, song->album);
   string *line_text = string_from_cstr(cheese->frame_arena, line);
-  f32 line_w = cheese_text_measure(cheese, &body, p->font, line_text);
-  f32 line_x =
-      cheese_text_align_x_dir(CHEESE_ALIGN_START, body_dir, tx, tw, line_w);
-  cheese_push_style(cheese, body);
+
   cheese_push_clip(cheese, tx, ay + title_h + 4.0f, tw, body_h * 2.0f + 4.0f);
-  cheese_draw_text(cheese, line_x, ay + title_h + 4.0f + body_h * 0.75f,
-                   line_text, p->font, pal->on_surface_variant, 1.0f);
-  cstr length[16];
+  cheese_draw_text_box(cheese, &body, tx, ay + title_h + 4.0f, tw, body_h,
+                       line_text, p->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+
   player_time((f64)song->duration, length, sizeof length);
   string *length_text = string_from_cstr(cheese->frame_arena, length);
-  f32 length_w = cheese_text_measure(cheese, &body, p->font, length_text);
-  f32 length_x =
-      cheese_text_align_x_dir(CHEESE_ALIGN_START, body_dir, tx, tw, length_w);
-  cheese_draw_text(cheese, length_x, ay + title_h + 4.0f + body_h * 1.75f,
-                   length_text, p->font, pal->on_surface_variant, 1.0f);
+
+  cheese_draw_text_box(cheese, &body, tx, ay + title_h + 4.0f + body_h, tw,
+                       body_h, length_text, p->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_START, CHEESE_ALIGN_START);
   cheese_pop_clip(cheese);
-  cheese_pop_style(cheese);
 
   const f32 bw = 96.0f;
   const f32 bh = 34.0f;
@@ -901,12 +895,11 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
                     p->font, 0, 0, pal->on_primary);
   cheese_pop_style(cheese);
 
-  if (close) {
+  if (close)
     cheese_popup_close(&p->detail);
-  } else {
+  else
     cheese_popup_dismissed(cheese, &p->detail,
                            (cheese_rect_t){(i32)px, (i32)py, (u32)pw, (u32)ph});
-  }
 }
 
 //
@@ -958,47 +951,112 @@ static void player_queue_row(cheese_t *cheese, i32 index, cheese_rect_t row,
 
   cheese_style_t small = cheese_style_new();
   cheese_style_set_font_size(&small, 13);
-  f32 small_h = cheese_text_line_height(cheese, &small, p->font);
 
   cstr number[8];
   snprintf(number, sizeof number, "%02d", index + 1);
-  cheese_push_style(cheese, small);
-  cheese_draw_text(cheese, x + 14.0f,
-                   y + (h - small_h) * 0.5f + small_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, number), p->font,
-                   current ? pal->primary : pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_table_cell(cheese, &small, p->queue_col_x, 3, 0, x, y, h,
+                    string_from_cstr(cheese->frame_arena, number), p->font,
+                    current ? pal->primary : pal->on_surface_variant,
+                    CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
 
   cheese_style_t title_style = cheese_style_new();
   cheese_style_set_font_size(&title_style, 15);
-  if (player_songs[track].rtl)
+  if (player_songs[track].rtl) {
     cheese_style_set_text_weight(cheese, &title_style, PLAYER_RTL_WEIGHT);
-  f32 title_h = cheese_text_line_height(cheese, &title_style, p->font);
-  f32 text_x = x + 46.0f;
-  f32 text_w = w - 46.0f - 60.0f;
+    cheese_style_set_text_direction(cheese, &title_style,
+                                    CHEESE_TEXT_DIRECTION_RTL);
+  }
 
   string *row_title =
       string_from_cstr(cheese->frame_arena, player_songs[track].title);
 
-  cheese_push_clip(cheese, text_x, y, text_w, h);
-  cheese_push_style(cheese, title_style);
-  cheese_draw_text_ex(
-      cheese, text_x, y + (h - title_h) * 0.5f + title_h * 0.75f, row_title,
-      p->font, current ? pal->on_surface : pal->on_surface_variant, 1.0f,
-      player_songs[track].rtl ? CHEESE_TEXT_DIRECTION_RTL
-                              : CHEESE_TEXT_DIRECTION_AUTO);
-  cheese_pop_style(cheese);
-  cheese_pop_clip(cheese);
+  cheese_table_cell(
+      cheese, &title_style, p->queue_col_x, 3, 1, x, y, h, row_title, p->font,
+      current ? pal->on_surface : pal->on_surface_variant,
+      player_songs[track].rtl ? CHEESE_ALIGN_END : CHEESE_ALIGN_START,
+      CHEESE_ALIGN_CENTER);
 
   cstr length[16];
   player_time((f64)player_songs[track].duration, length, sizeof length);
-  string *length_text = string_from_cstr(cheese->frame_arena, length);
-  f32 length_w = cheese_text_measure(cheese, &small, p->font, length_text);
-  cheese_push_style(cheese, small);
-  cheese_draw_text(cheese, x + w - 14.0f - length_w,
-                   y + (h - small_h) * 0.5f + small_h * 0.75f, length_text,
-                   p->font, pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_table_cell(cheese, &small, p->queue_col_x, 3, 2, x, y, h,
+                    string_from_cstr(cheese->frame_arena, length), p->font,
+                    pal->on_surface_variant, CHEESE_ALIGN_START,
+                    CHEESE_ALIGN_CENTER);
+}
+
+//
+//
+//
+
+/**
+ * @brief Fit the queue's column widths to its content and the list width.
+ * @details The first call measures each column from its content and from its
+ * header label, then hands the leftover width to the length column so the
+ * table fills the list. Later calls only follow a change of @p list_w, which
+ * widens or narrows the length column by the same amount, so a width the user
+ * dragged survives a window resize.
+ *
+ * @param cheese The frame's cheese context.
+ * @param p The player state.
+ * @param list_w The width the rows are drawn into.
+ */
+static void player_queue_sizes(cheese_t *cheese, example_player_t *p,
+                               f32 list_w) {
+  if (p->queue_widths[0] > 0.0f) {
+    if (list_w != p->queue_fit_w) {
+      p->queue_widths[1] += list_w - p->queue_fit_w;
+      p->queue_fit_w = list_w;
+    }
+    return;
+  }
+
+  cheese_style_t small = cheese_style_new();
+  cheese_style_set_font_size(&small, 13);
+  cheese_style_t title = cheese_style_new();
+  cheese_style_set_font_size(&title, 15);
+  cheese_style_t header = cheese_style_new();
+
+  f32 number_w = cheese_text_measure(
+      cheese, &small, p->font, string_from_cstr(cheese->frame_arena, "00"));
+  f32 length_w = cheese_text_measure(
+      cheese, &small, p->font, string_from_cstr(cheese->frame_arena, "00:00"));
+  f32 title_w = 0.0f;
+  cstr time[16];
+
+  for (u32 i = 0; i < p->queue_count; i++) {
+    const cstr *name = player_songs[p->queue[i]].title;
+    f32 w = cheese_text_measure(cheese, &title, p->font,
+                                string_from_cstr(cheese->frame_arena, name));
+    if (w > title_w)
+      title_w = w;
+
+    player_time((f64)player_songs[p->queue[i]].duration, time, sizeof time);
+    w = cheese_text_measure(cheese, &small, p->font,
+                            string_from_cstr(cheese->frame_arena, time));
+    if (w > length_w)
+      length_w = w;
+  }
+
+  f32 w = cheese_text_measure(cheese, &header, p->font,
+                              string_from_cstr(cheese->frame_arena, "#"));
+  if (w > number_w)
+    number_w = w;
+  w = cheese_text_measure(cheese, &header, p->font,
+                          string_from_cstr(cheese->frame_arena, "Title"));
+  if (w > title_w)
+    title_w = w;
+  w = cheese_text_measure(cheese, &header, p->font,
+                          string_from_cstr(cheese->frame_arena, "Length"));
+  if (w > length_w)
+    length_w = w;
+
+  p->queue_widths[0] = number_w + PLAYER_CELL_PAD * 2.0f;
+  p->queue_widths[1] = title_w + PLAYER_CELL_PAD * 2.0f;
+  p->queue_widths[2] = length_w + PLAYER_CELL_PAD * 2.0f;
+  f32 slack = list_w - p->queue_widths[0] - p->queue_widths[2];
+  if (slack > p->queue_widths[1])
+    p->queue_widths[1] = slack;
+  p->queue_fit_w = list_w;
 }
 
 //
@@ -1029,9 +1087,30 @@ static void player_draw_queue(cheese_t *cheese, example_player_t *p,
   b32 overflowing = content > h + 0.5f;
   f32 list_w = overflowing ? w - 12.0f : w;
 
-  i32 clicked = cheese_list(cheese, null, (cheese_semantics_t){.name = "Queue"},
-                            x, y, list_w, h, cheese_val_state(p->queue_scroll),
-                            p->queue_count, PLAYER_ROW_H, player_queue_row, p);
+  static const cheese_table_col_t cols[3] = {
+      {.label = "#"},
+      {.label = "Title"},
+      {.label = "Length"},
+  };
+
+  player_queue_sizes(cheese, p, list_w);
+
+  f32 head_h = cheese_table_header_height(cheese, null, cols, 3, p->font);
+  p->queue_col_x[0] = 0.0f;
+  p->queue_col_x[1] = p->queue_widths[0];
+  p->queue_col_x[2] = p->queue_col_x[1] + p->queue_widths[1];
+  p->queue_col_x[3] = p->queue_col_x[2] + p->queue_widths[2];
+
+  cheese_table_header(cheese, null, &p->queue_header, x, y, list_w, head_h,
+                      p->queue_col_x, 3, cols, p->queue_widths, p->font);
+  f32 rows_h = h - head_h;
+  if (rows_h < 0.0f)
+    rows_h = 0.0f;
+
+  i32 clicked =
+      cheese_list(cheese, null, (cheese_semantics_t){.name = "Queue"}, x,
+                  y + head_h, list_w, rows_h, cheese_val_state(p->queue_scroll),
+                  p->queue_count, PLAYER_ROW_H, player_queue_row, p);
   if (clicked >= 0 && (u32)clicked < p->queue_count)
     player_play(p, p->queue[clicked]);
 
@@ -1153,8 +1232,11 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   f32 title_base = disc_cy + PLAYER_DISC_R + 46.0f;
   cheese_style_t title_style = cheese_style_new();
   cheese_style_set_font_size(&title_style, 24);
-  if (song->rtl)
+  if (song->rtl) {
     cheese_style_set_text_weight(cheese, &title_style, PLAYER_RTL_WEIGHT);
+    cheese_style_set_text_direction(cheese, &title_style,
+                                    CHEESE_TEXT_DIRECTION_RTL);
+  }
 
   string *title = string_from_cstr(cheese->frame_arena, song->title);
   f32 title_w = cheese_text_measure(cheese, &title_style, p->font, title);
@@ -1163,9 +1245,11 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   cheese_push_clip(cheese, left_x, title_base - title_h, PLAYER_COLUMN_W,
                    title_h + 6.0f);
   if (song->rtl) {
-    cheese_draw_text_ex(cheese, left_x + PLAYER_COLUMN_W - title_w, title_base,
-                        title, p->font, pal->on_surface, 1.0f,
-                        CHEESE_TEXT_DIRECTION_RTL);
+    cheese_draw_text_box(
+        cheese, &title_style, left_x,
+        title_base - cheese_text_baseline_offset(cheese, &title_style, p->font),
+        PLAYER_COLUMN_W, title_h, title, p->font, pal->on_surface,
+        CHEESE_ALIGN_START, CHEESE_ALIGN_START);
   } else {
     if (p->marquee_track != track) {
       cheese_anim_marquee_init(&p->marquee, 34.0f, 48.0f);
@@ -1182,27 +1266,23 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
 
   cheese_style_t meta = cheese_style_new();
   cheese_style_set_font_size(&meta, 15);
-  if (song->rtl)
+  if (song->rtl) {
     cheese_style_set_text_weight(cheese, &meta, PLAYER_RTL_WEIGHT);
+    cheese_style_set_text_direction(cheese, &meta, CHEESE_TEXT_DIRECTION_RTL);
+  }
 
   f32 meta_h = cheese_text_line_height(cheese, &meta, p->font);
   cstr subtitle[128];
   snprintf(subtitle, sizeof subtitle, "%s - %s", song->artist, song->album);
 
   string *subtitle_text = string_from_cstr(cheese->frame_arena, subtitle);
-  f32 subtitle_w = cheese_text_measure(cheese, &meta, p->font, subtitle_text);
-  f32 subtitle_x = cheese_text_align_x_dir(
-      CHEESE_ALIGN_START,
-      song->rtl ? CHEESE_TEXT_DIRECTION_RTL : CHEESE_TEXT_DIRECTION_AUTO,
-      left_x, PLAYER_COLUMN_W, subtitle_w);
-
-  cheese_push_style(cheese, meta);
   cheese_push_clip(cheese, left_x, title_base + 6.0f, PLAYER_COLUMN_W, meta_h);
-  cheese_draw_text(cheese, subtitle_x, title_base + 6.0f + meta_h * 0.75f,
-                   subtitle_text, p->font, pal->on_surface_variant, 1.0f);
+  cheese_draw_text_box(cheese, &meta, left_x, title_base + 6.0f,
+                       PLAYER_COLUMN_W, meta_h, subtitle_text, p->font,
+                       pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
 
   cheese_pop_clip(cheese);
-  cheese_pop_style(cheese);
 
   f32 seek_y = title_base + 44.0f;
   player_seek(cheese, p, pal, left_x, seek_y, PLAYER_COLUMN_W, song->duration,
@@ -1217,20 +1297,15 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
 
   player_time(pos, elapsed, sizeof elapsed);
   player_time((f64)song->duration, total, sizeof total);
-  f32 total_w = cheese_text_measure(
-      cheese, &clock, p->font, string_from_cstr(cheese->frame_arena, total));
+  cheese_draw_text_box(cheese, &clock, left_x, seek_y + 20.0f, PLAYER_COLUMN_W,
+                       clock_h, string_from_cstr(cheese->frame_arena, elapsed),
+                       p->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
 
-  cheese_push_style(cheese, clock);
-  cheese_draw_text(cheese, left_x, seek_y + 20.0f + clock_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, elapsed), p->font,
-                   pal->on_surface_variant, 1.0f);
-
-  cheese_draw_text(cheese, left_x + PLAYER_COLUMN_W - total_w,
-                   seek_y + 20.0f + clock_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, total), p->font,
-                   pal->on_surface_variant, 1.0f);
-
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &clock, left_x, seek_y + 20.0f, PLAYER_COLUMN_W,
+                       clock_h, string_from_cstr(cheese->frame_arena, total),
+                       p->font, pal->on_surface_variant, CHEESE_ALIGN_END,
+                       CHEESE_ALIGN_START);
 
   f32 transport_x =
       left_x + (PLAYER_COLUMN_W - (PLAYER_TRANSPORT * 4.0f + 42.0f)) * 0.5f;

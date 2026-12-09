@@ -46,9 +46,13 @@ typedef struct {
   u32 queue[PLAYER_TRACK_MAX];   /**< Catalogue ids, in play order. */
   u32 queue_count;               /**< Number of ids in the queue. */
   cheese_drag_reorder_t reorder; /**< The queue's drag-to-reorder state. */
-  cheese_tooltip_t tip;          /**< The transport tooltip. */
-  cheese_popup_t detail;         /**< The now-playing detail popup. */
-  u64 sub_track;                 /**< The `player/track` subscription. */
+  cheese_table_t queue_header;   /**< The playlist header's press state. */
+  f32 queue_col_x[4];            /**< Playlist column offsets, 0 .. width. */
+  f32 queue_widths[3];           /**< Playlist widths the header drag edits. */
+  f32 queue_fit_w;       /**< Playlist width the columns were fitted to. */
+  cheese_tooltip_t tip;  /**< The transport tooltip. */
+  cheese_popup_t detail; /**< The now-playing detail popup. */
+  u64 sub_track;         /**< The `player/track` subscription. */
 } example_player_t;
 
 //

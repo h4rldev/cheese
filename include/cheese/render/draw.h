@@ -367,6 +367,37 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
 //
 
 /**
+ * @brief Draw one line of text aligned inside a box.
+ * @details Measures the text with @p style, aligns it horizontally and
+ * vertically, and draws it at the resulting baseline, so the style used to
+ * measure and the style used to draw are the same. Horizontal alignment is
+ * direction-aware (`START`/`END` follow a right-to-left paragraph's base
+ * direction); vertical alignment is not. The style is pushed for the draw only
+ * and the caller's scope is restored.
+ *
+ * @pre @p text holds no line break; a wrapped block is drawn line by line.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style (font size, weight, italic, direction).
+ * @param x,y The box's top-left corner.
+ * @param w,h The box's size.
+ * @param text The single line of text.
+ * @param font The font.
+ * @param color The text color.
+ * @param align_x The horizontal alignment inside the box.
+ * @param align_y The vertical alignment inside the box.
+ */
+void cheese_draw_text_box(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                          f32 y, f32 w, f32 h, const string *text,
+                          cheese_font_t *font, cheese_color_t color,
+                          cheese_alignment_t align_x,
+                          cheese_alignment_t align_y);
+
+//
+//
+//
+
+/**
  * @brief Upload RGBA8 pixels to the renderer and return a texture handle.
  * @details The pixels are non-premultiplied, row-major, top-left origin. This
  * is the seam an external decoder (Wuffs/SDL_image/stb/...) plugs into: it

@@ -628,28 +628,32 @@ static void butter_draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
   renderer->active_push.fill = (butter_fill_push_t){0};
 }
 
-static void butter_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
-                            f32 start_angle, f32 end_angle, f32 thickness,
-                            cheese_color_t color) {
-  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+//
+//
+//
+
+/**
+ * @brief Draw one convex arc segment through the solid shader's arc mode.
+ *
+ * @details The sweep must stay inside a half turn: the fragment stage clips it
+ * with two half-planes, which can only select the short way round. The caller
+ * normalizes the angles and owns the chunking; this function only scales the
+ * center, radius and thickness into device space and emits one quad.
+ *
+ * @param renderer The butter renderer.
+ * @param cx,cy The arc's center in logical pixels.
+ * @param radius The arc's outer radius in logical pixels.
+ * @param start_angle The sweep's start, in radians.
+ * @param end_angle The sweep's end, in radians.
+ * @param thickness The ring thickness in logical pixels; zero fills the sector.
+ * @param r,g,b,a The color, already unpacked.
+ */
+static void butter_draw_arc_segment(butter_renderer_t *renderer, f32 cx, f32 cy,
+                                    f32 radius, f32 start_angle, f32 end_angle,
+                                    f32 thickness, f32 r, f32 g, f32 b, f32 a) {
   butter_t *butter = renderer->butter;
 
-  f32 r, g, b, a;
-  unpack_color(color, &r, &g, &b, &a);
-
-  const f32 tau = 6.28318530718f;
-  start_angle = fmodf(start_angle, tau);
-  end_angle = fmodf(end_angle, tau);
-  while (start_angle >= end_angle)
-    end_angle += tau;
-
-  if (end_angle - start_angle <= 0.0f || radius <= 0.0f) {
-    cheese_log_error("Invalid draw_arc");
-    return;
-  }
-
   f32 reach = radius + thickness + 1.0f;
-
   butter_allocation_t alloc =
       butter_alloc_vertices(butter, 4, sizeof(vertex_t));
   if (!alloc.mapped) {
@@ -697,6 +701,53 @@ static void butter_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
   butter_renderer_submit(renderer);
   renderer->active_push.fill = (butter_fill_push_t){0};
 }
+
+//
+//
+//
+
+static void butter_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
+                            f32 start_angle, f32 end_angle, f32 thickness,
+                            cheese_color_t color) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+
+  f32 r, g, b, a;
+  unpack_color(color, &r, &g, &b, &a);
+
+  const f32 tau = 6.28318530718f;
+  start_angle = fmodf(start_angle, tau);
+  end_angle = fmodf(end_angle, tau);
+  while (start_angle >= end_angle)
+    end_angle += tau;
+
+  f32 sweep = end_angle - start_angle;
+  if (sweep <= 0.0f || radius <= 0.0f) {
+    cheese_log_error("Invalid draw_arc");
+    return;
+  }
+
+  // The shader's two half-planes select the short way round, so a wide sweep
+  // goes out as quarter-turn segments that overlap a hair to hide their caps.
+  const f32 chunk = tau * 0.25f;
+  if (sweep <= chunk || sweep >= tau - 0.001f) {
+    butter_draw_arc_segment(renderer, cx, cy, radius, start_angle, end_angle,
+                            thickness, r, g, b, a);
+    return;
+  }
+
+  u32 parts = (u32)ceilf(sweep / chunk);
+  f32 step = sweep / (f32)parts;
+  for (u32 i = 0; i < parts; i++) {
+    f32 from = start_angle + step * (f32)i;
+    f32 to = from + step + (i + 1 < parts ? 0.02f : 0.0f);
+    butter_draw_arc_segment(renderer, cx, cy, radius, from, to, thickness, r, g,
+                            b, a);
+  }
+}
+
+//
+//
+//
 
 static void butter_count_glyph(void *userdata,
                                const cheese_glyph_quad_t *quad) {

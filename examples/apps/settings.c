@@ -33,13 +33,10 @@ static void settings_row(cheese_t *cheese, const cheese_style_t *row_bg,
                          f32 x, f32 y, f32 w, f32 h, cheese_font_t *font,
                          const cstr *label) {
   cheese_draw_bg(cheese, row_bg, x, y, w, h, row_bg->bg_color, 0, 1.0f);
-
-  cheese_push_style(cheese, label_style);
-  f32 line_h = cheese_text_line_height(cheese, &label_style, font);
-  cheese_draw_text(cheese, x + 16.0f, y + (h - line_h) * 0.5f + line_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, label), font,
-                   pal->on_surface, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &label_style, x + 16.0f, y, w - 16.0f, h,
+                       string_from_cstr(cheese->frame_arena, label), font,
+                       pal->on_surface, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_CENTER);
 }
 
 //
@@ -75,23 +72,21 @@ static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
 
   cheese_style_t title = cheese_style_new();
   cheese_style_set_font_size(&title, 20.0f);
-  cheese_push_style(cheese, title);
   f32 title_h = cheese_text_line_height(cheese, &title, s->font);
-  cheese_draw_text(cheese, px + 20.0f, py + 18.0f + title_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, "Reset settings?"),
-                   s->font, pal->on_surface, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(
+      cheese, &title, px + 20.0f, py + 18.0f, pw - 40.0f, title_h,
+      string_from_cstr(cheese->frame_arena, "Reset settings?"), s->font,
+      pal->on_surface, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
 
   cheese_style_t body = cheese_style_new();
   cheese_style_set_font_size(&body, 14.0f);
-  cheese_push_style(cheese, body);
   f32 body_h = cheese_text_line_height(cheese, &body, s->font);
-  cheese_draw_text(cheese, px + 20.0f,
-                   py + 18.0f + title_h + 10.0f + body_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena,
-                                    "Every setting returns to its default."),
-                   s->font, pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(
+      cheese, &body, px + 20.0f, py + 18.0f + title_h + 10.0f, pw - 40.0f,
+      body_h,
+      string_from_cstr(cheese->frame_arena,
+                       "Every setting returns to its default."),
+      s->font, pal->on_surface_variant, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
 
   const f32 bw = 96.0f;
   const f32 bh = 34.0f;
@@ -205,36 +200,32 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_style_t heading = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &heading, &label_style);
   cheese_style_set_font_size(&heading, 24.0f);
-  cheese_push_style(cheese, heading);
   f32 heading_h = cheese_text_line_height(cheese, &heading, s->font);
-  cheese_draw_text(cheese, x, y + heading_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, "Settings"), s->font,
-                   pal->on_surface, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &heading, x, y, col_w, heading_h,
+                       string_from_cstr(cheese->frame_arena, "Settings"),
+                       s->font, pal->on_surface, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
   y += heading_h + 4.0f;
 
   cheese_style_t caption = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &caption, &label_style);
   cheese_style_set_font_size(&caption, 13.0f);
-  cheese_push_style(cheese, caption);
   f32 caption_h = cheese_text_line_height(cheese, &caption, s->font);
-  cheese_draw_text(
-      cheese, x, y + caption_h * 0.75f,
+  cheese_draw_text_box(
+      cheese, &caption, x, y, col_w, caption_h,
       string_from_cstr(cheese->frame_arena, "Preferences for this window."),
-      s->font, pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+      s->font, pal->on_surface_variant, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
   y += caption_h + 22.0f;
 
   cheese_style_t section = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &section, &label_style);
   cheese_style_set_font_size(&section, 12.0f);
   cheese_style_set_text_letter_spacing(cheese, &section, 1.0f);
-  cheese_push_style(cheese, section);
   f32 section_h = cheese_text_line_height(cheese, &section, s->font);
-  cheese_draw_text(cheese, x, y + section_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, "Appearance"), s->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &section, x, y, col_w, section_h,
+                       string_from_cstr(cheese->frame_arena, "Appearance"),
+                       s->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
   y += section_h + 8.0f;
 
   f32 row_h = density == 1 ? SETTINGS_ROW_COMPACT : SETTINGS_ROW;
@@ -271,24 +262,17 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_style_t value_style = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &value_style, &label_style);
   cheese_style_set_font_size(&value_style, 13.0f);
-  cheese_push_style(cheese, value_style);
-  f32 value_w =
-      cheese_text_measure(cheese, &value_style, s->font,
-                          string_from_cstr(cheese->frame_arena, px_text));
-  f32 value_h = cheese_text_line_height(cheese, &value_style, s->font);
-  cheese_draw_text(cheese, x + col_w - 16.0f - value_w,
-                   y + (row_h - value_h) * 0.5f + value_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, px_text), s->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &value_style, x, y, col_w - 16.0f, row_h,
+                       string_from_cstr(cheese->frame_arena, px_text), s->font,
+                       pal->on_surface_variant, CHEESE_ALIGN_END,
+                       CHEESE_ALIGN_CENTER);
   y += row_h + 8.0f;
 
   y += 14.0f;
-  cheese_push_style(cheese, section);
-  cheese_draw_text(cheese, x, y + section_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, "Layout"), s->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &section, x, y, col_w, section_h,
+                       string_from_cstr(cheese->frame_arena, "Layout"), s->font,
+                       pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
   y += section_h + 8.0f;
 
   settings_row(cheese, &row_bg, label_style, pal, x, y, col_w, row_h, s->font,

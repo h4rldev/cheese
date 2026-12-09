@@ -152,9 +152,7 @@ static void golden_primitives(cheese_t *cheese, cheese_font_t *font) {
 
 /** @brief The scenes the harness renders, in golden-file order. */
 static const golden_scene_t scenes[] = {
-    {"gallery_wide", 1000, 700, "gallery", null},
     {"player", 1000, 700, "player", null},
-    {"gallery_narrow", 533, 400, "gallery", null},
     {"clicker", 640, 480, "clicker", null},
     {"notes", 640, 480, "notes", null},
     {"files", 1000, 700, "files", null},

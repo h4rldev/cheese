@@ -410,6 +410,31 @@ f32 cheese_text_line_height(const cheese_t *cheese, const cheese_style_t *style,
   return result;
 }
 
+f32 cheese_text_baseline_offset(const cheese_t *cheese,
+                                const cheese_style_t *style,
+                                const cheese_font_t *font) {
+  if (!font)
+    return 0.0f;
+
+  f32 offset = cheese_text_line_height(cheese, style, font) * 0.75f;
+
+  cheese_font_t *mutable_font = (cheese_font_t *)font;
+  u32 prev = cheese_font_get_size(mutable_font);
+  f32 prev_weight = cheese_font_get_weight(mutable_font);
+  b32 prev_italic = cheese_font_is_italic(mutable_font);
+  u32 target = (style && style->font_size) ? style->font_size
+                                           : mutable_font->default_size;
+  cheese_font_set_style(mutable_font, target,
+                        cheese_text_weight(cheese, style, prev_weight),
+                        cheese_text_italic(cheese, style, prev_italic));
+  f32 ascent = mutable_font->active_variant
+                   ? (f32)mutable_font->active_variant->ascender
+                   : 0.0f;
+  cheese_font_set_style(mutable_font, prev, prev_weight, prev_italic);
+
+  return ascent > offset ? ascent : offset;
+}
+
 f32 cheese_text_letter_spacing(const cheese_t *cheese,
                                const cheese_style_t *style) {
   if (!cheese || !style)

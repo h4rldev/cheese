@@ -2209,9 +2209,10 @@ typedef struct {
 typedef struct {
   const cstr *label;   /**< Cell text, or null for no text. */
   cheese_font_t *font; /**< Font override, or null for the header font. */
-  u32 font_size;       /**< Size override in px, or 0 for the resolved style
-                            size. */
-  b32 pressable;       /**< Whether the cell behaves as a button. */
+  u32 font_size; /**< Size override in px, or 0 for the resolved style size. */
+  cheese_alignment_t align_x; /**< The column's horizontal alignment; zero
+                               (START) follows the header's `"text/align"`. */
+  b32 pressable;              /**< Whether the cell behaves as a button. */
 } cheese_table_col_t;
 
 //

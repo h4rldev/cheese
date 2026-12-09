@@ -40,7 +40,7 @@ static void cheese_table_props(cheese_t *cheese) {
     return;
 
   table_prop_pad_x =
-      cheese_style_prop_register(cheese, "table/header/pad_x", CHEESE_PROP_F32);
+      cheese_style_prop_register(cheese, "table/pad_x", CHEESE_PROP_F32);
   table_prop_row_pad_y = cheese_style_prop_register(
       cheese, "table/header/row_pad_y", CHEESE_PROP_F32);
   table_prop_height = cheese_style_prop_register(cheese, "table/header/height",
@@ -88,8 +88,9 @@ static f32 table_cell_line_height(cheese_t *cheese, const cheese_style_t *style,
 
 /**
  * @brief Find the column whose right edge is within the resize grab zone.
- * @details Only internal boundaries are draggable: the table's left and right
- * edges are not. The first matching boundary wins.
+ * @details Every right edge is draggable, including the table's own right
+ * edge, which resizes the last column; the left edge is not. The first
+ * matching boundary wins.
  *
  * @param col_x The prefix table of column x offsets.
  * @param count The column count.
@@ -102,7 +103,7 @@ static f32 table_cell_line_height(cheese_t *cheese, const cheese_style_t *style,
  */
 static i32 table_resize_boundary(const f32 *col_x, u32 count, f32 x, f32 mx,
                                  f32 grab) {
-  for (u32 i = 1; i < count; i++) {
+  for (u32 i = 1; i <= count; i++) {
     f32 boundary = x + col_x[i];
     if (mx >= boundary - grab && mx <= boundary + grab)
       return (i32)(i - 1);
@@ -143,6 +144,51 @@ f32 cheese_table_header_height(cheese_t *cheese, const cstr *classes,
   }
 
   return line_height + row_pad * 2.0f;
+}
+
+b32 cheese_table_cell_rect(cheese_t *cheese, const cheese_style_t *style,
+                           const f32 *col_x, u32 count, u32 index, f32 x,
+                           f32 *out_x, f32 *out_w) {
+  if (!cheese || !style || !col_x || !out_x || !out_w || index >= count)
+    return false;
+
+  f32 cx = x + col_x[index];
+  f32 cw = col_x[index + 1] - col_x[index];
+  if (cw <= 0.0f)
+    return false;
+
+  cheese_table_props(cheese);
+
+  f32 pad_x = cheese_style_prop_get_f32(style, table_prop_pad_x, 8.0f);
+  if (pad_x < 0.0f)
+    pad_x = 0.0f;
+
+  if (pad_x * 2.0f < cw) {
+    cx += pad_x;
+    cw -= pad_x * 2.0f;
+  }
+
+  *out_x = cx;
+  *out_w = cw;
+  return true;
+}
+
+void cheese_table_cell(cheese_t *cheese, const cheese_style_t *style,
+                       const f32 *col_x, u32 count, u32 index, f32 x, f32 y,
+                       f32 h, const string *text, cheese_font_t *font,
+                       cheese_color_t color, cheese_alignment_t align_x,
+                       cheese_alignment_t align_y) {
+  if (!font || !text)
+    return;
+
+  f32 cx, cw;
+  if (!cheese_table_cell_rect(cheese, style, col_x, count, index, x, &cx, &cw))
+    return;
+
+  cheese_push_clip(cheese, cx, y, cw, h);
+  cheese_draw_text_box(cheese, style, cx, y, cw, h, text, font, color, align_x,
+                       align_y);
+  cheese_pop_clip(cheese);
 }
 
 i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
@@ -300,27 +346,11 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     }
 
     cheese_font_t *cell_font = col && col->font ? col->font : font;
-
-    if (cell_font && label && label[0] != '\0') {
-      const string *text = string_from_cstr(cheese->frame_arena, label);
-      f32 text_w = cheese_text_measure(cheese, &cell_style, cell_font, text);
-      f32 text_h = cheese_text_line_height(cheese, &cell_style, cell_font);
-      if (text_h <= 0.0f)
-        text_h = table_cell_line_height(cheese, &style, col, font);
-      f32 tx = cheese_text_align_x_dir(
-          align,
-          cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO),
-          cx + pad_x, cw - pad_x * 2.0f, text_w);
-      f32 ty = y + (h - text_h) * 0.5f + text_h * 0.75f;
-
-      cheese_push_style(cheese, cell_style);
-      cheese_push_clip(cheese, cx, y, cw, h);
-      cheese_draw_text(cheese, tx, ty, text, cell_font, cell_style.text_color,
-                       1.0f);
-
-      cheese_pop_clip(cheese);
-      cheese_pop_style(cheese);
-    }
+    cheese_alignment_t cell_align = col && col->align_x ? col->align_x : align;
+    if (cell_font && label && label[0] != '\0')
+      cheese_table_cell(cheese, &cell_style, col_x, count, i, x, y, h,
+                        string_from_cstr(cheese->frame_arena, label), cell_font,
+                        cell_style.text_color, cell_align, CHEESE_ALIGN_CENTER);
 
     if (pressable && scope.focused)
       cheese_draw_focus_ring(cheese, &cell_style, cx, y, cw, h);

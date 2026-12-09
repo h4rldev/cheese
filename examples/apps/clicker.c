@@ -102,9 +102,8 @@ static void clicker_score_glyph(cheese_t *cheese, cheese_glyph_quad_t *quad,
 
 /**
  * @brief Draw one line of text centred in a box.
- * @details The caller pushes @c style first, because @ref cheese_draw_text
- * resolves its font size from the frame's style scope; @c style is only used
- * here for measuring.
+ * @details The label is one line tall, so its line box is the box passed to
+ * @ref cheese_draw_text_box and the style is pushed for the draw alone.
  *
  * @param cheese The frame's cheese context.
  * @param c The clicker (supplies the font).
@@ -120,11 +119,9 @@ static void clicker_center_text(cheese_t *cheese, example_clicker_t *c,
                                 f32 w, cheese_color_t color, const cstr *text) {
   string *s = string_from_cstr(cheese->frame_arena, text);
   f32 line_h = cheese_text_line_height(cheese, style, c->font);
-  f32 text_w = cheese_text_measure(cheese, style, c->font, s);
 
-  cheese_draw_text(cheese,
-                   cheese_text_align_x(CHEESE_ALIGN_CENTER, x, w, text_w),
-                   y + line_h * 0.75f, s, c->font, color, 1.0f);
+  cheese_draw_text_box(cheese, style, x, y, w, line_h, s, c->font, color,
+                       CHEESE_ALIGN_CENTER, CHEESE_ALIGN_START);
 }
 
 //
@@ -186,16 +183,9 @@ static b32 clicker_click_button(cheese_t *cheese, example_clicker_t *c, f32 x,
                      &scope);
 
   string *label = string_from_cstr(cheese->frame_arena, "Click");
-  f32 text_w = cheese_text_measure(cheese, &style, c->font, label);
-  f32 text_h = cheese_text_line_height(cheese, &style, c->font);
-  cheese_draw_text(
-      cheese,
-      cheese_text_align_x_dir(
-          CHEESE_ALIGN_CENTER,
-          cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO), x,
-          w, text_w),
-      y + (h - text_h) * 0.5f + text_h * 0.75f, label, c->font,
-      style.text_color, 1.0f);
+  cheese_draw_text_box(cheese, &style, x, y, w, h, label, c->font,
+                       style.text_color, CHEESE_ALIGN_CENTER,
+                       CHEESE_ALIGN_CENTER);
 
   if (scope.focused)
     cheese_draw_focus_ring(cheese, &style, x, y, w, h);
@@ -260,10 +250,8 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   cstr buf[96];
   cheese_style_t heading = cheese_style_new();
   cheese_style_set_font_size(&heading, 26);
-  cheese_push_style(cheese, heading);
   clicker_center_text(cheese, c, &heading, x, y, col_w, pal->on_surface,
                       "Clicker");
-  cheese_pop_style(cheese);
   y += cheese_text_line_height(cheese, &heading, c->font) + 10.0f;
 
   cheese_style_t big = cheese_style_new();
@@ -271,9 +259,7 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   cheese_style_set_text_glyph(cheese, &big, clicker_score_glyph, c);
   snprintf(buf, sizeof(buf), "%d", (i32)score);
 
-  cheese_push_style(cheese, big);
   clicker_center_text(cheese, c, &big, x, y, col_w, pal->on_surface, buf);
-  cheese_pop_style(cheese);
   y += cheese_text_line_height(cheese, &big, c->font) + 2.0f;
 
   cheese_style_t small = cheese_style_new();
@@ -281,10 +267,8 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   snprintf(buf, sizeof(buf), "%u clicks   %.2f / s", clicks,
            (f32)autos * CLICKER_AUTO_RATE);
 
-  cheese_push_style(cheese, small);
   clicker_center_text(cheese, c, &small, x, y, col_w, pal->on_surface_variant,
                       buf);
-  cheese_pop_style(cheese);
   y += cheese_text_line_height(cheese, &small, c->font) + 22.0f;
 
   f32 bw = col_w, bh = 64.0f;

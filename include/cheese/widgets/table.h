@@ -41,6 +41,71 @@ f32 cheese_table_header_height(cheese_t *cheese, const cstr *classes,
 //
 
 /**
+ * @brief The inner rectangle of one column, on a table row.
+ * @details Takes the same `col_x` prefix table the header uses, so a custom
+ * cell can never drift from its column, and insets it by the resolved
+ * `"table/pad_x"` on both sides (the padding is skipped when it would swallow
+ * the column). Call it instead of @ref cheese_table_cell when the cell holds
+ * something other than text: an icon, a bar, a nested widget, or a custom
+ * draw. The header's labels use the same inset.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved cell style (for the padding).
+ * @param col_x Prefix table of `count + 1` x offsets, as for the header.
+ * @param count The column count.
+ * @param index The column; out of range fails.
+ * @param x The row's left edge.
+ * @param out_x Set to the cell's left edge.
+ * @param out_w Set to the cell's width.
+ *
+ * @return True when the column exists and has a positive width.
+ */
+b32 cheese_table_cell_rect(cheese_t *cheese, const cheese_style_t *style,
+                           const f32 *col_x, u32 count, u32 index, f32 x,
+                           f32 *out_x, f32 *out_w);
+
+//
+//
+//
+
+/**
+ * @brief Draw one cell's text inside its column.
+ * @details Clips to the cell rectangle from @ref cheese_table_cell_rect and
+ * draws the run with @ref cheese_draw_text_box, so the style used to measure
+ * and the style used to draw are the same, and the label sits where the
+ * header puts its own. Horizontal alignment is direction-aware, so a
+ * right-to-left run follows the style's `"text/direction"`; both alignments
+ * are the caller's choice, which is what lets one call serve a centred
+ * one-line cell and a top-aligned wrapped one.
+ *
+ * A caller draws its rows through @ref cheese_list (or its own loop) and calls
+ * this once per visible cell; the header is drawn separately with
+ * @ref cheese_table_header over the same offsets.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved cell style.
+ * @param col_x Prefix table of `count + 1` x offsets, as for the header.
+ * @param count The column count.
+ * @param index The column to draw in; ignored when it is out of range.
+ * @param x,y The row's left edge and top.
+ * @param h The row height.
+ * @param text The cell text, clipped to the column.
+ * @param font The cell font.
+ * @param color The cell color.
+ * @param align_x The horizontal alignment inside the column.
+ * @param align_y The vertical alignment inside the row.
+ */
+void cheese_table_cell(cheese_t *cheese, const cheese_style_t *style,
+                       const f32 *col_x, u32 count, u32 index, f32 x, f32 y,
+                       f32 h, const string *text, cheese_font_t *font,
+                       cheese_color_t color, cheese_alignment_t align_x,
+                       cheese_alignment_t align_y);
+
+//
+//
+//
+
+/**
  * @brief Draw a table header and report the pressable column activated this
  * frame.
  * @details Draws the resolved background and border, then each visible column:

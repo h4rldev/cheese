@@ -110,8 +110,8 @@ static const dash_range_data_t *dash_range(i32 index) {
 
 /**
  * @brief Draw one aligned text run at a placed rect.
- * @details Measures the run, aligns it horizontally, and draws it inside the
- * style's own scope, so the drawn size matches the measured size.
+ * @details Draws the run inside its own one-line box, so the style used to
+ * measure and the style used to draw are the same.
  *
  * @param cheese The frame's cheese context.
  * @param style The style supplying text metrics and decorations.
@@ -126,12 +126,9 @@ static void dash_text(cheese_t *cheese, const cheese_style_t *style,
                       const cstr *text, cheese_color_t color,
                       cheese_alignment_t align) {
   const string *s = string_from_cstr(cheese->frame_arena, text);
-  f32 tw = cheese_text_measure(cheese, style, font, s);
   f32 th = cheese_text_line_height(cheese, style, font);
-  f32 tx = cheese_text_align_x(align, x, w, tw);
-  cheese_push_scope(cheese, *style, null);
-  cheese_draw_text(cheese, tx, y + th * 0.75f, s, font, color, 1.0f);
-  cheese_pop_scope(cheese);
+  cheese_draw_text_box(cheese, style, x, y, w, th, s, font, color, align,
+                       CHEESE_ALIGN_START);
 }
 
 //
@@ -318,22 +315,9 @@ static void dash_ring(cheese_t *cheese, example_dashboard_t *d,
   if (value > 1.0f)
     value = 1.0f;
 
-  // The arc shader clips a sweep with two half-planes, which only selects the
-  // short way round; a sweep past half a turn must be split into convex
-  // chunks. Adjacent chunks overlap by a hair so their flat caps leave no seam.
-  f32 sweep = DASH_TAU * value;
   f32 start = -DASH_TAU * 0.25f;
-  const f32 chunk = DASH_TAU * 0.25f;
-  u32 parts = (u32)ceilf(sweep / chunk);
-  if (parts == 0)
-    parts = 1;
-  f32 step = sweep / (f32)parts;
-  for (u32 i = 0; i < parts; i++) {
-    f32 a = start + step * (f32)i;
-    f32 b = a + step + (i + 1 < parts ? 0.02f : 0.0f);
-    cheese_draw_arc(cheese, cx, cy, radius, a, b, thickness,
-                    d->accent_anim.current);
-  }
+  cheese_draw_arc(cheese, cx, cy, radius, start, start + DASH_TAU * value,
+                  thickness, d->accent_anim.current);
 }
 
 //
@@ -546,15 +530,10 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   cheese_style_t big = cheese_style_new();
   cheese_style_set_text_color(&big, pal->on_surface);
   cheese_style_set_font_size(&big, 20);
-  f32 tw = cheese_text_measure(cheese, &big, d->font,
-                               string_from_cstr(cheese->frame_arena, uptime));
-  f32 th = cheese_text_line_height(cheese, &big, d->font);
-  cheese_push_scope(cheese, big, null);
-  cheese_draw_text(cheese, rx + rw * 0.5f - tw * 0.5f,
-                   ry + rh * 0.5f + th * 0.25f,
-                   string_from_cstr(cheese->frame_arena, uptime), d->font,
-                   pal->on_surface, 1.0f);
-  cheese_pop_scope(cheese);
+  cheese_draw_text_box(cheese, &big, rx, ry, rw, rh,
+                       string_from_cstr(cheese->frame_arena, uptime), d->font,
+                       pal->on_surface, CHEESE_ALIGN_CENTER,
+                       CHEESE_ALIGN_CENTER);
 
   dash_line(cheese, &small, d->font, "ACCENT", pal->on_surface_variant);
 
@@ -983,10 +962,9 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   f32 wh = cheese_size_resolve(cheese_px(th), row.height, th);
   f32 wx, wy;
   cheese_layout_place(cheese, &ww, &wh, &wx, &wy);
-  cheese_push_scope(cheese, title, null);
-  cheese_draw_text(cheese, wx, wy + DASH_HEADER_H * 0.5f + th * 0.25f, title_s,
-                   s->font, pal->on_surface, 1.0f);
-  cheese_pop_scope(cheese);
+  cheese_draw_text_box(cheese, &title, wx, wy + (DASH_HEADER_H - th) * 0.5f, ww,
+                       th, title_s, s->font, pal->on_surface,
+                       CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
 
   cheese_style_t radio_style;
   cheese_style_resolve_scoped(cheese, &radio_style, CHEESE_ROLE_RADIO, null,

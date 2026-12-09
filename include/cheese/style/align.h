@@ -73,4 +73,36 @@ static inline f32 cheese_text_align_x_dir(cheese_alignment_t align,
   }
 }
 
+//
+//
+//
+
+/**
+ * @brief The top edge of content aligned inside a box.
+ * @details `CHEESE_ALIGN_START` and `CHEESE_ALIGN_FILL` place the content at
+ * @c box_y; `CHEESE_ALIGN_CENTER` centres it; `CHEESE_ALIGN_END` bottom-aligns
+ * it. Vertical alignment never mirrors for right-to-left text, so this is the
+ * plain counterpart of @ref cheese_text_align_x.
+ *
+ * @param align The vertical alignment.
+ * @param box_y The top edge of the containing box.
+ * @param box_h The height of the containing box.
+ * @param text_h The height of the content.
+ *
+ * @return The content's top edge.
+ */
+static inline f32 cheese_text_align_y(cheese_alignment_t align, f32 box_y,
+                                      f32 box_h, f32 text_h) {
+  switch (align) {
+  case CHEESE_ALIGN_CENTER:
+    return box_y + (box_h - text_h) * 0.5f;
+  case CHEESE_ALIGN_END:
+    return box_y + box_h - text_h;
+  case CHEESE_ALIGN_START:
+  case CHEESE_ALIGN_FILL:
+  default:
+    return box_y;
+  }
+}
+
 #endif // !CHEESE_STYLE_ALIGN_H

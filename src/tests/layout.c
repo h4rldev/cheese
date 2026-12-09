@@ -137,6 +137,28 @@ int main(void) {
   cheese_layout_place(&cheese, &gw, &gh, &gx, &gy);
   assert(gx == 0.0f && gy == 10.0f && "wraps after the columns");
 
+  cheese_layout_t drift = cheese_layout_default();
+  drift.width = 1210.0f;
+  drift.height = 100.0f;
+  drift.x = 231.0f;
+  drift.origin_x = 231.0f;
+  drift.spacing = 12.0f;
+  cheese_push_layout(&cheese, drift);
+  cheese_layout_set_columns(cheese_current_layout(&cheese), 3);
+
+  f32 dw = 30.0f;
+  f32 dh = 10.0f;
+  f32 dx, dy;
+  cheese_layout_place(&cheese, &dw, &dh, &dx, &dy);
+  cheese_layout_place(&cheese, &dw, &dh, &dx, &dy);
+  cheese_layout_place(&cheese, &dw, &dh, &dx, &dy);
+  assert(dy == 0.0f && "float drift does not wrap a filled row");
+  assert(dx > 1035.0f && dx < 1055.0f &&
+         "the last cell sits on the first line");
+
+  cheese_layout_place(&cheese, &dw, &dh, &dx, &dy);
+  assert(dx == 231.0f && dy == 10.0f + 12.0f && "a real overflow still wraps");
+
   cheese_begin_scroll(&cheese, null, (cheese_semantics_t){0}, 10.0f, 10.0f,
                       cheese_px(100.0f), cheese_px(100.0f),
                       cheese_val_f32(20.0f), cheese_val_f32(30.0f));

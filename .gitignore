@@ -105,6 +105,7 @@ splitter
 table_header
 text_direction
 text_select
+text_box
 theme_rules
 tooltip
 

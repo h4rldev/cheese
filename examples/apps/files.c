@@ -222,12 +222,9 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
 
   cheese_style_t small = cheese_style_new();
   cheese_style_set_font_size(&small, 13.0f);
-  f32 small_h = cheese_text_line_height(cheese, &small, f->font);
-  f32 small_base = y + (h - small_h) * 0.5f + small_h * 0.75f;
 
   cheese_style_t name_style = cheese_style_new();
   cheese_style_set_font_size(&name_style, 15.0f);
-  f32 name_h = cheese_text_line_height(cheese, &name_style, f->font);
 
   if (f->renaming == file_index) {
     cstr *key = arena_alloc(cheese->frame_arena, cstr, 32);
@@ -241,12 +238,11 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
     cheese_pop_style(cheese);
   } else {
     cheese_push_clip(cheese, x, y, size_x - x - 8.0f, h);
-    cheese_push_style(cheese, name_style);
-    cheese_draw_text(
-        cheese, x + 10.0f, y + (h - name_h) * 0.5f + name_h * 0.75f,
+    cheese_draw_text_box(
+        cheese, &name_style, x + 10.0f, y, size_x - x - 18.0f, h,
         string_from_cstr(cheese->frame_arena, cheese_state_get_str(file->name)),
-        f->font, selected ? pal->on_primary_container : pal->on_surface, 1.0f);
-    cheese_pop_style(cheese);
+        f->font, selected ? pal->on_primary_container : pal->on_surface,
+        CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
     cheese_pop_clip(cheese);
   }
 
@@ -254,18 +250,16 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
 
   files_size_label(file->size_kb, label, sizeof(label));
   string *size_text = string_from_cstr(cheese->frame_arena, label);
-  f32 size_w = cheese_text_measure(cheese, &small, f->font, size_text);
 
   files_age_label(file->days, label, sizeof(label));
   string *age_text = string_from_cstr(cheese->frame_arena, label);
-  f32 age_w = cheese_text_measure(cheese, &small, f->font, age_text);
 
-  cheese_push_style(cheese, small);
-  cheese_draw_text(cheese, size_x + FILES_SIZE_W - 10.0f - size_w, small_base,
-                   size_text, f->font, pal->on_surface_variant, 1.0f);
-  cheese_draw_text(cheese, mod_x + FILES_MOD_W - 10.0f - age_w, small_base,
-                   age_text, f->font, pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &small, size_x, y, FILES_SIZE_W - 10.0f, h,
+                       size_text, f->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_END, CHEESE_ALIGN_CENTER);
+  cheese_draw_text_box(cheese, &small, mod_x, y, FILES_MOD_W - 10.0f, h,
+                       age_text, f->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_END, CHEESE_ALIGN_CENTER);
 }
 
 //
@@ -294,13 +288,11 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
     cheese_style_t header = cheese_style_new();
     cheese_style_set_font_size(&header, 11.0f);
     cheese_style_set_text_letter_spacing(cheese, &header, 1.2f);
-    f32 header_h = cheese_text_line_height(cheese, &header, f->font);
     cheese_push_clip(cheese, x, y, w, h);
-    cheese_push_style(cheese, header);
-    cheese_draw_text(cheese, x + 10.0f, y + h - header_h * 0.6f,
-                     string_from_cstr(cheese->frame_arena, "LOCAL"), f->font,
-                     pal->on_surface_variant, 1.0f);
-    cheese_pop_style(cheese);
+    cheese_draw_text_box(cheese, &header, x + 10.0f, y, w - 10.0f, h - 6.0f,
+                         string_from_cstr(cheese->frame_arena, "LOCAL"),
+                         f->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+                         CHEESE_ALIGN_END);
     cheese_pop_clip(cheese);
     return;
   }
@@ -342,17 +334,14 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
       selected ? pal->on_primary_container : pal->on_surface;
 
   cheese_push_clip(cheese, x, y, w, h);
-  cheese_push_style(cheese, text);
-  cheese_draw_text(
-      cheese, x + 10.0f, top + line_h * 0.75f,
+  cheese_draw_text_box(
+      cheese, &text, x + 10.0f, top, w - 10.0f, line_h,
       string_from_cstr(cheese->frame_arena, files_folder_names[folder_index]),
-      f->font, name_color, 1.0f);
-  cheese_pop_style(cheese);
-  cheese_push_style(cheese, caption);
-  cheese_draw_text(cheese, x + 10.0f, top + line_h + caption_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, label), f->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+      f->font, name_color, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, &caption, x + 10.0f, top + line_h, w - 10.0f,
+                       caption_h, string_from_cstr(cheese->frame_arena, label),
+                       f->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
   cheese_pop_clip(cheese);
 }
 
@@ -440,11 +429,10 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cheese_style_set_font_size(&heading, 20);
   f32 heading_h = cheese_text_line_height(cheese, &heading, f->font);
 
-  cheese_push_style(cheese, heading);
-  cheese_draw_text(cheese, pad, pad + heading_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, "Files"), f->font,
-                   pal->on_surface, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &heading, pad, pad, sidebar - pad * 2.0f,
+                       heading_h,
+                       string_from_cstr(cheese->frame_arena, "Files"), f->font,
+                       pal->on_surface, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
 
   cstr folder_label[24];
   snprintf(folder_label, sizeof(folder_label), "%u folders", FILES_FOLDERS);
@@ -453,15 +441,13 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cheese_style_set_font_size(&caption, 12);
   f32 caption_h = cheese_text_line_height(cheese, &caption, f->font);
 
-  cheese_push_style(cheese, caption);
-  cheese_draw_text(cheese, pad, pad + heading_h + caption_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, folder_label), f->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(
+      cheese, &caption, pad, pad + heading_h, sidebar - pad * 2.0f, caption_h,
+      string_from_cstr(cheese->frame_arena, folder_label), f->font,
+      pal->on_surface_variant, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
 
   f32 y = pad + heading_h + caption_h + 12.0f;
   f32 side_w = sidebar - pad * 2.0f;
-
   i32 clicked = cheese_list_variable(
       cheese, null, (cheese_semantics_t){.name = "folders"}, pad, y, side_w,
       win_h - y - pad, cheese_val_state(f->folder_scroll), FILES_FOLDERS + 1,
@@ -499,11 +485,10 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   snprintf(path, sizeof(path), "Home / %s", files_folder_names[folder]);
 
   cheese_push_clip(cheese, ex, 0.0f, ew - filter_w - 12.0f, 52.0f);
-  cheese_push_style(cheese, crumb);
-  cheese_draw_text(cheese, ex, 18.0f + crumb_h * 0.75f,
-                   string_from_cstr(cheese->frame_arena, path), f->font,
-                   pal->on_surface, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &crumb, ex, 18.0f, ew - filter_w - 12.0f,
+                       crumb_h, string_from_cstr(cheese->frame_arena, path),
+                       f->font, pal->on_surface, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
   cheese_pop_clip(cheese);
 
   cheese_text_input(
@@ -560,21 +545,18 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 head_h = cheese_text_line_height(cheese, &head, f->font);
 
   string *size_head = string_from_cstr(cheese->frame_arena, "Size");
-  f32 size_head_w = cheese_text_measure(cheese, &head, f->font, size_head);
   string *mod_head = string_from_cstr(cheese->frame_arena, "Modified");
-  f32 mod_head_w = cheese_text_measure(cheese, &head, f->font, mod_head);
 
-  cheese_push_style(cheese, head);
-  f32 head_base = hy + head_h * 0.75f;
-  cheese_draw_text(cheese, ex + 10.0f, head_base,
-                   string_from_cstr(cheese->frame_arena, "Name"), f->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_draw_text(cheese, size_x + FILES_SIZE_W - 10.0f - size_head_w,
-                   head_base, size_head, f->font, pal->on_surface_variant,
-                   1.0f);
-  cheese_draw_text(cheese, mod_x + FILES_MOD_W - 10.0f - mod_head_w, head_base,
-                   mod_head, f->font, pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &head, ex + 10.0f, hy, table_w - 10.0f, head_h,
+                       string_from_cstr(cheese->frame_arena, "Name"), f->font,
+                       pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, &head, size_x, hy, FILES_SIZE_W - 10.0f, head_h,
+                       size_head, f->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_END, CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, &head, mod_x, hy, FILES_MOD_W - 10.0f, head_h,
+                       mod_head, f->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_END, CHEESE_ALIGN_START);
 
   f32 max_scroll = (f32)f->vis_count * FILES_LIST_ROW - list_h;
   if (max_scroll < 0.0f)
@@ -614,16 +596,12 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   if (f->vis_count == 0) {
     cheese_style_t empty = cheese_style_new();
     cheese_style_set_font_size(&empty, 15);
-    f32 empty_h = cheese_text_line_height(cheese, &empty, f->font);
     const cstr *text = folder_total == 0 ? "This folder is empty"
                                          : "No files match the filter";
     string *empty_text = string_from_cstr(cheese->frame_arena, text);
-    f32 empty_w = cheese_text_measure(cheese, &empty, f->font, empty_text);
-    cheese_push_style(cheese, empty);
-    cheese_draw_text(cheese, ex + (table_w - empty_w) * 0.5f,
-                     list_y + (list_h - empty_h) * 0.5f + empty_h * 0.75f,
-                     empty_text, f->font, pal->on_surface_variant, 1.0f);
-    cheese_pop_style(cheese);
+    cheese_draw_text_box(cheese, &empty, ex, list_y, table_w, list_h,
+                         empty_text, f->font, pal->on_surface_variant,
+                         CHEESE_ALIGN_CENTER, CHEESE_ALIGN_CENTER);
   } else {
     if (f->menu.popup.open) {
       i32 row = files_row_at(f, list_y, list_h,
@@ -681,14 +659,14 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   }
 
   cheese_style_t small = cheese_style_new();
-  cheese_style_set_font_size(&small, 13);
+  cheese_style_set_font_size(&small, 13.0f);
   f32 small_h = cheese_text_line_height(cheese, &small, f->font);
-  f32 foot_base = list_y + list_h + 6.0f + small_h * 0.75f;
+  f32 foot_y = list_y + list_h + 6.0f;
 
-  cheese_push_style(cheese, small);
-  cheese_draw_text(cheese, ex, foot_base,
-                   string_from_cstr(cheese->frame_arena, f->status), f->font,
-                   pal->on_surface_variant, 1.0f);
+  cheese_draw_text_box(cheese, &small, ex, foot_y, ew - 120.0f, small_h,
+                       string_from_cstr(cheese->frame_arena, f->status),
+                       f->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_START);
 
   cstr count_label[48];
   if (filter_text && *filter_text)
@@ -697,10 +675,9 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   else
     snprintf(count_label, sizeof(count_label), "%u files", folder_total);
   string *count_text = string_from_cstr(cheese->frame_arena, count_label);
-  f32 count_w = cheese_text_measure(cheese, &small, f->font, count_text);
-  cheese_draw_text(cheese, ex + ew - count_w, foot_base, count_text, f->font,
-                   pal->on_surface_variant, 1.0f);
-  cheese_pop_style(cheese);
+  cheese_draw_text_box(cheese, &small, ex, foot_y, ew, small_h, count_text,
+                       f->font, pal->on_surface_variant, CHEESE_ALIGN_END,
+                       CHEESE_ALIGN_START);
 }
 
 void *files_app_init(cheese_state_store_t *store, arena_t *persistent,

@@ -5,7 +5,6 @@
 #include "clicker.h"
 #include "dashboard.h"
 #include "files.h"
-#include "gallery.h"
 #include "notes.h"
 #include "player.h"
 #include "settings.h"
@@ -21,13 +20,11 @@
 #ifdef CHEESE_APP_DEFAULT
 #define CHEESE_APP_DEFAULT_STR CHEESE_APP_STR(CHEESE_APP_DEFAULT)
 #else
-#define CHEESE_APP_DEFAULT_STR "gallery"
+#define CHEESE_APP_DEFAULT_STR "player"
 #endif
 
 /** @brief Every example app, in selector order. */
 static const example_app_t apps[] = {
-    {"gallery", gallery_app_init, gallery_app_tick, gallery_app_draw,
-     gallery_app_destroy},
     {"clicker", clicker_app_init, clicker_app_tick, clicker_app_draw, null},
     {"notes", notes_app_init, null, notes_app_draw, notes_app_destroy},
     {"files", files_app_init, null, files_app_draw, null},
