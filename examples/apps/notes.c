@@ -202,14 +202,11 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
   cheese_style_set_font_size(&heading, 20);
   cheese_style_set_text_weight(cheese, &heading, 700.0f);
   cheese_style_set_text_letter_spacing(cheese, &heading, 1.5f);
-  f32 heading_h = cheese_text_line_height(cheese, &heading, n->font);
   f32 heading_w = cheese_text_measure(cheese, &heading, n->font, title);
   f32 heading_base =
       pad + cheese_text_baseline_offset(cheese, &heading, n->font);
-
-  cheese_draw_text_box(cheese, &heading, pad, pad, heading_w, heading_h, title,
-                       n->font, pal->on_surface, CHEESE_ALIGN_START,
-                       CHEESE_ALIGN_START);
+  f32 heading_h = cheese_draw_label(cheese, &heading, pad, pad, "Notes",
+                                    n->font, pal->on_surface);
 
   cheese_style_t rule = cheese_style_new();
   cheese_style_set_text_decoration(cheese, &rule,
@@ -225,12 +222,9 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
   cheese_style_t caption = cheese_style_new();
   cheese_style_set_font_size(&caption, 12);
   cheese_style_set_text_style(cheese, &caption, CHEESE_TEXT_STYLE_ITALIC);
-  f32 caption_h = cheese_text_line_height(cheese, &caption, n->font);
-
-  cheese_draw_text_box(
-      cheese, &caption, pad, pad + heading_h, sidebar - pad * 2.0f, caption_h,
-      string_from_cstr(cheese->frame_arena, count_label), n->font,
-      pal->on_surface_variant, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+  f32 caption_h =
+      cheese_draw_label(cheese, &caption, pad, pad + heading_h, count_label,
+                        n->font, pal->on_surface_variant);
 
   f32 y = pad + heading_h + caption_h + 12.0f;
   f32 side_w = sidebar - pad * 2.0f;

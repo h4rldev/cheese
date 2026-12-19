@@ -102,6 +102,8 @@ int main(void) {
   cheese_draw_text_box(&cheese, null, 0.0f, 0.0f, 10.0f, 10.0f, null, null,
                        0xFFFFFFFF, CHEESE_ALIGN_CENTER, CHEESE_ALIGN_CENTER);
   assert(!g_text_drawn && "a null style draws nothing");
+  assert(cheese_draw_label(&cheese, null, 0.0f, 0.0f, "x", null, 0) == 0.0f &&
+         "a null label input draws nothing");
   assert(cheese_text_baseline_offset(&cheese, null, null) == 0.0f &&
          "a null font has no baseline");
 
@@ -146,6 +148,21 @@ int main(void) {
              "start alignment sits at the box's left edge");
       assert(g_text_y == 20.0f + baseline &&
              "start alignment sits on the line box's top");
+
+      g_text_drawn = false;
+      f32 label_h = cheese_draw_label(&cheese, &style, 12.0f, 24.0f, "Hello",
+                                      font, 0xFFFFFFFF);
+
+      assert(g_text_drawn && g_text_x == 12.0f &&
+             g_text_y == 24.0f + baseline && label_h == line_height &&
+             "label draws at the top-left and returns the line height");
+
+      g_text_drawn = false;
+      label_h = cheese_draw_label(&cheese, &style, 12.0f, 24.0f, "", font,
+                                  0xFFFFFFFF);
+
+      assert(!g_text_drawn && label_h == line_height &&
+             "an empty label draws nothing and still returns the line height");
 
       cheese_font_destroy(&g_renderer, font);
     }

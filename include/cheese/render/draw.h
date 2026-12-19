@@ -367,6 +367,33 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
 //
 
 /**
+ * @brief Draw one line of text at a top-left position and return its height.
+ * @details Pushes @p style for the draw, places the baseline one line box below
+ * @p y, and draws @p text from @p x. This is @ref cheese_draw_text_box with
+ * `START` alignment on both axes and a box one line high; use the box form for
+ * centring, ending, or direction-aware alignment.
+ *
+ * @pre @p text holds no line break; a wrapped block is drawn line by line.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style (font size, weight, italic, direction).
+ * @param x,y The label's top-left corner.
+ * @param text The single line of text, NUL-terminated.
+ * @param font The font.
+ * @param color The text color.
+ *
+ * @return The resolved line height in logical pixels (also for an empty
+ * string, which draws nothing), or 0 on null input.
+ */
+f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                      f32 y, const cstr *text, cheese_font_t *font,
+                      cheese_color_t color);
+
+//
+//
+//
+
+/**
  * @brief Draw one line of text aligned inside a box.
  * @details Measures the text with @p style, aligns it horizontally and
  * vertically, and draws it at the resulting baseline, so the style used to

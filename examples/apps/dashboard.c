@@ -130,7 +130,12 @@ static void dash_text(cheese_t *cheese, const cheese_style_t *style,
                       cheese_font_t *font, f32 x, f32 y, f32 w,
                       const cstr *text, cheese_color_t color,
                       cheese_alignment_t align) {
-  const string *s = string_from_cstr(cheese->frame_arena, text);
+  if (align == CHEESE_ALIGN_START) {
+    cheese_draw_label(cheese, style, x, y, text, font, color);
+    return;
+  }
+
+  string *s = string_from_cstr(cheese->frame_arena, text);
   f32 th = cheese_text_line_height(cheese, style, font);
   cheese_draw_text_box(cheese, style, x, y, w, th, s, font, color, align,
                        CHEESE_ALIGN_START);
@@ -915,7 +920,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   cheese_style_t card_style = cheese_style_new();
   cheese_style_set_bg_color(&card_style, pal->surface);
   cheese_style_set_corner_radius_uniform(&card_style, pal->radius_lg);
-  cheese_style_set_padding_uniform(&card_style, 16.0f);
+  cheese_style_set_padding(&card_style, 16.0f, 16.0f, 12.0f, 16.0f);
   cheese_style_class_register(cheese, "dash-card", card_style);
 
   cheese_style_t tight_style = cheese_style_new();

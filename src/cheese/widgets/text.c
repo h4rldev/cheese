@@ -36,6 +36,8 @@
 
 #define CHEESE_TEXT_INPUT_PAD_X 6.0f
 #define CHEESE_TEXT_INPUT_PAD_Y 4.0f
+#define CHEESE_TEXT_CARET_INSET 1.0f
+#define CHEESE_TEXT_CARET_GAP 1.0f
 
 #define CHEESE_TEXT_UNDO_COALESCE 0.5f
 
@@ -1061,7 +1063,16 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
   f32 cx = cheese_text_byte_x(draw, draw->caret_line, draw->caret_b);
   f32 cy = draw->y + draw->pad_top + (f32)draw->caret_line * draw->line_height -
            draw->scroll_y;
-  f32 limit = draw->x + draw->pad_left + draw->inner_w - caret_w;
+
+  f32 gap = 0.0f;
+  if (caret_shape == CHEESE_TEXT_CARET_BAR &&
+      draw->caret_b > draw->lines[draw->caret_line].start) {
+    b32 rtl = draw->layout && draw->layout->lines[draw->caret_line].base ==
+                                  CHEESE_TEXT_DIRECTION_RTL;
+    gap = rtl ? -CHEESE_TEXT_CARET_GAP : CHEESE_TEXT_CARET_GAP;
+  }
+
+  f32 limit = draw->x + draw->pad_left + draw->inner_w - caret_w - gap;
   if (cx > limit)
     cx = limit;
 
@@ -1094,10 +1105,18 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
                      cy + draw->line_height - caret_w, cell_w, caret_w,
                      cheese_gradient_solid(caret_color));
 
-  else
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cx, cy,
-                     caret_w, draw->line_height,
+  else {
+    f32 inset = CHEESE_TEXT_CARET_INSET;
+    f32 bar_h = draw->line_height - inset * 2.0f;
+    if (bar_h < 1.0f) {
+      inset = 0.0f;
+      bar_h = draw->line_height;
+    }
+
+    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cx + gap,
+                     cy + inset, caret_w, bar_h,
                      cheese_gradient_solid(caret_color));
+  }
 }
 
 //

@@ -77,21 +77,14 @@ static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
 
   cheese_style_t title = cheese_style_new();
   cheese_style_set_font_size(&title, 20.0f);
-  f32 title_h = cheese_text_line_height(cheese, &title, s->font);
-  cheese_draw_text_box(
-      cheese, &title, px + 20.0f, py + 18.0f, pw - 40.0f, title_h,
-      string_from_cstr(cheese->frame_arena, "Reset settings?"), s->font,
-      pal->on_surface, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+  f32 title_h = cheese_draw_label(cheese, &title, px + 20.0f, py + 18.0f,
+                                  "Reset settings?", s->font, pal->on_surface);
 
   cheese_style_t body = cheese_style_new();
   cheese_style_set_font_size(&body, 14.0f);
-  f32 body_h = cheese_text_line_height(cheese, &body, s->font);
-  cheese_draw_text_box(
-      cheese, &body, px + 20.0f, py + 18.0f + title_h + 10.0f, pw - 40.0f,
-      body_h,
-      string_from_cstr(cheese->frame_arena,
-                       "Every setting returns to its default."),
-      s->font, pal->on_surface_variant, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+  cheese_draw_label(cheese, &body, px + 20.0f, py + 18.0f + title_h + 10.0f,
+                    "Every setting returns to its default.", s->font,
+                    pal->on_surface_variant);
 
   const f32 bw = 96.0f;
   const f32 bh = 34.0f;
@@ -200,32 +193,24 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_style_t heading = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &heading, &label_style);
   cheese_style_set_font_size(&heading, 24.0f);
-  f32 heading_h = cheese_text_line_height(cheese, &heading, s->font);
-  cheese_draw_text_box(cheese, &heading, x, y, col_w, heading_h,
-                       string_from_cstr(cheese->frame_arena, "Settings"),
-                       s->font, pal->on_surface, CHEESE_ALIGN_START,
-                       CHEESE_ALIGN_START);
+  f32 heading_h = cheese_draw_label(cheese, &heading, x, y, "Settings", s->font,
+                                    pal->on_surface);
   y += heading_h + 4.0f;
 
   cheese_style_t caption = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &caption, &label_style);
   cheese_style_set_font_size(&caption, 13.0f);
-  f32 caption_h = cheese_text_line_height(cheese, &caption, s->font);
-  cheese_draw_text_box(
-      cheese, &caption, x, y, col_w, caption_h,
-      string_from_cstr(cheese->frame_arena, "Preferences for this window."),
-      s->font, pal->on_surface_variant, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+  f32 caption_h =
+      cheese_draw_label(cheese, &caption, x, y, "Preferences for this window.",
+                        s->font, pal->on_surface_variant);
   y += caption_h + 22.0f;
 
   cheese_style_t section = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &section, &label_style);
   cheese_style_set_font_size(&section, 12.0f);
   cheese_style_set_text_letter_spacing(cheese, &section, 1.0f);
-  f32 section_h = cheese_text_line_height(cheese, &section, s->font);
-  cheese_draw_text_box(cheese, &section, x, y, col_w, section_h,
-                       string_from_cstr(cheese->frame_arena, "Appearance"),
-                       s->font, pal->on_surface_variant, CHEESE_ALIGN_START,
-                       CHEESE_ALIGN_START);
+  f32 section_h = cheese_draw_label(cheese, &section, x, y, "Appearance",
+                                    s->font, pal->on_surface_variant);
   y += section_h + 8.0f;
 
   f32 row_h = density == 1 ? SETTINGS_ROW_COMPACT : SETTINGS_ROW;
@@ -269,10 +254,8 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   y += row_h + 8.0f;
 
   y += 14.0f;
-  cheese_draw_text_box(cheese, &section, x, y, col_w, section_h,
-                       string_from_cstr(cheese->frame_arena, "Layout"), s->font,
-                       pal->on_surface_variant, CHEESE_ALIGN_START,
-                       CHEESE_ALIGN_START);
+  cheese_draw_label(cheese, &section, x, y, "Layout", s->font,
+                    pal->on_surface_variant);
   y += section_h + 8.0f;
 
   settings_row(cheese, &row_bg, label_style, pal, x, y, col_w, row_h, s->font,

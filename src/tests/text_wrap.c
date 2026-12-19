@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -28,6 +29,8 @@
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }
+static b32 g_caret_seen;
+static f32 g_caret_x, g_caret_y, g_caret_w, g_caret_h;
 
 //
 //
@@ -37,6 +40,15 @@ static void stub_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
                       f32 w, f32 h, cheese_color_t color) {
   (void)userdata;
   (void)radius;
+
+  if (color == 0xFF010203) {
+    g_caret_seen = true;
+    g_caret_x = x;
+    g_caret_y = y;
+    g_caret_w = w;
+    g_caret_h = h;
+  }
+
   (void)x;
   (void)y;
   (void)w;
@@ -273,6 +285,46 @@ int main(void) {
   f32 max_scroll = wrap_state.content_h - wrap_state.viewport_h;
   assert(cheese_state_get_f32(scroll) <= max_scroll &&
          "the scroll clamps to the content");
+
+  cheese_state_t *caret_text = cheese_state_str(cheese.store, "caret", "hi");
+  cheese_text_input_t caret_state = {0};
+  cheese_style_t bar_style = cheese_style_new();
+  cheese_text_set_caret_color(&cheese, &bar_style, 0xFF010203);
+  cheese_text_set_caret_width(&cheese, &bar_style, 2.0f);
+  cheese_text_set_caret_blink(&cheese, &bar_style, 0.0f);
+
+  cheese.focus_id = id;
+  cheese.edit_id = id;
+
+  g_caret_seen = false;
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_push_style(&cheese, bar_style);
+  string *caret_str = string_from_cstr(frame, "hi");
+  f32 caret_text_w = cheese_text_measure(&cheese, &bar_style, font, caret_str);
+  cheese_text_input(&cheese, null, sem, 10.0f, 20.0f, 200.0f, 40.0f,
+                    cheese_val_state(caret_text), &caret_state,
+                    cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+
+  f32 caret_lh = font->active_variant->line_height;
+  assert(g_caret_seen && g_caret_x == 16.0f && g_caret_w == 2.0f &&
+         fabsf(g_caret_y - 25.0f) < 0.01f &&
+         fabsf(g_caret_h - (caret_lh - 2.0f)) < 0.01f &&
+         "a bar caret sits 1px inside the line at the line start");
+
+  cheese_text_input_t caret_end = {0};
+  caret_end.caret = 2;
+  g_caret_seen = false;
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_push_style(&cheese, bar_style);
+  cheese_text_input(&cheese, null, sem, 10.0f, 20.0f, 200.0f, 40.0f,
+                    cheese_val_state(caret_text), &caret_end,
+                    cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(g_caret_seen && fabsf(g_caret_x - (17.0f + caret_text_w)) < 0.01f &&
+         "the bar caret leaves a 1px gap after the preceding glyph");
 
   cheese_state_t *wtext = cheese_state_str(cheese.store, "w", "hello world");
   cheese_text_input_t wstate = {0};
