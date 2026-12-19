@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <htils/arena.h>
+#include <htils/atomic_types.h>
 #include <htils/basictypes.h>
 
 #include <cheese.h>

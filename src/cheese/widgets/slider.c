@@ -1,6 +1,8 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -70,7 +72,7 @@ f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
   if (!cheese || !scope)
     return cheese_value_f32(value);
 
-  f32 v = min(1.0f, max(0.0f, cheese_value_f32(value)));
+  f32 v = htils_min(1.0f, htils_max(0.0f, cheese_value_f32(value)));
   if (scope->hovered) {
     u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
     if (clicked & CHEESE_MOUSE_LEFT)
@@ -81,7 +83,7 @@ f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
     f32 mouse_x, mouse_y;
     cheese_mouse_local(cheese, &mouse_x, &mouse_y);
     f32 tracked = (mouse_x - scope->x) / (scope->w > 0.0f ? scope->w : 1.0f);
-    tracked = min(1.0f, max(0.0f, tracked));
+    tracked = htils_min(1.0f, htils_max(0.0f, tracked));
     if (tracked != v) {
       v = tracked;
       cheese_value_set_f32(value, v);
@@ -90,11 +92,11 @@ f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
 
   if (editing) {
     if (cheese_key_pressed(cheese, CHEESE_KEY_LEFT)) {
-      v = max(0.0f, v - step);
+      v = htils_max(0.0f, v - step);
       cheese_value_set_f32(value, v);
     }
     if (cheese_key_pressed(cheese, CHEESE_KEY_RIGHT)) {
-      v = min(1.0f, v + step);
+      v = htils_min(1.0f, v + step);
       cheese_value_set_f32(value, v);
     }
   }
@@ -192,7 +194,8 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
     knob = 0.0f;
 
   cheese_draw_rect(cheese, thumb_radius, x + w * v - knob * 0.5f,
-                   y + (h - knob) * 0.5f, knob, knob, cheese_gradient_solid(thumb));
+                   y + (h - knob) * 0.5f, knob, knob,
+                   cheese_gradient_solid(thumb));
 
   return v;
 }

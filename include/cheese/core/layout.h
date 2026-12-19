@@ -107,7 +107,10 @@ f32 cheese_size_resolve(cheese_size_t size, f32 extent, f32 intrinsic);
  * @brief Place the next widget in the current layout.
  * @details Resolves the size, computes the widget's rect from the flow cursor,
  * and advances the cursor. An anchored layout places at its anchor instead and
- * does not advance the cursor.
+ * does not advance the cursor. Flow honours the cross-axis alignment:
+ * `align_y` in a horizontal layout and `align_x` in a vertical one, with
+ * @c CHEESE_ALIGN_FILL stretching the cross size to the layout's cross extent.
+ * The main axis always follows the flow cursor.
  *
  * @param cheese The cheese context.
  * @param w In/out widget width.
@@ -134,12 +137,13 @@ void cheese_advance_cursor(cheese_t *cheese, f32 w, f32 h);
 //
 
 /**
- * @brief Compute a widget's position from the layout's cross alignment.
- * @details Writes the cross-axis origin for a widget of the given size and, for
- * @c CHEESE_ALIGN_FILL, overwrites the size itself so the widget spans the
- * container. Unused by the widgets today.
+ * @brief Compute a widget's position from the layout's alignments.
+ * @details Writes the origin for a widget of the given size inside the layout's
+ * box (`x`, `y`, `width`, `height`) and, for @c CHEESE_ALIGN_FILL, overwrites
+ * the size on that axis so the widget spans the box. @ref cheese_layout_place
+ * uses it for the cross axis of a flow layout.
  *
- * @param layout The layout holding the container rect and alignments.
+ * @param layout The layout holding the box rect and alignments.
  * @param widget_w The widget width in; the filled width out.
  * @param widget_h The widget height in; the filled height out.
  * @param out_x Receives the widget's x origin.
@@ -179,6 +183,8 @@ void cheese_layout_set_spacing(cheese_layout_t *layout, f32 spacing);
 
 /**
  * @brief Set the cross-axis alignment for x.
+ * @details Applies when x is the cross axis, i.e. in a vertical layout;
+ * horizontal flow follows its cursor for x.
  *
  * @param layout The layout to write.
  * @param align_x The alignment applied to each child's x origin.
@@ -192,6 +198,8 @@ void cheese_layout_set_align_x(cheese_layout_t *layout,
 
 /**
  * @brief Set the cross-axis alignment for y.
+ * @details Applies when y is the cross axis, i.e. in a horizontal layout;
+ * vertical flow follows its cursor for y.
  *
  * @param layout The layout to write.
  * @param align_y The alignment applied to each child's y origin.

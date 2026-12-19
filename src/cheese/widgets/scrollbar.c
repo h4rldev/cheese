@@ -1,6 +1,8 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -88,17 +90,14 @@ static void cheese_scrollbar_layout(f32 w, f32 h, f32 viewport, f32 content,
                                     f32 scroll, cheese_scrollbar_axis_t axis,
                                     cheese_scrollbar_layout_t *out) {
   f32 track = axis == CHEESE_SCROLLBAR_VERTICAL ? h : w;
-  f32 max_scroll = max(0.0f, content - viewport);
+  f32 max_scroll = htils_max(0.0f, content - viewport);
   f32 ratio = content > 0.0f ? viewport / content : 1.0f;
 
   f32 thumb = track * ratio;
-  if (thumb < CHEESE_SCROLLBAR_MIN_THUMB)
-    thumb = CHEESE_SCROLLBAR_MIN_THUMB;
-  if (thumb > track)
-    thumb = track;
+  thumb = f32_clamp(thumb, htils_min(CHEESE_SCROLLBAR_MIN_THUMB, track), track);
 
   f32 travel = track - thumb;
-  f32 clamped = min(max_scroll, max(0.0f, scroll));
+  f32 clamped = f32_clamp(scroll, 0.0f, max_scroll);
 
   out->track = track;
   out->thumb = thumb;
@@ -119,7 +118,7 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
 
   f32 v = cheese_value_f32(scroll);
   f32 next = v;
-  f32 max_scroll = max(0.0f, content - viewport);
+  f32 max_scroll = htils_max(0.0f, content - viewport);
 
   if (scope->hovered) {
     u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
@@ -138,7 +137,7 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
     f32 target = pointer - l.thumb * 0.5f;
     next = l.travel > 0.0f ? (target / l.travel) * l.max_scroll : 0.0f;
   } else if (editing) {
-    f32 line = max(1.0f, viewport * 0.1f);
+    f32 line = htils_max(1.0f, viewport * 0.1f);
 
     if (cheese_key_pressed(cheese, CHEESE_KEY_UP) ||
         cheese_key_pressed(cheese, CHEESE_KEY_LEFT))
@@ -153,7 +152,7 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
   }
 
   f32 wanted = next;
-  next = min(max_scroll, max(0.0f, next));
+  next = htils_min(max_scroll, htils_max(0.0f, next));
   if (next != wanted) {
     if (axis == CHEESE_SCROLLBAR_VERTICAL) {
       cheese->overscroll_y = wanted - next;

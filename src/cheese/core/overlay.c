@@ -1,5 +1,6 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
 #include <htils/darray.h>
 

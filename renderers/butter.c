@@ -3,9 +3,8 @@
 #include <math.h>
 
 #include <htils/arena.h>
-#include <htils/assert.h>
 #include <htils/basictypes.h>
-#include <htils/file.h>
+#include <htils/math.h>
 #include <htils/string.h>
 
 #include <butter/graphics.h>
@@ -49,9 +48,6 @@ typedef struct {
 //
 //
 //
-
-#define max(a, b) ((a) > (b) ? (a) : (b))
-#define min(a, b) ((a) < (b) ? (a) : (b))
 
 #define SRGB_TOE 0.04045f
 #define SRGB_SLOPE 12.92f
@@ -228,13 +224,13 @@ static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
 
   f32 sc = 1.0f;
   if (tl + tr > w && tl + tr > 0)
-    sc = min(sc, w / (tl + tr));
+    sc = htils_min(sc, w / (tl + tr));
   if (bl + br > w && bl + br > 0)
-    sc = min(sc, w / (bl + br));
+    sc = htils_min(sc, w / (bl + br));
   if (tl + bl > h && tl + bl > 0)
-    sc = min(sc, h / (tl + bl));
+    sc = htils_min(sc, h / (tl + bl));
   if (tr + br > h && tr + br > 0)
-    sc = min(sc, h / (tr + br));
+    sc = htils_min(sc, h / (tr + br));
 
   tl *= sc;
   tr *= sc;
@@ -268,17 +264,17 @@ static void butter_draw_rect_gradient(void *userdata, cheese_corners_t radius,
     f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
     f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
     f32 scale = sx < sy ? sx : sy;
-    f32 limit = min(tw, th) * 0.5f;
+    f32 limit = htils_min(tw, th) * 0.5f;
 
     butter_fill_push_t fill = {0};
     fill.rect[0] = tx;
     fill.rect[1] = ty;
     fill.rect[2] = tw;
     fill.rect[3] = th;
-    fill.radii[0] = min(tl * scale, limit);
-    fill.radii[1] = min(tr * scale, limit);
-    fill.radii[2] = min(bl * scale, limit);
-    fill.radii[3] = min(br * scale, limit);
+    fill.radii[0] = htils_min(tl * scale, limit);
+    fill.radii[1] = htils_min(tr * scale, limit);
+    fill.radii[2] = htils_min(bl * scale, limit);
+    fill.radii[3] = htils_min(br * scale, limit);
     renderer->active_push.fill = fill;
   }
 
@@ -354,10 +350,10 @@ static void butter_draw_rect_stroke(void *userdata, f32 x, f32 y, f32 w, f32 h,
   fill.rect[1] = ty;
   fill.rect[2] = tw;
   fill.rect[3] = th;
-  fill.radii[0] = min(radius.top_left * scale, limit);
-  fill.radii[1] = min(radius.top_right * scale, limit);
-  fill.radii[2] = min(radius.bottom_left * scale, limit);
-  fill.radii[3] = min(radius.bottom_right * scale, limit);
+  fill.radii[0] = htils_min(radius.top_left * scale, limit);
+  fill.radii[1] = htils_min(radius.top_right * scale, limit);
+  fill.radii[2] = htils_min(radius.bottom_left * scale, limit);
+  fill.radii[3] = htils_min(radius.bottom_right * scale, limit);
   fill.params[0] = 3.0f;
   fill.params[1] = width * scale;
   renderer->active_push.fill = fill;
@@ -442,10 +438,10 @@ static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
   shadow.rect[1] = ty;
   shadow.rect[2] = tw;
   shadow.rect[3] = th;
-  shadow.radii[0] = max(radius.top_left, 0.0f) * scale;
-  shadow.radii[1] = max(radius.top_right, 0.0f) * scale;
-  shadow.radii[2] = max(radius.bottom_left, 0.0f) * scale;
-  shadow.radii[3] = max(radius.bottom_right, 0.0f) * scale;
+  shadow.radii[0] = htils_max(radius.top_left, 0.0f) * scale;
+  shadow.radii[1] = htils_max(radius.top_right, 0.0f) * scale;
+  shadow.radii[2] = htils_max(radius.bottom_left, 0.0f) * scale;
+  shadow.radii[3] = htils_max(radius.bottom_right, 0.0f) * scale;
   shadow.blur = blur * scale;
   shadow.spread = spread * scale;
   renderer->active_push.shadow = shadow;
@@ -570,9 +566,7 @@ static void butter_draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
     return;
   }
 
-  f32 half_thickness = thickness * 0.5f;
-  if (half_thickness < 0.5f)
-    half_thickness = 0.5f;
+  f32 half_thickness = htils_max(thickness * 0.5f, 0.5f);
   f32 pad = half_thickness + 1.0f;
 
   butter_allocation_t alloc =
@@ -602,10 +596,10 @@ static void butter_draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
   fill.params[0] = 1.0f;
   renderer->active_push.fill = fill;
 
-  f32 left = min(x1, x2) - pad;
-  f32 top = min(y1, y2) - pad;
-  f32 right = max(x1, x2) + pad;
-  f32 bottom = max(y1, y2) + pad;
+  f32 left = htils_min(x1, x2) - pad;
+  f32 top = htils_min(y1, y2) - pad;
+  f32 right = htils_max(x1, x2) + pad;
+  f32 bottom = htils_max(y1, y2) + pad;
 
   f32 x0, y0, x3, y3;
   screen_to_ndc(butter, left, top, right - left, bottom - top, &x0, &y0, &x3,
@@ -856,12 +850,12 @@ static void butter_clip_intersect(butter_renderer_t *renderer,
     return;
 
   vk_rect2d_t parent = renderer->clip_stack[renderer->clip_stack_depth - 1];
-  i32 x1 = max(rect->offset.x, parent.offset.x);
-  i32 y1 = max(rect->offset.y, parent.offset.y);
-  i32 x2 = min(rect->offset.x + (i32)rect->extent.width,
-               parent.offset.x + (i32)parent.extent.width);
-  i32 y2 = min(rect->offset.y + (i32)rect->extent.height,
-               parent.offset.y + (i32)parent.extent.height);
+  i32 x1 = htils_max(rect->offset.x, parent.offset.x);
+  i32 y1 = htils_max(rect->offset.y, parent.offset.y);
+  i32 x2 = htils_min(rect->offset.x + (i32)rect->extent.width,
+                     parent.offset.x + (i32)parent.extent.width);
+  i32 y2 = htils_min(rect->offset.y + (i32)rect->extent.height,
+                     parent.offset.y + (i32)parent.extent.height);
 
   if (x1 >= x2 || y1 >= y2) {
     *rect = (vk_rect2d_t){0};
@@ -984,10 +978,10 @@ static void butter_push_clip_rounded(void *userdata, f32 x, f32 y, f32 w, f32 h,
   push.rect[1] = ty;
   push.rect[2] = tw;
   push.rect[3] = th;
-  push.radii[0] = max(radius.top_left, 0.0f) * radius_scale;
-  push.radii[1] = max(radius.top_right, 0.0f) * radius_scale;
-  push.radii[2] = max(radius.bottom_left, 0.0f) * radius_scale;
-  push.radii[3] = max(radius.bottom_right, 0.0f) * radius_scale;
+  push.radii[0] = htils_max(radius.top_left, 0.0f) * radius_scale;
+  push.radii[1] = htils_max(radius.top_right, 0.0f) * radius_scale;
+  push.radii[2] = htils_max(radius.bottom_left, 0.0f) * radius_scale;
+  push.radii[3] = htils_max(radius.bottom_right, 0.0f) * radius_scale;
 
   u32 depth = renderer->clip_stack_depth;
   renderer->clip_stack[depth] = rect;
@@ -1154,14 +1148,10 @@ static vk_rect2d_t butter_blur_scissor(butter_t *butter, f32 x, f32 y, f32 w,
   i32 ex = (i32)ceilf(x + w) + pad;
   i32 ey = (i32)ceilf(y + h) + pad;
 
-  if (sx < 0)
-    sx = 0;
-  if (sy < 0)
-    sy = 0;
-  if (ex > (i32)butter->extent.width)
-    ex = (i32)butter->extent.width;
-  if (ey > (i32)butter->extent.height)
-    ey = (i32)butter->extent.height;
+  sx = htils_max(sx, 0);
+  sy = htils_max(sy, 0);
+  ex = htils_min(ex, (i32)butter->extent.width);
+  ey = htils_min(ey, (i32)butter->extent.height);
 
   if (ex <= sx || ey <= sy)
     return (vk_rect2d_t){0};

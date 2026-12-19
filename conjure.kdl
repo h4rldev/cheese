@@ -8,7 +8,14 @@ project {
     src "src/cheese"
     standard gnu11
     include "include"
+    c_flags "-DHTILS_THREAD_SAFE"
     linker "mold"
+  }
+
+  generate_pc {
+    cflags "-DHTILS_THREAD_SAFE"
+    requires "htils-threadsafe" "harfbuzz" "freetype2"
+    requires_private "fribidi"
   }
 
   profiles {
@@ -166,13 +173,13 @@ project {
         player-butter-x11 {
           src "examples/butter.c" "renderers/butter.c" "examples/apps"
           c_flags "-DCHEESE_APP_DEFAULT=player"
-          ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
+          ld_flags -lbutter-x11-debug -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
         }
 
         dashboard-butter-x11 {
           src "examples/butter.c" "renderers/butter.c" "examples/apps"
           c_flags "-DCHEESE_APP_DEFAULT=dashboard"
-          ld_flags -lbutter-x11 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
+          ld_flags -lbutter-x11-debug -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -lvulkan -ldl
         }
       }
     }

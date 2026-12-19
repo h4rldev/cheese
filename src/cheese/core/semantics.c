@@ -7,6 +7,7 @@
 #include <htils/arena.h>
 #include <htils/basictypes.h>
 #include <htils/darray.h>
+#include <htils/thread.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -330,7 +331,7 @@ void cheese_semantics_snapshot_enable(cheese_t *cheese, arena_t *arena) {
     return;
 
   if (!cheese->semantics_snapshot_init) {
-    pthread_mutex_init(&cheese->semantics_snapshot_mtx, null);
+    htils_mutex_init(&cheese->semantics_snapshot_mtx);
     cheese->semantics_snapshot_init = true;
   }
 
@@ -349,7 +350,7 @@ void cheese_semantics_snapshot_capture(cheese_t *cheese) {
   u64 count = da_len(cheese->semantics_nodes);
   cheese_semantics_node_t *source = cheese->semantics_nodes;
 
-  pthread_mutex_lock(&cheese->semantics_snapshot_mtx);
+  htils_mutex_lock(&cheese->semantics_snapshot_mtx);
   arena_clear(arena);
 
   cheese_semantics_node_t *copy = null;
@@ -367,7 +368,7 @@ void cheese_semantics_snapshot_capture(cheese_t *cheese) {
 
   cheese->semantics_snapshot = copy;
   cheese->semantics_snapshot_count = count;
-  pthread_mutex_unlock(&cheese->semantics_snapshot_mtx);
+  htils_mutex_unlock(&cheese->semantics_snapshot_mtx);
 }
 
 void cheese_semantics_snapshot_begin(cheese_t *cheese,
@@ -381,7 +382,7 @@ void cheese_semantics_snapshot_begin(cheese_t *cheese,
   if (!cheese || !cheese->semantics_snapshot_init)
     return;
 
-  pthread_mutex_lock(&cheese->semantics_snapshot_mtx);
+  htils_mutex_lock(&cheese->semantics_snapshot_mtx);
   cheese->semantics_snapshot_held = true;
   out->nodes = cheese->semantics_snapshot;
   out->count = cheese->semantics_snapshot_count;
@@ -392,5 +393,5 @@ void cheese_semantics_snapshot_end(cheese_t *cheese) {
     return;
 
   cheese->semantics_snapshot_held = false;
-  pthread_mutex_unlock(&cheese->semantics_snapshot_mtx);
+  htils_mutex_unlock(&cheese->semantics_snapshot_mtx);
 }

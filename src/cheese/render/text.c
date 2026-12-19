@@ -2,8 +2,10 @@
 
 #include <fribidi/fribidi.h>
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
 #include <htils/darray.h>
+#include <htils/string.h>
 
 #include <cheese/types.h>
 
@@ -320,7 +322,7 @@ static f32 cheese_text_run_prefix(cheese_t *cheese, cheese_font_t *font,
                                   f32 *adv) {
   u32 n = end - start;
   f32 *tmp = arena_alloc(cheese->frame_arena, f32, n + 1);
-  string_slice slice = {(u8 *)(s + start), n};
+  string_slice slice = string_slice_from_cstr((u8 *)(s + start), n);
 
   cheese_font_advance_prefix(font, &slice, tmp);
 
@@ -623,7 +625,7 @@ cheese_text_layout_t *cheese_text_layout(cheese_t *cheese, cheese_font_t *font,
       slices = runs;
       slice_count = (u32)da_len(runs);
     } else if (font && pe > ps) {
-      string_slice para = {(u8 *)(s + ps), pe - ps};
+      string_slice para = string_slice_from_cstr((u8 *)(s + ps), pe - ps);
       f32 *tmp = arena_alloc(cheese->frame_arena, f32, pe - ps + 1);
       cheese_font_prefix_widths(font, &para, tmp);
       for (u32 k = 0; k <= pe - ps; k++)
@@ -722,7 +724,7 @@ u32 cheese_text_caret_from_x(cheese_t *cheese, cheese_font_t *font,
 
   u32 n = end - start;
   f32 *cumulative_a = arena_alloc_zeroed(cheese->frame_arena, f32, n + 1);
-  string_slice full = {(u8 *)(s + start), n};
+  string_slice full = string_slice_from_cstr((u8 *)(s + start), n);
   cheese_font_prefix_widths(font, &full, cumulative_a);
 
   u32 i = start;

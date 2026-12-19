@@ -8,6 +8,34 @@
 /***********************************/
 
 /**
+ * @brief Which page @ref cheese_debug_monitor draws.
+ */
+typedef enum {
+  CHEESE_DEBUG_PAGE_OVERVIEW,
+  CHEESE_DEBUG_PAGE_ARENAS,
+} cheese_debug_page_t;
+
+//
+//
+//
+
+/**
+ * @brief One arena's usage for the debug monitor's arena page.
+ * @details Values are display-ready MiB. Supplying the same arena twice
+ * double-counts its used memory in the overview total, so pass each arena at
+ * most once.
+ */
+typedef struct {
+  const cstr *name; /**< Row label, clipped to 18 characters. */
+  f32 used_mib;     /**< Current bytes in use, in MiB. */
+  f32 peak_mib;     /**< Peak bytes in use since creation, in MiB. */
+} cheese_debug_arena_t;
+
+//
+//
+//
+
+/**
  * @brief A display-ready snapshot of process/renderer metrics.
  * @details Renderer- and platform-agnostic: the app fills it from whatever
  * source it has (e.g. `/proc` for RSS/PSS/CPU, the renderer's stats for frame
@@ -21,7 +49,10 @@
  * - @c gpu_pct: @c gpu_ms as a percent of the frame budget (the refresh
  *   period), so it measures headroom, not the GPU's own capacity;
  * - @c vram_used_mib, @c vram_total_mib: device-local heap usage of this
- *   process (our allocations plus the driver's own), never other apps.
+ *   process (our allocations plus the driver's own), never other apps;
+ * - @c arenas, @c arena_count: optional array of distinct arenas; the overview
+ *   sums their @c used_mib into one `Arena` row and the arenas page lists each
+ *   by name with its used and peak MiB. Null or zero means no arena data.
  */
 typedef struct {
   f32 rss_mib;
@@ -36,6 +67,8 @@ typedef struct {
   f32 vram_total_mib;
   f32 vram_budget_mib;
   b32 memory_budget_valid;
+  const cheese_debug_arena_t *arenas;
+  u32 arena_count;
 } cheese_debug_metrics_t;
 
 //
@@ -63,8 +96,15 @@ void cheese_debug_overlay(cheese_t *cheese, cheese_font_t *font);
 
 /**
  * @brief Draw a resource-monitor panel aligned inside a bounding box.
- * @details A small translucent panel with one metric per row, sized to its
- * widest row. The panel is placed inside the box whose top-left is @c x,@c y
+ * @details A small translucent panel with a page-title badge above one metric
+ * per row, sized to its widest row. It draws one of two pages selected by
+ * @p page:
+ * - @ref CHEESE_DEBUG_PAGE_OVERVIEW: the resource metrics plus one `Arena` row
+ *   totaling the reported arenas' used MiB (`n/a` without arena data);
+ * - @ref CHEESE_DEBUG_PAGE_ARENAS: each reported arena's name, used MiB, and
+ *   peak MiB (`no arena data` when none are supplied).
+ *
+ * The panel is placed inside the box whose top-left is @c x,@c y
  * and whose size is @c box_w,@c box_h according to @p align_x / @p align_y (the
  * usual `CHEESE_ALIGN_START` / `_CENTER` / `_END` / `_FILL` semantics, resolved
  * against the measured panel size), inset by @p margin on the aligned edges.
@@ -80,7 +120,8 @@ void cheese_debug_overlay(cheese_t *cheese, cheese_font_t *font);
  * @param align_x,align_y Alignment of the panel within the box (cross-axis
  * semantics; `CHEESE_ALIGN_FILL` behaves as `START`).
  * @param margin Inset from the aligned edge, in pixels.
- * @param metrics The values to display.
+ * @param page The page to draw.
+ * @param metrics The values and arena rows to display.
  *
  * @pre
  * - @c cheese must be valid and cannot be null.
@@ -90,6 +131,7 @@ void cheese_debug_overlay(cheese_t *cheese, cheese_font_t *font);
 void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
                           f32 box_w, f32 box_h, cheese_alignment_t align_x,
                           cheese_alignment_t align_y, f32 margin,
+                          cheese_debug_page_t page,
                           const cheese_debug_metrics_t *metrics);
 
 #endif // !CHEESE_DEBUG_H

@@ -3,7 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -95,7 +97,7 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_LIST, classes, null);
 
   f32 content_h = offsets ? offsets[count] : (f32)count * row_height;
-  f32 max_scroll = max(0.0f, content_h - h);
+  f32 max_scroll = htils_max(0.0f, content_h - h);
   if (max_scroll > 0.0f && !scroll_y.state)
     cheese_log_warn_once("cheese_list: %.0fpx of content in a %.0fpx viewport "
                          "with no bound scroll value; the list can not scroll",
@@ -109,7 +111,7 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
       mouse_x >= x && mouse_x <= x + w && mouse_y >= y && mouse_y <= y + h;
 
   if (over) {
-    f32 step = offsets ? h * 0.25f : max(row_height * 3.0f, h * 0.25f);
+    f32 step = offsets ? h * 0.25f : htils_max(row_height * 3.0f, h * 0.25f);
     cheese_scroll_wheel(cheese, cheese_val_f32(0.0f), scroll_y, 0.0f,
                         max_scroll, step);
     scroll = cheese_scroll_offset(scroll_y, max_scroll);

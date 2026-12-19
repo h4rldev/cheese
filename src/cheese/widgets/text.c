@@ -2,8 +2,10 @@
 
 #include <string.h>
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
-#include <htils/darray.h>
+#include <htils/math.h>
+#include <htils/string.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -678,9 +680,10 @@ static void cheese_text_undo_push(cheese_text_input_t *state, const char *buf,
 static void cheese_text_undo_seed(cheese_text_input_t *state, const char *buf,
                                   u32 len) {
   if (state->undo_arena && state->undo_count == 0) {
-    u32 anchor = state->select.active
-                     ? state->select.anchor
-                     : cheese_utf8_offset(buf, len, (u32)max(0, state->caret));
+    u32 anchor =
+        state->select.active
+            ? state->select.anchor
+            : cheese_utf8_offset(buf, len, (u32)htils_max(0, state->caret));
     cheese_text_undo_push(state, buf, len, state->caret,
                           (i32)cheese_utf8_count(buf, anchor));
   }
@@ -702,14 +705,16 @@ static void cheese_text_undo_seed(cheese_text_input_t *state, const char *buf,
 static void cheese_text_undo_apply(cheese_text_input_t *state, cstr *buf,
                                    u32 cap, u32 *len) {
   const cheese_text_undo_entry_t *entry = &state->undo[state->undo_pos];
-  u32 n = min(entry->len, cap > 0 ? cap - 1 : 0);
+  u32 n = htils_min(entry->len, cap > 0 ? cap - 1 : 0);
 
   memcpy(buf, entry->text, n);
   buf[n] = '\0';
   *len = n;
   state->caret = entry->caret;
-  state->select.anchor = cheese_utf8_offset(buf, n, (u32)max(0, entry->anchor));
-  state->select.focus = cheese_utf8_offset(buf, n, (u32)max(0, entry->caret));
+  state->select.anchor =
+      cheese_utf8_offset(buf, n, (u32)htils_max(0, entry->anchor));
+  state->select.focus =
+      cheese_utf8_offset(buf, n, (u32)htils_max(0, entry->caret));
   state->select.active = true;
 }
 
@@ -767,7 +772,7 @@ static void cheese_text_wheel_x(cheese_t *cheese, cheese_text_input_t *state,
     return;
 
   f32 wanted = state->scroll_x + cheese->scroll_x * step;
-  f32 desired = min(max, max(0.0f, wanted));
+  f32 desired = htils_min(max, htils_max(0.0f, wanted));
   if (desired != state->scroll_x) {
     state->scroll_x = desired;
     state->h_scrolled = true;
@@ -810,9 +815,11 @@ static void cheese_text_fit_scroll(cheese_text_draw_t *draw) {
         draw->state->scroll_x = 0.0f;
     }
 
-    f32 max_x =
-        draw->layout ? max(0.0f, draw->layout->width - draw->inner_w) : 0.0f;
-    draw->state->scroll_x = min(max(0.0f, draw->state->scroll_x), max_x);
+    f32 max_x = draw->layout
+                    ? htils_max(0.0f, draw->layout->width - draw->inner_w)
+                    : 0.0f;
+    draw->state->scroll_x =
+        htils_min(htils_max(0.0f, draw->state->scroll_x), max_x);
     draw->scroll_x = draw->state->scroll_x;
   }
 
@@ -823,7 +830,7 @@ static void cheese_text_fit_scroll(cheese_text_draw_t *draw) {
 
   if (draw->state && draw->multiline) {
     f32 content_h = (f32)draw->line_count * draw->line_height;
-    f32 max_scroll = max(0.0f, content_h - draw->inner_h);
+    f32 max_scroll = htils_max(0.0f, content_h - draw->inner_h);
 
     if (max_scroll > 0.0f && !draw->scroll.state)
       cheese_log_warn_once(
@@ -840,7 +847,7 @@ static void cheese_text_fit_scroll(cheese_text_draw_t *draw) {
         draw->scroll_y = caret_top + draw->line_height - draw->inner_h;
     }
 
-    draw->scroll_y = min(max_scroll, max(0.0f, draw->scroll_y));
+    draw->scroll_y = htils_min(max_scroll, htils_max(0.0f, draw->scroll_y));
 
     draw->state->content_h = content_h;
     draw->state->viewport_h = draw->inner_h;
@@ -871,11 +878,11 @@ static void cheese_text_visible_lines(cheese_text_draw_t *draw) {
 
   if (draw->scroll_y > 0.0f) {
     u32 first = (u32)(draw->scroll_y / draw->line_height);
-    draw->first_line = min(first, draw->line_count);
+    draw->first_line = htils_min(first, draw->line_count);
   }
 
   u32 last = (u32)((draw->scroll_y + draw->inner_h) / draw->line_height) + 2;
-  draw->last_line = min(last, draw->line_count);
+  draw->last_line = htils_min(last, draw->line_count);
 }
 
 //
@@ -950,8 +957,9 @@ static void cheese_text_draw_glyphs(const cheese_text_draw_t *draw) {
     if (draw->lines[i].end <= draw->lines[i].start)
       continue;
 
-    string_slice line = {(u8 *)draw->cur + draw->lines[i].start,
-                         draw->lines[i].end - draw->lines[i].start};
+    string_slice line =
+        string_slice_from_cstr((u8 *)draw->cur + draw->lines[i].start,
+                               draw->lines[i].end - draw->lines[i].start);
     f32 tx = draw->x + draw->pad_left - draw->scroll_x;
     f32 ty = cheese_text_baseline(draw, i);
 
@@ -960,8 +968,8 @@ static void cheese_text_draw_glyphs(const cheese_text_draw_t *draw) {
       for (u32 v = 0; v < l->visual_count; v++) {
         const cheese_text_visual_t *vis =
             &draw->layout->visuals[l->visual_start + v];
-        string_slice run = {(u8 *)draw->cur + vis->start,
-                            vis->end - vis->start};
+        string_slice run = string_slice_from_cstr((u8 *)draw->cur + vis->start,
+                                                  vis->end - vis->start);
         cheese_draw_text_ex(draw->cheese, tx + vis->x, ty, &run, draw->font,
                             draw->text_color, 1.0f,
                             (vis->level & 1) ? CHEESE_TEXT_DIRECTION_RTL
@@ -1111,7 +1119,7 @@ static void cheese_text_request_ime(const cheese_text_draw_t *draw) {
   f32 cx = cheese_text_byte_x(draw, draw->caret_line, draw->caret_b);
   f32 cy = draw->y + draw->pad_top + (f32)draw->caret_line * draw->line_height -
            draw->scroll_y;
-  f32 w = max(1.0f, draw->line_height * 0.5f);
+  f32 w = htils_max(1.0f, draw->line_height * 0.5f);
 
   cheese_ime_request(draw->cheese, cx, cy, w, draw->line_height);
 }
@@ -1153,8 +1161,8 @@ static void cheese_text_underline(const cheese_text_draw_t *draw, u32 line,
   for (u32 v = 0; v < l->visual_count; v++) {
     const cheese_text_visual_t *vis =
         &draw->layout->visuals[l->visual_start + v];
-    u32 s = max(from, vis->start);
-    u32 e = min(to, vis->end);
+    u32 s = htils_max(from, vis->start);
+    u32 e = htils_min(to, vis->end);
     if (s >= e)
       continue;
 
@@ -1193,27 +1201,27 @@ static void cheese_text_draw_preedit(const cheese_text_draw_t *draw) {
     return;
 
   u32 pre_len = draw->cheese->preedit_len;
-  u32 pre_end_cursor = min(draw->cheese->preedit_cursor_end, pre_len);
+  u32 pre_end_cursor = htils_min(draw->cheese->preedit_cursor_end, pre_len);
   u32 pre_begin_cursor =
-      min(draw->cheese->preedit_cursor_begin, pre_end_cursor);
+      htils_min(draw->cheese->preedit_cursor_begin, pre_end_cursor);
   u32 pre_start = draw->caret_b - pre_end_cursor;
   u32 pre_end = pre_start + pre_len;
   u32 hl_start = pre_start + pre_begin_cursor;
   u32 hl_end = pre_start + pre_end_cursor;
-  f32 underline = max(1.0f, draw->line_height * 0.06f);
+  f32 underline = htils_max(1.0f, draw->line_height * 0.06f);
 
   for (u32 i = draw->first_line; i < draw->last_line; i++) {
     f32 line_top =
         draw->y + draw->pad_top + (f32)i * draw->line_height - draw->scroll_y;
 
-    u32 hs = max(hl_start, draw->lines[i].start);
-    u32 he = min(hl_end, draw->lines[i].end);
+    u32 hs = htils_max(hl_start, draw->lines[i].start);
+    u32 he = htils_min(hl_end, draw->lines[i].end);
     cheese_text_underline(draw, i, hs, he,
                           line_top + draw->line_height - underline * 1.5f,
                           underline * 1.5f, draw->sel_color);
 
-    u32 rs = max(pre_start, draw->lines[i].start);
-    u32 re = min(pre_end, draw->lines[i].end);
+    u32 rs = htils_max(pre_start, draw->lines[i].start);
+    u32 re = htils_min(pre_end, draw->lines[i].end);
     cheese_text_underline(draw, i, rs, re,
                           line_top + draw->line_height - underline, underline,
                           draw->text_color);
@@ -1329,7 +1337,7 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
 
   u32 blen = *len;
   if (!state->select.active) {
-    u32 at = cheese_utf8_offset(buf, blen, (u32)max(0, state->caret));
+    u32 at = cheese_utf8_offset(buf, blen, (u32)htils_max(0, state->caret));
     state->select.anchor = at;
     state->select.focus = at;
     state->select.active = true;
@@ -1372,8 +1380,8 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
   b32 committing = ime && cheese->commit_len > 0;
   if (committing && !readonly) {
     if (caret_b != anchor_b) {
-      u32 sel_start = min(caret_b, anchor_b);
-      u32 sel_end = max(caret_b, anchor_b);
+      u32 sel_start = htils_min(caret_b, anchor_b);
+      u32 sel_end = htils_max(caret_b, anchor_b);
       cheese_text_delete_range(buf, &blen, sel_start, sel_end);
       caret_b = anchor_b = sel_start;
     }
@@ -1450,7 +1458,7 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
         u32 page = page_lines ? page_lines : 1;
         u32 target = ev->key == CHEESE_KEY_PAGE_UP
                          ? (li > page ? li - page : 0)
-                         : min(line_count - 1, li + page);
+                         : htils_min(line_count - 1, li + page);
         u32 off =
             cheese_utf8_offset(buf + lines[target].start,
                                lines[target].end - lines[target].start, col);
@@ -1469,8 +1477,8 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
     if (!readonly &&
         (ev->key == CHEESE_KEY_BACKSPACE || ev->key == CHEESE_KEY_DELETE)) {
       if (caret_b != anchor_b) {
-        u32 s = min(caret_b, anchor_b);
-        u32 e = max(caret_b, anchor_b);
+        u32 s = htils_min(caret_b, anchor_b);
+        u32 e = htils_max(caret_b, anchor_b);
         memmove(buf + s, buf + e, blen - e);
         blen -= e - s;
         caret_b = anchor_b = s;
@@ -1519,8 +1527,8 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
           restored = true;
         }
       } else if ((is_copy || is_cut) && caret_b != anchor_b) {
-        u32 s = min(caret_b, anchor_b);
-        u32 e = max(caret_b, anchor_b);
+        u32 s = htils_min(caret_b, anchor_b);
+        u32 e = htils_max(caret_b, anchor_b);
         cheese_text_copy_range(cheese, buf, s, e);
         if (is_cut) {
           cheese_text_delete_range(buf, &blen, s, e);
@@ -1529,8 +1537,8 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
         }
       } else if (is_paste) {
         if (caret_b != anchor_b) {
-          u32 s = min(caret_b, anchor_b);
-          u32 e = max(caret_b, anchor_b);
+          u32 s = htils_min(caret_b, anchor_b);
+          u32 e = htils_max(caret_b, anchor_b);
           cheese_text_delete_range(buf, &blen, s, e);
           caret_b = anchor_b = s;
           changed = true;
@@ -1563,8 +1571,8 @@ b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
       continue;
 
     if (caret_b != anchor_b) {
-      u32 s = min(caret_b, anchor_b);
-      u32 e = max(caret_b, anchor_b);
+      u32 s = htils_min(caret_b, anchor_b);
+      u32 e = htils_max(caret_b, anchor_b);
       memmove(buf + s, buf + e, blen - e);
       blen -= e - s;
       caret_b = anchor_b = s;
@@ -1713,7 +1721,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   if (state && !wrap && hovered && layout) {
     // shortcut: one wheel gesture drives one axis; a diagonal notch takes the
     // vertical first.
-    f32 max_x = max(0.0f, layout->width - inner_w);
+    f32 max_x = htils_max(0.0f, layout->width - inner_w);
     cheese_text_wheel_x(cheese, state, max_x, inner_w * 0.25f);
   }
 
@@ -1756,7 +1764,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
                                (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
 
     if (state->select.active)
-      state->caret = (i32)cheese_utf8_count(cur, min(state->select.focus, len));
+      state->caret =
+          (i32)cheese_utf8_count(cur, htils_min(state->select.focus, len));
   }
 
   b32 activated = false;
@@ -1784,7 +1793,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
     u32 cap = len + head + 1;
     for (u32 i = 0; i < state->undo_count; i++)
-      cap = max(cap, state->undo[i].len + head + 1);
+      cap = htils_max(cap, state->undo[i].len + head + 1);
     char *buf = arena_alloc(cheese->frame_arena, char, cap);
     memcpy(buf, cur, len);
 
@@ -1799,10 +1808,12 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   }
 
   if (editing && state && !state->readonly) {
-    u32 cursor = state->select.active
-                     ? min(state->select.focus, len)
-                     : cheese_utf8_offset(cur, len, (u32)max(0, state->caret));
-    u32 anchor = state->select.active ? min(state->select.anchor, len) : cursor;
+    u32 cursor =
+        state->select.active
+            ? htils_min(state->select.focus, len)
+            : cheese_utf8_offset(cur, len, (u32)htils_max(0, state->caret));
+    u32 anchor =
+        state->select.active ? htils_min(state->select.anchor, len) : cursor;
     cheese->edit_active = true;
     cheese->edit_text = cur;
     cheese->edit_text_len = len;
@@ -1860,13 +1871,14 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
     u32 caret_b = 0;
     if (state)
-      caret_b = cheese_utf8_offset(cur, len, (u32)max(0, state->caret));
+      caret_b = cheese_utf8_offset(cur, len, (u32)htils_max(0, state->caret));
 
     b32 composing = editing && state && !state->readonly && !state->masked &&
                     !state->ime_disabled && cheese->preedit &&
                     cheese->preedit_len > 0;
     u32 pre_len = composing ? cheese->preedit_len : 0;
-    u32 pre_cursor = composing ? min(cheese->preedit_cursor_end, pre_len) : 0;
+    u32 pre_cursor =
+        composing ? htils_min(cheese->preedit_cursor_end, pre_len) : 0;
     const cstr *draw_cur = shown;
     u32 draw_len = shown_len;
     u32 draw_caret = caret_b;

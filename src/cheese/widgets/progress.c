@@ -1,6 +1,8 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -59,7 +61,7 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
                               null);
 
   f32 progress = cheese_value_f32(value);
-  progress = min(1.0f, max(0.0f, progress));
+  progress = htils_min(1.0f, htils_max(0.0f, progress));
 
   const cstr *value_str =
       cheese_semantics_format(cheese, "%d%%", (i32)(progress * 100.0f + 0.5f));

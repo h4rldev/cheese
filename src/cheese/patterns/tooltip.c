@@ -2,6 +2,7 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 #include <htils/string.h>
 
 #include <cheese/types.h>
@@ -210,14 +211,8 @@ void cheese_tooltip(cheese_t *cheese, const cstr *classes,
   if (y + h > win_h && ay - gap - h >= 0.0f)
     y = ay - gap - h;
 
-  if (x + w > win_w)
-    x = win_w - w;
-  if (x < 0.0f)
-    x = 0.0f;
-  if (y + h > win_h)
-    y = win_h - h;
-  if (y < 0.0f)
-    y = 0.0f;
+  x = f32_clamp(x, 0.0f, htils_max(0.0f, win_w - w));
+  y = f32_clamp(y, 0.0f, htils_max(0.0f, win_h - h));
 
   cheese_tooltip_ctx_t *ctx =
       arena_alloc_zeroed(cheese->frame_arena, cheese_tooltip_ctx_t, 1);

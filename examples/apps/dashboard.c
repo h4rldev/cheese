@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
+
 #include "dashboard.h"
 
 /***********************************/
@@ -250,12 +255,9 @@ static void dash_sparkline(cheese_t *cheese, example_dashboard_t *d, f32 x,
                                     (f32)range * 1.7f);
     f32 n = dash_noise((u32)i * 2654435761u ^ value * 97u ^ d->ticks ^
                        (u32)range * 7919u);
-    f32 t = base + (n - 0.5f) * 0.4f;
-    if (t < 0.15f)
-      t = 0.15f;
-    if (t > 1.0f)
-      t = 1.0f;
+    f32 t = f32_clamp(base + (n - 0.5f) * 0.4f, 0.15f, 1.0f);
     f32 bh = h * t;
+
     cheese_draw_rect(cheese, radius, x + (f32)i * (bw + gap), y + h - bh, bw,
                      bh, cheese_gradient_solid(0xFFFFFFFF));
   }
@@ -277,12 +279,8 @@ static void dash_sparkline(cheese_t *cheese, example_dashboard_t *d, f32 x,
  */
 static f32 dash_gauge_value(example_dashboard_t *d, i32 index) {
   const dash_range_data_t *rd = dash_range(cheese_state_get_i32(d->range));
-  f32 v = rd->load[index];
-  if (v > 0.97f)
-    v = 0.97f;
-  if (v < 0.0f)
-    v = 0.0f;
-  return v;
+
+  return f32_clamp(rd->load[index], 0.0f, 0.97f);
 }
 
 //
@@ -376,7 +374,7 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
   cheese_layout_set_align_x(&box, CHEESE_ALIGN_CENTER);
   cheese_layout_set_align_y(&box, CHEESE_ALIGN_CENTER);
 
-  f32 dia = min(box.width, box.height);
+  f32 dia = htils_min(box.width, box.height);
   f32 cx = box.x + box.width * 0.5f;
   f32 cy = box.y + box.height * 0.5f;
 
@@ -521,7 +519,7 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   f32 rw = 0.0f, rh = 110.0f;
   f32 rx, ry;
   cheese_layout_place(cheese, &rw, &rh, &rx, &ry);
-  f32 dia = min(rw, rh);
+  f32 dia = htils_min(rw, rh);
   dash_ring(cheese, d, pal, rx + rw * 0.5f, ry + rh * 0.5f, dia, rd->uptime);
 
   char uptime[16];
@@ -885,8 +883,8 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
     cheese_theme_t dark = cheese_theme_dark();
     cheese_theme_apply(cheese, &dark);
   }
-  const cheese_theme_t *pal = cheese_theme_palette(cheese);
 
+  const cheese_theme_t *pal = cheese_theme_palette(cheese);
   if (s->accent_prop == 0)
     s->accent_prop = cheese_style_prop_register(cheese, "dashboard/accent",
                                                 CHEESE_PROP_COLOR);
@@ -950,6 +948,8 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   cheese_layout_set_horizontal(&row, true);
   cheese_layout_set_spacing(&row, 12.0f);
   cheese_layout_set_cross(&row, CHEESE_SIZE_FIT, 0.0f);
+  cheese_layout_set_align_y(&row, CHEESE_ALIGN_CENTER);
+  row.height = DASH_HEADER_H;
   cheese_push_layout(cheese, row);
 
   cheese_style_t title = cheese_style_new();
@@ -962,31 +962,16 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   f32 wh = cheese_size_resolve(cheese_px(th), row.height, th);
   f32 wx, wy;
   cheese_layout_place(cheese, &ww, &wh, &wx, &wy);
-  cheese_draw_text_box(cheese, &title, wx, wy + (DASH_HEADER_H - th) * 0.5f, ww,
-                       th, title_s, s->font, pal->on_surface,
-                       CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
+  cheese_draw_text_box(cheese, &title, wx, wy, ww, wh, title_s, s->font,
+                       pal->on_surface, CHEESE_ALIGN_START,
+                       CHEESE_ALIGN_CENTER);
 
-  cheese_style_t radio_style;
-  cheese_style_resolve_scoped(cheese, &radio_style, CHEESE_ROLE_RADIO, null,
-                              null);
-  f32 radio_lh = cheese_text_line_height(cheese, &radio_style, s->font);
-  u32 scale_prop = cheese_style_prop_register(cheese, "toggle/indicator/scale",
-                                              CHEESE_PROP_F32);
-  f32 radio_scale = cheese_style_prop_get_f32(&radio_style, scale_prop, 0.8f);
-  if (radio_scale < 0.0f)
-    radio_scale = 0.0f;
-  f32 radio_dot = radio_lh * radio_scale;
-
-  cheese_layout_t radio_row = *cheese_current_layout(cheese);
-  radio_row.y = row.y + (DASH_HEADER_H - radio_dot) * 0.5f;
-  cheese_push_layout(cheese, radio_row);
   for (i32 i = 0; i < 3; i++)
     cheese_radio_auto(cheese, null,
                       (cheese_semantics_t){.key = dash_range_names[i],
                                            .name = dash_range_names[i]},
                       cheese_val_state(s->range), i,
                       cheese_val_str(dash_range_names[i]), s->font);
-  cheese_pop_layout(cheese);
 
   cheese_layout_t *head = cheese_current_layout(cheese);
   cheese_layout_t anchor_box = cheese_layout_default();

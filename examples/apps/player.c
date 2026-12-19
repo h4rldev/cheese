@@ -1,15 +1,22 @@
 /***********************************/
 
-#include <htils/string.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "cheese/render/draw.h"
-#include "cheese/render/text.h"
-#include "cheese/style/align.h"
-#include "cheese/style/value.h"
-#include "cheese/types.h"
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
+
+#include <cheese/types.h>
+
+#include <cheese/render/draw.h>
+#include <cheese/render/text.h>
+
+#include <cheese/style/align.h>
+#include <cheese/style/value.h>
+
 #include "player.h"
 
 /***********************************/
@@ -147,8 +154,7 @@ static void player_make_art(u8 *out, u32 size, u32 seed) {
       f32 nx = ((f32)x / (f32)size) - 0.5f;
       f32 ny = ((f32)y / (f32)size) - 0.5f;
       f32 glow = 1.0f - (nx * nx + ny * ny) * 1.6f;
-      if (glow < 0.0f)
-        glow = 0.0f;
+      glow = htils_max(0.0f, glow);
 
       u32 noise = player_mix(seed ^ (x * 0x9E3779B1u) ^ (y * 0x85EBCA77u));
       f32 grain = ((f32)(noise & 0xFFu) - 128.0f) * 0.09f;
@@ -157,12 +163,10 @@ static void player_make_art(u8 *out, u32 size, u32 seed) {
       for (u32 c = 0; c < 3; c++) {
         f32 v = (f32)from[c] + ((f32)to[c] - (f32)from[c]) * t;
         v = v * (0.55f + 0.65f * glow) + grain;
-        if (v < 0.0f)
-          v = 0.0f;
-        if (v > 255.0f)
-          v = 255.0f;
+        v = f32_clamp(v, 0.0f, 255.0f);
         px[c] = (u8)v;
       }
+
       px[3] = 255;
     }
   }
@@ -631,16 +635,17 @@ static void player_seek(cheese_t *cheese, example_player_t *p,
     f32 mx = 0.0f;
     f32 my = 0.0f;
     cheese_mouse_local(cheese, &mx, &my);
-    f32 t = (mx - x) / w;
-    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+
+    f32 t = f32_clamp((mx - x) / w, 0.0f, 1.0f);
     pos = (f64)t * (f64)duration;
     cheese_state_set_f64(p->position, pos);
   }
+
   if (scope.hovered)
     cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
 
   f32 t = duration > 0.0f ? (f32)(pos / (f64)duration) : 0.0f;
-  t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+  t = f32_clamp(t, 0.0f, 1.0f);
   f32 cy = y + 4.0f;
 
   u32 marks = (u32)(duration / 30.0f + 0.5f);
@@ -1078,9 +1083,8 @@ static void player_draw_queue(cheese_t *cheese, example_player_t *p,
                               const cheese_theme_t *pal, f32 x, f32 y, f32 w,
                               f32 h) {
   f32 content = (f32)p->queue_count * PLAYER_ROW_H;
-  f32 max_scroll = content - h;
-  if (max_scroll < 0.0f)
-    max_scroll = 0.0f;
+  f32 max_scroll = htils_max(0.0f, content - h);
+
   if (cheese_state_bind_f32(p->queue_scroll) > max_scroll)
     cheese_state_set_f32(p->queue_scroll, max_scroll);
 
@@ -1103,9 +1107,7 @@ static void player_draw_queue(cheese_t *cheese, example_player_t *p,
 
   cheese_table_header(cheese, null, &p->queue_header, x, y, list_w, head_h,
                       p->queue_col_x, 3, cols, p->queue_widths, p->font);
-  f32 rows_h = h - head_h;
-  if (rows_h < 0.0f)
-    rows_h = 0.0f;
+  f32 rows_h = htils_max(0.0f, h - head_h);
 
   i32 clicked =
       cheese_list(cheese, null, (cheese_semantics_t){.name = "Queue"}, x,
@@ -1333,14 +1335,10 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
     player_step(p, 1);
 
   f32 right_x = left_x + PLAYER_COLUMN_W + PLAYER_COLUMN_GAP;
-  f32 right_w = win_w - right_x - PLAYER_MARGIN;
-  if (right_w < 220.0f)
-    right_w = 220.0f;
+  f32 right_w = htils_max(220.0f, win_w - right_x - PLAYER_MARGIN);
 
   f32 panel_y = 56.0f + 52.0f;
-  f32 panel_h = win_h - panel_y - PLAYER_MARGIN;
-  if (panel_h < 120.0f)
-    panel_h = 120.0f;
+  f32 panel_h = htils_max(120.0f, win_h - panel_y - PLAYER_MARGIN);
 
   static const cstr *const tab_labels[] = {"Queue", "Lyrics", "Info"};
   i32 selected = cheese_tab_bar(

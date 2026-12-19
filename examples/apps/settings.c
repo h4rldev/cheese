@@ -2,6 +2,11 @@
 
 #include <stdio.h>
 
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
+
 #include "settings.h"
 
 /***********************************/
@@ -187,14 +192,9 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_style_set_bg_color(&scrim, 0x99000000);
   cheese_style_class_register(cheese, "settings-scrim", scrim);
 
-  f32 col_w = win_w - 48.0f;
-  if (col_w < SETTINGS_MIN_W)
-    col_w = SETTINGS_MIN_W;
-  if (col_w > SETTINGS_MAX_W)
-    col_w = SETTINGS_MAX_W;
+  f32 col_w = f32_clamp(win_w - 48.0f, SETTINGS_MIN_W, SETTINGS_MAX_W);
   f32 x = (win_w - col_w) * 0.5f;
-  if (x < 0.0f)
-    x = 0.0f;
+  x = htils_max(0.0f, x);
 
   f32 y = 28.0f;
   cheese_style_t heading = cheese_style_new();

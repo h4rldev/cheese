@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/types.h>
 
@@ -96,13 +97,10 @@ b32 cheese_drag_reorder_frame(cheese_t *cheese, cheese_drag_reorder_t *state,
     state->ghost_w = state->row_w;
     state->ghost_h = state->row_h;
 
-    f32 gap =
-        (state->ghost_y + state->row_h * 0.5f - state->base_y) / state->row_h +
-        (f32)state->base_index;
-    if (gap < 0.0f)
-      gap = 0.0f;
-    if (gap > (f32)state->count)
-      gap = (f32)state->count;
+    f32 gap = f32_clamp((state->ghost_y + state->row_h * 0.5f - state->base_y) /
+                                state->row_h +
+                            (f32)state->base_index,
+                        0.0f, (f32)state->count);
 
     state->target = (i32)(gap + 0.5f);
     state->gap_x = state->row_x;

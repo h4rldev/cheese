@@ -3,8 +3,6 @@
 
 /***********************************/
 
-#include <pthread.h>
-
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
@@ -15,6 +13,7 @@
 #include <htils/basictypes.h>
 #include <htils/string.h>
 #include <htils/stringmap.h>
+#include <htils/thread.h>
 
 /***********************************/
 
@@ -39,9 +38,6 @@ typedef u32 cheese_color_t;
   ((cheese_color_t)(((a) << 24) | ((r) << 16) | ((g) << 8) | (b)))
 #define cheese_color_rgb(r, g, b) cheese_color_rgba(r, g, b, 255)
 #define cheese_color_hex(hex) ((cheese_color_t)(hex))
-
-#define min(a, b) ((a) < (b) ? (a) : (b))
-#define max(a, b) ((a) > (b) ? (a) : (b))
 
 //
 //
@@ -495,7 +491,7 @@ typedef struct {
 /** @brief A standalone, thread-safe store of typed values. */
 struct cheese_state_store {
   arena_t *arena;
-  pthread_mutex_t mtx;
+  htils_mutex_t mtx;
   cheese_state_t **states; // Dynamic array.
   atomic_u32 batch_depth;
   atomic_b32 frame_needed;
@@ -2560,7 +2556,7 @@ struct cheese {
   cheese_semantics_node_t *semantics_snapshot; // last captred tree copy
   u64 semantics_snapshot_count;
   arena_t *semantics_snapshot_arena; // caller-provided; null = disabled
-  pthread_mutex_t semantics_snapshot_mtx;
+  htils_mutex_t semantics_snapshot_mtx;
   b32 semantics_snapshot_init; // mutex initialised (on enable)
   b32 semantics_snapshot_held; // held between begin and end
 

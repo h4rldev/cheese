@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -45,19 +46,15 @@ static f32 scroll_reveal_axis(cheese_value_t binding, f32 view_pos,
   f32 start = rect_pos - view_pos + scroll;
   f32 end = start + rect_len;
   f32 next = scroll;
+
   if (start < scroll) {
     next = start;
   } else if (end > scroll + view_len) {
     next = end - view_len;
   }
-  f32 max = content_len - view_len;
-  if (max < 0.0f)
-    max = 0.0f;
-  if (next < 0.0f)
-    next = 0.0f;
-  if (next > max)
-    next = max;
-  return next;
+
+  f32 max = htils_max(0.0f, content_len - view_len);
+  return f32_clamp(next, 0.0f, max);
 }
 
 //
@@ -74,18 +71,18 @@ static f32 scroll_reveal_axis(cheese_value_t binding, f32 view_pos,
  * @param view_pos,view_len The viewport rect on this axis, in screen space.
  * @param content_len The scrolled content's extent on this axis.
  * @param rect_pos,rect_len The rect to reveal, in screen space.
-  *
+ *
  * @return True when this view cannot reveal the rect on this axis.
  */
 static b32 scroll_axis_blocked(cheese_value_t binding, f32 view_pos,
                                f32 view_len, f32 content_len, f32 rect_pos,
                                f32 rect_len) {
   f32 scroll = cheese_value_f32(binding);
-  f32 max = content_len - view_len;
-  if (max < 0.0f)
-    max = 0.0f;
+  f32 max = htils_max(0.0f, content_len - view_len);
+
   if (scroll > 0.0f && scroll < max)
     return false;
+
   return rect_pos < view_pos || rect_pos + rect_len > view_pos + view_len;
 }
 

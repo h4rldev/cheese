@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/core/utf8.h>
 #include <cheese/types.h>
@@ -15,11 +16,11 @@ u32 cheese_utf8_next(const cstr *s, u32 len, u32 i) {
   if (c < 0x80)
     return i + 1;
   if ((c & 0xE0) == 0xC0)
-    return min(i + 2, len);
+    return htils_min(i + 2, len);
   if ((c & 0xF0) == 0xE0)
-    return min(i + 3, len);
+    return htils_min(i + 3, len);
   if ((c & 0xF8) == 0xF0)
-    return min(i + 4, len);
+    return htils_min(i + 4, len);
   return i + 1;
 }
 

@@ -1,11 +1,12 @@
 /***********************************/
 
-#include <pthread.h>
+#include <string.h>
 
+#include <htils/arena.h>
 #include <htils/atomic_types.h>
 #include <htils/basictypes.h>
 #include <htils/darray.h>
-#include <htils/string.h>
+#include <htils/thread.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -139,7 +140,7 @@ static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
     return null;
   }
 
-  pthread_mutex_lock(&store->mtx);
+  htils_mutex_lock(&store->mtx);
   for (u64 i = 0; i < da_len(store->states); i++) {
     cheese_state_t *existing = store->states[i];
     if (strcmp(existing->name, name) != 0)
@@ -149,11 +150,11 @@ static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
       cheese_log_error("cheese_state_get_or_create: '%s' already exists with a "
                        "different type",
                        name);
-      pthread_mutex_unlock(&store->mtx);
+      htils_mutex_unlock(&store->mtx);
       return null;
     }
 
-    pthread_mutex_unlock(&store->mtx);
+    htils_mutex_unlock(&store->mtx);
     return existing;
   }
 
@@ -199,7 +200,7 @@ static cheese_state_t *cheese_state_get_or_create(cheese_state_store_t *store,
   }
 
   da_append(store->arena, store->states, state);
-  pthread_mutex_unlock(&store->mtx);
+  htils_mutex_unlock(&store->mtx);
   return state;
 }
 
@@ -222,7 +223,7 @@ cheese_state_store_t *cheese_state_store_new(arena_t *arena) {
   store->batch_pending = ATOMIC_VAR_INIT(false);
 
   da_new(store->arena, store->states, 8);
-  if (pthread_mutex_init(&store->mtx, null) != 0) {
+  if (!htils_mutex_init(&store->mtx)) {
     cheese_log_error(
         "cheese_state_store_new: Failed to create state store mutex");
     return null;
@@ -547,10 +548,7 @@ void cheese_state_unsubscribe(cheese_state_t *state, u64 id) {
     if (state->subs[i].id != id)
       continue;
 
-    for (u64 j = i + 1; j < da_len(state->subs); j++)
-      state->subs[j - 1] = state->subs[j];
-
-    da_pop(state->subs);
+    da_remove_at(state->subs, i);
     return;
   }
 }

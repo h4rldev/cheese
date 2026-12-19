@@ -3,7 +3,10 @@
 #include <math.h>
 #include <stdio.h>
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
 
 #include "clicker.h"
 
@@ -227,16 +230,10 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   f32 win_w = cheese->layout_stack[0].width;
   f32 win_h = cheese->layout_stack[0].height;
-  f32 col_w = win_w - 48.0f;
-  if (col_w > 340.0f)
-    col_w = 340.0f;
-  if (col_w < 120.0f)
-    col_w = 120.0f;
+  f32 col_w = f32_clamp(win_w - 48.0f, 120.0f, 340.0f);
 
   f32 x = (win_w - col_w) * 0.5f;
-  f32 y = (win_h - 320.0f) * 0.5f;
-  if (y < 24.0f)
-    y = 24.0f;
+  f32 y = htils_max(24.0f, (win_h - 320.0f) * 0.5f);
 
   cheese_style_t page = cheese_style_new();
   cheese_style_set_bg_color(&page, pal->background);

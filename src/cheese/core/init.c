@@ -5,6 +5,7 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/types.h>
 
@@ -284,8 +285,8 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
   cheese->text_run_count = 0;
   cheese->text_run_cap = 0;
 
-  cheese->scroll_x = max(-1.0f, min(1.0f, input.scroll_x));
-  cheese->scroll_y = max(-1.0f, min(1.0f, input.scroll_y));
+  cheese->scroll_x = htils_max(-1.0f, htils_min(1.0f, input.scroll_x));
+  cheese->scroll_y = htils_max(-1.0f, htils_min(1.0f, input.scroll_y));
   cheese->mouse_prev_buttons = cheese->mouse_buttons;
   cheese->mouse_buttons = input.mouse_buttons;
   cheese->key_mods = input.key_mods;
@@ -294,7 +295,7 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
     cheese->active_id = 0;
 
   cheese->key_event_count =
-      min(input.key_event_count, (u32)CHEESE_MAX_KEY_EVENTS);
+      htils_min(input.key_event_count, (u32)CHEESE_MAX_KEY_EVENTS);
   for (u32 i = 0; i < cheese->key_event_count; i++)
     cheese->key_events[i] = input.key_events[i];
 

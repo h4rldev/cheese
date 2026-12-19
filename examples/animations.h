@@ -16,12 +16,11 @@
 
 /***********************************/
 
-#include "cheese/core/transform.h"
-#include "cheese/types.h"
 #include <math.h>
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 #include <htils/string.h>
 
 #include <cheese.h>
@@ -39,10 +38,7 @@
  */
 static inline cheese_color_t cheese_anim_with_alpha(cheese_color_t color,
                                                     f32 alpha) {
-  if (alpha < 0.0f)
-    alpha = 0.0f;
-  if (alpha > 1.0f)
-    alpha = 1.0f;
+  alpha = f32_clamp(alpha, 0.0f, 1.0f);
 
   u32 a = (u32)((f32)((color >> 24) & 0xFFu) * alpha);
   return (color & 0x00FFFFFFu) | (a << 24);
@@ -670,10 +666,10 @@ static inline b32 cheese_anim_rect_filter(cheese_t *cheese,
 
     f32 t = cheese_ease_apply(CHEESE_EASE_OUT_CUBIC,
                               rect->elapsed / rect->duration);
-    x = rect->sx + (rect->tx - rect->sx) * t;
-    y = rect->sy + (rect->ty - rect->sy) * t;
-    w = rect->sw + (rect->tw - rect->sw) * t;
-    h = rect->sh + (rect->th - rect->sh) * t;
+    x = f32_lerp(rect->sx, rect->tx, t);
+    y = f32_lerp(rect->sy, rect->ty, t);
+    w = f32_lerp(rect->sw, rect->tw, t);
+    h = f32_lerp(rect->sh, rect->th, t);
   }
 
   primitive->rect.x = x;
@@ -840,7 +836,7 @@ static inline void cheese_anim_panel_begin(cheese_t *cheese,
   cheese_anim_f32_tick(cheese, &panel->progress, cheese->delta_time);
 
   f32 t = panel->progress.current;
-  f32 s = panel->scale + (1.0f - panel->scale) * t;
+  f32 s = f32_lerp(panel->scale, 1.0f, t);
 
   cheese_transform_t transform =
       cheese_transform_translate(0.0f, (1.0f - t) * panel->offset);
@@ -1409,25 +1405,15 @@ cheese_anim_toast_transform(cheese_t *cheese, const cheese_toast_t *toast,
 
   cheese_anim_transform_tick(cheese, &slot->reflow, cheese->delta_time);
 
-  f32 age = toast->duration - toast->remaining;
-  if (age < 0.0f)
-    age = 0.0f;
+  f32 age = htils_max(0.0f, toast->duration - toast->remaining);
 
   f32 in_t = 0.0f;
   if (state->slide_in > 0.0f) {
-    f32 t = age / state->slide_in;
-    if (t < 0.0f)
-      t = 0.0f;
-    if (t > 1.0f)
-      t = 1.0f;
+    f32 t = f32_clamp(age / state->slide_in, 0.0f, 1.0f);
     in_t = 1.0f - cheese_ease_apply(CHEESE_EASE_OUT_CUBIC, t);
   }
 
-  f32 out = 1.0f - alpha;
-  if (out < 0.0f)
-    out = 0.0f;
-  if (out > 1.0f)
-    out = 1.0f;
+  f32 out = f32_clamp(1.0f - alpha, 0.0f, 1.0f);
   f32 out_t = cheese_ease_apply(CHEESE_EASE_IN_CUBIC, out);
 
   f32 dx = (state->entry_x * in_t + state->exit_x * out_t) * w;
@@ -1435,9 +1421,7 @@ cheese_anim_toast_transform(cheese_t *cheese, const cheese_toast_t *toast,
 
   cheese_transform_t move = cheese_transform_translate(dx, dy);
   if (state->roll > 0.0f) {
-    f32 open = 1.0f - state->roll * (in_t + out_t);
-    if (open < 0.0f)
-      open = 0.0f;
+    f32 open = htils_max(0.0f, 1.0f - state->roll * (in_t + out_t));
     move = cheese_transform_mul(
         move, cheese_transform_around(cheese_transform_scale(1.0f, open),
                                       x + dx + w * 0.5f, y + dy));
@@ -1837,13 +1821,13 @@ static inline void cheese_anim_palette_lerp(cheese_theme_t *out,
   out->success = cheese_color_lerp(a->success, b->success, t);
   out->warning = cheese_color_lerp(a->warning, b->warning, t);
 
-  out->radius_sm = a->radius_sm + (b->radius_sm - a->radius_sm) * t;
-  out->radius_md = a->radius_md + (b->radius_md - a->radius_md) * t;
-  out->radius_lg = a->radius_lg + (b->radius_lg - a->radius_lg) * t;
-  out->space_xs = a->space_xs + (b->space_xs - a->space_xs) * t;
-  out->space_sm = a->space_sm + (b->space_sm - a->space_sm) * t;
-  out->space_md = a->space_md + (b->space_md - a->space_md) * t;
-  out->space_lg = a->space_lg + (b->space_lg - a->space_lg) * t;
+  out->radius_sm = f32_lerp(a->radius_sm, b->radius_sm, t);
+  out->radius_md = f32_lerp(a->radius_md, b->radius_md, t);
+  out->radius_lg = f32_lerp(a->radius_lg, b->radius_lg, t);
+  out->space_xs = f32_lerp(a->space_xs, b->space_xs, t);
+  out->space_sm = f32_lerp(a->space_sm, b->space_sm, t);
+  out->space_md = f32_lerp(a->space_md, b->space_md, t);
+  out->space_lg = f32_lerp(a->space_lg, b->space_lg, t);
 }
 
 //
@@ -2128,7 +2112,7 @@ static inline void cheese_anim_scroll_tick(cheese_t *cheese,
     }
 
     b32 moving = cheese_anim_f32_tick(cheese, &slot->anim, cheese->delta_time);
-    f32 value = min(slot->max, max(0.0f, slot->anim.current));
+    f32 value = htils_min(slot->max, htils_max(0.0f, slot->anim.current));
     slot->anim.current = value;
     if (value != slot->written) {
       slot->written = value;
@@ -2210,10 +2194,10 @@ static inline f32 cheese_anim_overscroll_tick(cheese_t *cheese,
   nudge->anim.target = 0.0f;
   if (blocked != 0.0f) {
     f32 next = nudge->anim.current - blocked * nudge->gain;
-    nudge->anim.current = max(-nudge->limit, min(nudge->limit, next));
+    nudge->anim.current = f32_clamp(next, -nudge->limit, nudge->limit);
   }
-  cheese_anim_f32_tick(cheese, &nudge->anim, cheese->delta_time);
 
+  cheese_anim_f32_tick(cheese, &nudge->anim, cheese->delta_time);
   return nudge->anim.current;
 }
 

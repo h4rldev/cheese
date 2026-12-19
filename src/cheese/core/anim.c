@@ -3,7 +3,10 @@
 #include <math.h>
 #include <string.h>
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
 
 #include <cheese/types.h>
 
@@ -38,12 +41,12 @@ static cheese_transform_t cheese_anim_transform_lerp(cheese_transform_t from,
                                                      cheese_transform_t to,
                                                      f32 t) {
   return (cheese_transform_t){
-      .a = from.a + (to.a - from.a) * t,
-      .b = from.b + (to.b - from.b) * t,
-      .c = from.c + (to.c - from.c) * t,
-      .d = from.d + (to.d - from.d) * t,
-      .e = from.e + (to.e - from.e) * t,
-      .f = from.f + (to.f - from.f) * t,
+      .a = f32_lerp(from.a, to.a, t),
+      .b = f32_lerp(from.b, to.b, t),
+      .c = f32_lerp(from.c, to.c, t),
+      .d = f32_lerp(from.d, to.d, t),
+      .e = f32_lerp(from.e, to.e, t),
+      .f = f32_lerp(from.f, to.f, t),
   };
 }
 
@@ -206,8 +209,8 @@ b32 cheese_anim_f32_update(cheese_anim_f32_t *anim, f32 dt) {
       return false;
     }
 
-    anim->current = anim->from + (anim->target - anim->from) *
-                                     cheese_ease_apply(anim->ease, t);
+    anim->current =
+        f32_lerp(anim->from, anim->target, cheese_ease_apply(anim->ease, t));
     return true;
   }
 
@@ -344,10 +347,10 @@ cheese_color_t cheese_color_lerp(cheese_color_t from, cheese_color_t to,
   u8 a1 = (to >> 24) & 0xFF, r1 = (to >> 16) & 0xFF, g1 = (to >> 8) & 0xFF,
      b1 = to & 0xFF;
 
-  u8 a = (u8)((f32)a0 + ((f32)a1 - (f32)a0) * t);
-  u8 r = (u8)((f32)r0 + ((f32)r1 - (f32)r0) * t);
-  u8 g = (u8)((f32)g0 + ((f32)g1 - (f32)g0) * t);
-  u8 b = (u8)((f32)b0 + ((f32)b1 - (f32)b0) * t);
+  u8 a = (u8)f32_lerp((f32)a0, (f32)a1, t);
+  u8 r = (u8)f32_lerp((f32)r0, (f32)r1, t);
+  u8 g = (u8)f32_lerp((f32)g0, (f32)g1, t);
+  u8 b = (u8)f32_lerp((f32)b0, (f32)b1, t);
 
   return (a << 24) | (r << 16) | (g << 8) | b;
 }

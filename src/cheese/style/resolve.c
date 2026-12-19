@@ -1,6 +1,10 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/darray.h>
+#include <htils/string.h>
+#include <htils/stringmap.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -97,35 +101,22 @@ void cheese_style_apply_classes(cheese_t *cheese, cheese_style_t *style,
   if (!classes || !*classes)
     return;
 
-  const cstr *p = classes;
-  while (*p) {
-    while (*p == ' ')
-      p++;
-    if (!*p)
-      break;
+  string *list = string_from_cstr(cheese->frame_arena, classes);
+  string **names;
+  da_new(cheese->frame_arena, names, 4);
+  u64 count = string_split(list, ' ', &names, cheese->frame_arena);
 
-    const cstr *start = p;
-    while (*p && *p != ' ')
-      p++;
-
-    u32 len = (u32)(p - start);
-    char buf[128];
-
-    if (len >= sizeof(buf))
-      len = sizeof(buf) - 1;
-
-    memcpy(buf, start, len);
-    buf[len] = '\0';
-
+  for (u64 i = 0; i < count; i++) {
+    string *name = names[i];
     cheese_style_t *cls = null;
     if (cheese->class_styles)
-      cls = sm_get(cheese->class_styles,
-                   string_from_cstr(cheese->frame_arena, buf));
+      cls = sm_get(cheese->class_styles, name);
 
     if (cls)
       cheese_style_override(cheese->frame_arena, style, cls);
     else
-      cheese_log_debug("cheese_style_apply_classes: Class '%s' not found", buf);
+      cheese_log_debug("cheese_style_apply_classes: Class '%s' not found",
+                       string_to_cstr(name));
   }
 }
 

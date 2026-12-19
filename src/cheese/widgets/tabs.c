@@ -1,6 +1,8 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/string.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>

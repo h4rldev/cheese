@@ -3,6 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
+
 #include "notes.h"
 
 /***********************************/
@@ -177,16 +182,10 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
                        CHEESE_MOD_CTRL | CHEESE_MOD_SHIFT);
 
   i32 sel = cheese_state_bind_i32(n->selected);
-  f32 sidebar = cheese_state_bind_f32(n->sidebar);
-  f32 sidebar_max = win_w * 0.45f;
-  if (sidebar_max < NOTES_SIDEBAR_MIN)
-    sidebar_max = NOTES_SIDEBAR_MIN;
-  if (sidebar_max > NOTES_SIDEBAR_MAX)
-    sidebar_max = NOTES_SIDEBAR_MAX;
-  if (sidebar < NOTES_SIDEBAR_MIN)
-    sidebar = NOTES_SIDEBAR_MIN;
-  if (sidebar > sidebar_max)
-    sidebar = sidebar_max;
+  f32 sidebar_max =
+      f32_clamp(win_w * 0.45f, NOTES_SIDEBAR_MIN, NOTES_SIDEBAR_MAX);
+  f32 sidebar = f32_clamp(cheese_state_bind_f32(n->sidebar), NOTES_SIDEBAR_MIN,
+                          sidebar_max);
 
   cheese_style_t side = cheese_style_new();
   cheese_style_set_bg_color(&side, pal->surface);
@@ -283,9 +282,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
     sel = n->count > 0 ? 0 : -1;
 
   f32 ex = sidebar + 8.0f + 20.0f;
-  f32 ew = win_w - ex - 20.0f;
-  if (ew < 40.0f)
-    ew = 40.0f;
+  f32 ew = htils_max(40.0f, win_w - ex - 20.0f);
 
   if (sel >= 0) {
     example_note_t *note = &n->notes[sel];
@@ -350,9 +347,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
     y += title_h + 10.0f;
 
     f32 footer_h = 34.0f;
-    f32 body_h = win_h - y - 20.0f - footer_h - 10.0f;
-    if (body_h < 80.0f)
-      body_h = 80.0f;
+    f32 body_h = htils_max(80.0f, win_h - y - 20.0f - footer_h - 10.0f);
 
     cheese_text_input(
         cheese, "note-field",

@@ -159,6 +159,112 @@ int main(void) {
   cheese_layout_place(&cheese, &dw, &dh, &dx, &dy);
   assert(dx == 231.0f && dy == 10.0f + 12.0f && "a real overflow still wraps");
 
+  cheese_layout_t cross_box = cheese_layout_default();
+  cross_box.horizontal = false;
+  cross_box.x = 10.0f;
+  cross_box.y = 20.0f;
+  cross_box.width = 100.0f;
+  cross_box.height = 200.0f;
+  cross_box.origin_x = 10.0f;
+  cross_box.origin_y = 20.0f;
+  cross_box.spacing = 0.0f;
+  cheese_push_layout(&cheese, cross_box);
+
+  f32 vw = 40.0f, vh = 10.0f, vx, vy;
+  cheese_layout_set_align_x(cheese_current_layout(&cheese), CHEESE_ALIGN_START);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 10.0f && vy == 20.0f && "cross start");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_x(cheese_current_layout(&cheese),
+                            CHEESE_ALIGN_CENTER);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 40.0f && vy == 30.0f && "cross center");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_x(cheese_current_layout(&cheese), CHEESE_ALIGN_END);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 70.0f && vy == 40.0f && "cross end");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_x(cheese_current_layout(&cheese), CHEESE_ALIGN_FILL);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 10.0f && vw == 100.0f && vy == 50.0f && "cross fill");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_x(cheese_current_layout(&cheese), CHEESE_ALIGN_START);
+  cheese_layout_set_align_y(cheese_current_layout(&cheese), CHEESE_ALIGN_END);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 10.0f && vy == 60.0f && "flow keeps the main axis");
+  cheese_pop_layout(&cheese);
+
+  cheese_layout_t row_box = cheese_layout_default();
+  row_box.x = 10.0f;
+  row_box.y = 20.0f;
+  row_box.width = 200.0f;
+  row_box.height = 60.0f;
+  row_box.origin_x = 10.0f;
+  row_box.origin_y = 20.0f;
+  row_box.spacing = 0.0f;
+  cheese_push_layout(&cheese, row_box);
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_y(cheese_current_layout(&cheese), CHEESE_ALIGN_START);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 10.0f && vy == 20.0f && "row start");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_y(cheese_current_layout(&cheese),
+                            CHEESE_ALIGN_CENTER);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 50.0f && vy == 45.0f && "row center");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_y(cheese_current_layout(&cheese), CHEESE_ALIGN_END);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 90.0f && vy == 70.0f && "row end");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_y(cheese_current_layout(&cheese), CHEESE_ALIGN_FILL);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 130.0f && vy == 20.0f && vh == 60.0f && "row fill");
+
+  vw = 40.0f;
+  vh = 10.0f;
+  cheese_layout_set_align_x(cheese_current_layout(&cheese),
+                            CHEESE_ALIGN_CENTER);
+  cheese_layout_set_align_y(cheese_current_layout(&cheese), CHEESE_ALIGN_START);
+  cheese_layout_place(&cheese, &vw, &vh, &vx, &vy);
+  assert(vx == 170.0f && vy == 20.0f && "row flow ignores align_x");
+  cheese_pop_layout(&cheese);
+
+  cheese_layout_t align_box = cheese_layout_default();
+  align_box.x = 10.0f;
+  align_box.y = 20.0f;
+  align_box.width = 100.0f;
+  align_box.height = 60.0f;
+  cheese_layout_set_align_x(&align_box, CHEESE_ALIGN_CENTER);
+  cheese_layout_set_align_y(&align_box, CHEESE_ALIGN_END);
+  f32 bw = 40.0f, bh = 10.0f, bx, by;
+  cheese_layout_get_aligned_pos(&align_box, &bw, &bh, &bx, &by);
+  assert(bx == 40.0f && by == 70.0f && "aligned box extents");
+
+  cheese_layout_set_align_x(&align_box, CHEESE_ALIGN_FILL);
+  cheese_layout_set_align_y(&align_box, CHEESE_ALIGN_FILL);
+  bw = 40.0f;
+  bh = 10.0f;
+  cheese_layout_get_aligned_pos(&align_box, &bw, &bh, &bx, &by);
+  assert(bx == 10.0f && by == 20.0f && bw == 100.0f && bh == 60.0f &&
+         "aligned box fill");
+
   cheese_begin_scroll(&cheese, null, (cheese_semantics_t){0}, 10.0f, 10.0f,
                       cheese_px(100.0f), cheese_px(100.0f),
                       cheese_val_f32(20.0f), cheese_val_f32(30.0f));

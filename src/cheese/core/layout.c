@@ -158,16 +158,24 @@ void cheese_layout_place(cheese_t *cheese, f32 *w, f32 *h, f32 *out_x,
   else
     *w = cross;
 
-  *out_x = layout->horizontal ? main_pos : layout->x;
-  *out_y = layout->horizontal ? layout->y : main_pos;
+  cheese_layout_t aligned = *layout;
+  if (layout->horizontal) {
+    aligned.x = main_pos;
+    aligned.align_x = CHEESE_ALIGN_START;
+  } else {
+    aligned.y = main_pos;
+    aligned.align_y = CHEESE_ALIGN_START;
+  }
+  cheese_layout_get_aligned_pos(&aligned, w, h, out_x, out_y);
 
   if (layout->horizontal)
     layout->x = main_pos + main + layout->spacing;
   else
     layout->y = main_pos + main + layout->spacing;
 
-  if (cross > layout->line_cross)
-    layout->line_cross = cross;
+  f32 placed_cross = layout->horizontal ? *h : *w;
+  if (placed_cross > layout->line_cross)
+    layout->line_cross = placed_cross;
 }
 
 void cheese_layout_set_columns(cheese_layout_t *layout, u32 columns) {
@@ -205,14 +213,14 @@ void cheese_layout_get_aligned_pos(const cheese_layout_t *layout, f32 *widget_w,
     *out_x = layout->x;
     break;
   case CHEESE_ALIGN_CENTER:
-    *out_x = layout->x + (layout->container_w - *widget_w) / 2.0f;
+    *out_x = layout->x + (layout->width - *widget_w) / 2.0f;
     break;
   case CHEESE_ALIGN_END:
-    *out_x = layout->x + layout->container_w - *widget_w;
+    *out_x = layout->x + layout->width - *widget_w;
     break;
   case CHEESE_ALIGN_FILL:
     *out_x = layout->x;
-    *widget_w = layout->container_w;
+    *widget_w = layout->width;
     break;
   default:
     *out_x = layout->x;
@@ -224,14 +232,14 @@ void cheese_layout_get_aligned_pos(const cheese_layout_t *layout, f32 *widget_w,
     *out_y = layout->y;
     break;
   case CHEESE_ALIGN_CENTER:
-    *out_y = layout->y + (layout->container_h - *widget_h) / 2.0f;
+    *out_y = layout->y + (layout->height - *widget_h) / 2.0f;
     break;
   case CHEESE_ALIGN_END:
-    *out_y = layout->y + layout->container_h - *widget_h;
+    *out_y = layout->y + layout->height - *widget_h;
     break;
   case CHEESE_ALIGN_FILL:
     *out_y = layout->y;
-    *widget_h = layout->container_h;
+    *widget_h = layout->height;
     break;
   default:
     *out_y = layout->y;

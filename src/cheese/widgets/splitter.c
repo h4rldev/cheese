@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/types.h>
 
@@ -57,12 +58,7 @@ void cheese_splitter(cheese_t *cheese, const cstr *classes,
     else {
       f32 delta = axis == CHEESE_SPLITTER_EW ? mouse_x - state->press_x
                                              : mouse_y - state->press_y;
-      f32 value = state->press_offset + delta;
-
-      if (value < min)
-        value = min;
-      if (value > max)
-        value = max;
+      f32 value = f32_clamp(state->press_offset + delta, min, max);
 
       cheese_value_set_f32(offset, value);
     }

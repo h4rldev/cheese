@@ -4,6 +4,8 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
 
 #include <cheese/types.h>
 
@@ -88,8 +90,7 @@ static f32 cheese_toast_alpha(const cheese_toast_t *toast, f32 fade) {
   if (fade <= 0.0f || toast->remaining >= fade)
     return 1.0f;
 
-  f32 alpha = toast->remaining / fade;
-  return alpha < 0.0f ? 0.0f : alpha;
+  return f32_clamp(toast->remaining / fade, 0.0f, 1.0f);
 }
 
 //
@@ -427,14 +428,8 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
     };
   }
 
-  if (place.align_x < 0.0f)
-    place.align_x = 0.0f;
-  if (place.align_x > 1.0f)
-    place.align_x = 1.0f;
-  if (place.align_y < 0.0f)
-    place.align_y = 0.0f;
-  if (place.align_y > 1.0f)
-    place.align_y = 1.0f;
+  place.align_x = f32_clamp(place.align_x, 0.0f, 1.0f);
+  place.align_y = f32_clamp(place.align_y, 0.0f, 1.0f);
 
   f32 stack_gap = place.gap >= 0.0f ? place.gap : gap;
   if (stack_gap < 0.0f)

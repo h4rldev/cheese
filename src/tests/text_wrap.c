@@ -6,6 +6,7 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 #include <htils/string.h>
 
 #include <cheese/types.h>
@@ -63,7 +64,7 @@ static void stub_text(void *userdata, f32 x, f32 y, const string *text,
   (void)color;
   (void)scale;
 
-  g_text_len = (u32)min(text->len, (u64)(sizeof(g_text) - 1));
+  g_text_len = (u32)htils_min(text->len, (u64)(sizeof(g_text) - 1));
   memcpy(g_text, text->base, g_text_len);
   g_text[g_text_len] = '\0';
 }

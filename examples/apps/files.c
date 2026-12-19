@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/math.h>
+#include <htils/string.h>
+
 #include "files.h"
 
 /***********************************/
@@ -387,16 +392,10 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
                  1.0f);
 
-  f32 sidebar = cheese_state_bind_f32(f->sidebar);
-  f32 sidebar_max = win_w * 0.45f;
-  if (sidebar_max < FILES_SIDEBAR_MIN)
-    sidebar_max = FILES_SIDEBAR_MIN;
-  if (sidebar_max > FILES_SIDEBAR_MAX)
-    sidebar_max = FILES_SIDEBAR_MAX;
-  if (sidebar < FILES_SIDEBAR_MIN)
-    sidebar = FILES_SIDEBAR_MIN;
-  if (sidebar > sidebar_max)
-    sidebar = sidebar_max;
+  f32 sidebar_max =
+      f32_clamp(win_w * 0.45f, FILES_SIDEBAR_MIN, FILES_SIDEBAR_MAX);
+  f32 sidebar = f32_clamp(cheese_state_bind_f32(f->sidebar), FILES_SIDEBAR_MIN,
+                          sidebar_max);
 
   i32 folder = cheese_state_bind_i32(f->folder);
   cheese_state_bind_i32(f->selected);
@@ -465,17 +464,10 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
                   cheese_val_state(f->sidebar), FILES_SIDEBAR_MIN, sidebar_max);
 
   f32 ex = sidebar + 8.0f + 18.0f;
-  f32 ew = win_w - ex - 18.0f;
-  if (ew < 80.0f)
-    ew = 80.0f;
+  f32 ew = htils_max(80.0f, win_w - ex - 18.0f);
 
-  f32 filter_w = ew * 0.4f;
-  if (filter_w < 220.0f)
-    filter_w = 220.0f;
-  if (filter_w > 320.0f)
-    filter_w = 320.0f;
-  if (filter_w > ew * 0.6f)
-    filter_w = ew * 0.6f;
+  f32 filter_w = f32_clamp(ew * 0.4f, 220.0f, 320.0f);
+  filter_w = htils_min(filter_w, ew * 0.6f);
 
   cheese_style_t crumb = cheese_style_new();
   cheese_style_set_font_size(&crumb, 18);
@@ -532,9 +524,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 table_w = ew - FILES_BAR_RESERVE;
   f32 list_y = hy + 22.0f;
   f32 footer_h = 22.0f;
-  f32 list_h = win_h - list_y - 16.0f - footer_h - 6.0f;
-  if (list_h < 60.0f)
-    list_h = 60.0f;
+  f32 list_h = htils_max(60.0f, win_h - list_y - 16.0f - footer_h - 6.0f);
 
   f32 right = ex + table_w;
   f32 size_x = right - FILES_MOD_W - FILES_SIZE_W;
@@ -559,8 +549,8 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
                        CHEESE_ALIGN_END, CHEESE_ALIGN_START);
 
   f32 max_scroll = (f32)f->vis_count * FILES_LIST_ROW - list_h;
-  if (max_scroll < 0.0f)
-    max_scroll = 0.0f;
+  max_scroll = htils_max(0.0f, max_scroll);
+
   if (cheese_state_bind_f32(f->list_scroll) > max_scroll)
     cheese_state_set_f32(f->list_scroll, max_scroll);
 

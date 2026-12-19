@@ -10,31 +10,6 @@
 
 /***********************************/
 
-/**
- * @brief Remove an element from the free-list.
- * @details Shifts the elements after @c index left by one, then pops the last
- * slot.
- *
- * @param rects The free-list array.
- * @param index The index to remove.
- *
- * @pre
- * - @c rects must be a valid free-list array.
- * - @c index must be less than the length of @c rects.
- */
-static void atlas_remove(cheese_rect_t *rects, u32 index) {
-  u64 len = da_len(rects);
-
-  for (u64 i = index; i + 1 < len; i++)
-    rects[i] = rects[i + 1];
-
-  da_pop(rects);
-}
-
-//
-//
-//
-
 b32 cheese_atlas_alloc(cheese_font_size_variant_t *variant, u32 w, u32 h,
                        cheese_rect_t *out) {
   if (!variant || !out || w == 0 || h == 0) {
@@ -53,7 +28,7 @@ b32 cheese_atlas_alloc(cheese_font_size_variant_t *variant, u32 w, u32 h,
     out->h = h;
 
     if (fr->w == w && fr->h == h)
-      atlas_remove(variant->free_rects, i);
+      da_remove_at(variant->free_rects, i);
     else if (fr->w == w) {
       fr->y += (i32)h;
       fr->h -= h;

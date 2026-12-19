@@ -2,6 +2,10 @@
 
 #include <math.h>
 
+#include <htils/arena.h>
+#include <htils/basictypes.h>
+#include <htils/math.h>
+
 #include <cheese/log.h>
 #include <cheese/types.h>
 
@@ -362,13 +366,13 @@ static u32 cheese_border_build_runs(const cheese_border_ring_t *ring, f32 x,
 
   f32 sc = 1.0f;
   if (top_left + top_right > w && top_left + top_right > 0)
-    sc = min(sc, w / (top_left + top_right));
+    sc = htils_min(sc, w / (top_left + top_right));
   if (bottom_left + bottom_right > w && bottom_left + bottom_right > 0)
-    sc = min(sc, w / (bottom_left + bottom_right));
+    sc = htils_min(sc, w / (bottom_left + bottom_right));
   if (top_left + bottom_left > h && top_left + bottom_left > 0)
-    sc = min(sc, h / (top_left + bottom_left));
+    sc = htils_min(sc, h / (top_left + bottom_left));
   if (top_right + bottom_right > h && top_right + bottom_right > 0)
-    sc = min(sc, h / (top_right + bottom_right));
+    sc = htils_min(sc, h / (top_right + bottom_right));
   top_left *= sc;
   top_right *= sc;
   bottom_left *= sc;
@@ -489,24 +493,6 @@ static void cheese_draw_border_default(cheese_t *cheese,
 //
 //
 
-/**
- * @brief Linearly interpolate two border metrics.
- *
- * @param a The start value.
- * @param b The end value.
- * @param t The interpolation factor.
- *
- * @return The interpolated value.
- */
-
-static f32 cheese_draw_border_lerp(f32 a, f32 b, f32 t) {
-  return a + (b - a) * t;
-}
-
-//
-//
-//
-
 /** @brief Emit the band @p from..@p to across the run's @p s0..@p s1 span. */
 static void cheese_border_emit_span(cheese_border_batch_t *batch,
                                     const cheese_border_run_t *run, f32 s0,
@@ -518,23 +504,23 @@ static void cheese_border_emit_span(cheese_border_batch_t *batch,
   f32 ta = (s0 - run->s0) / len;
   f32 tb = (s1 - run->s0) / len;
 
-  f32 oax = cheese_draw_border_lerp(run->outer_x0, run->outer_x1, ta);
-  f32 oay = cheese_draw_border_lerp(run->outer_y0, run->outer_y1, ta);
-  f32 obx = cheese_draw_border_lerp(run->outer_x0, run->outer_x1, tb);
-  f32 oby = cheese_draw_border_lerp(run->outer_y0, run->outer_y1, tb);
-  f32 iax = cheese_draw_border_lerp(run->inner_x0, run->inner_x1, ta);
-  f32 iay = cheese_draw_border_lerp(run->inner_y0, run->inner_y1, ta);
-  f32 ibx = cheese_draw_border_lerp(run->inner_x0, run->inner_x1, tb);
-  f32 iby = cheese_draw_border_lerp(run->inner_y0, run->inner_y1, tb);
+  f32 oax = f32_lerp(run->outer_x0, run->outer_x1, ta);
+  f32 oay = f32_lerp(run->outer_y0, run->outer_y1, ta);
+  f32 obx = f32_lerp(run->outer_x0, run->outer_x1, tb);
+  f32 oby = f32_lerp(run->outer_y0, run->outer_y1, tb);
+  f32 iax = f32_lerp(run->inner_x0, run->inner_x1, ta);
+  f32 iay = f32_lerp(run->inner_y0, run->inner_y1, ta);
+  f32 ibx = f32_lerp(run->inner_x0, run->inner_x1, tb);
+  f32 iby = f32_lerp(run->inner_y0, run->inner_y1, tb);
 
-  f32 ax = cheese_draw_border_lerp(oax, iax, from);
-  f32 ay = cheese_draw_border_lerp(oay, iay, from);
-  f32 bx = cheese_draw_border_lerp(obx, ibx, from);
-  f32 by = cheese_draw_border_lerp(oby, iby, from);
-  f32 cx = cheese_draw_border_lerp(obx, ibx, to);
-  f32 cy = cheese_draw_border_lerp(oby, iby, to);
-  f32 dx = cheese_draw_border_lerp(oax, iax, to);
-  f32 dy = cheese_draw_border_lerp(oay, iay, to);
+  f32 ax = f32_lerp(oax, iax, from);
+  f32 ay = f32_lerp(oay, iay, from);
+  f32 bx = f32_lerp(obx, ibx, from);
+  f32 by = f32_lerp(oby, iby, from);
+  f32 cx = f32_lerp(obx, ibx, to);
+  f32 cy = f32_lerp(oby, iby, to);
+  f32 dx = f32_lerp(oax, iax, to);
+  f32 dy = f32_lerp(oay, iay, to);
 
   cheese_draw_border_quad(batch, ax, ay, bx, by, cx, cy, dx, dy, run->color);
 }
@@ -853,13 +839,13 @@ static void cheese_border_mid_point(const cheese_border_run_t *run, f32 t,
                                     f32 from, f32 to, f32 *x, f32 *y,
                                     f32 *width, cheese_color_t *color) {
   f32 mid = (from + to) * 0.5f;
-  f32 ox = cheese_draw_border_lerp(run->outer_x0, run->outer_x1, t);
-  f32 oy = cheese_draw_border_lerp(run->outer_y0, run->outer_y1, t);
-  f32 ix = cheese_draw_border_lerp(run->inner_x0, run->inner_x1, t);
-  f32 iy = cheese_draw_border_lerp(run->inner_y0, run->inner_y1, t);
+  f32 ox = f32_lerp(run->outer_x0, run->outer_x1, t);
+  f32 oy = f32_lerp(run->outer_y0, run->outer_y1, t);
+  f32 ix = f32_lerp(run->inner_x0, run->inner_x1, t);
+  f32 iy = f32_lerp(run->inner_y0, run->inner_y1, t);
 
-  *x = cheese_draw_border_lerp(ox, ix, mid);
-  *y = cheese_draw_border_lerp(oy, iy, mid);
+  *x = f32_lerp(ox, ix, mid);
+  *y = f32_lerp(oy, iy, mid);
   *width = hypotf(ox - ix, oy - iy) * (to - from);
   *color = run->color;
 }
@@ -1015,8 +1001,8 @@ void cheese_border_stroke_band(cheese_t *cheese,
     from = to;
     to = t;
   }
-  from = max(0.0f, min(1.0f, from));
-  to = max(0.0f, min(1.0f, to));
+  from = htils_max(0.0f, htils_min(1.0f, from));
+  to = htils_max(0.0f, htils_min(1.0f, to));
   if (from == to)
     return;
 
@@ -1079,7 +1065,7 @@ void cheese_border_stroke_band(cheese_t *cheese,
     f32 pcycle = (p1 - p0) / pcycles;
     // Scale the dash with the fitted cycle so the part keeps its dots instead
     // of squeezing the dash to nothing.
-    f32 pdash = min(dash, dash * (pcycle / span));
+    f32 pdash = htils_min(dash, dash * (pcycle / span));
     f32 pstart = p0 + (pcycle - pdash) * 0.5f + phase;
 
     // One capsule per run a dash overlaps, so a dash that turns a corner
@@ -1087,10 +1073,10 @@ void cheese_border_stroke_band(cheese_t *cheese,
     // arc. The pieces' round caps overlap at a joint, so a translucent dash
     // colour would darken there.
     for (f32 start = pstart; start < p1; start += pcycle) {
-      f32 a = max(start, p0);
-      f32 b = min(start + pdash, p1);
+      f32 a = htils_max(start, p0);
+      f32 b = htils_min(start + pdash, p1);
       if (b - a < 0.05f)
-        b = min(a + 0.05f, p1);
+        b = htils_min(a + 0.05f, p1);
       if (b <= a)
         continue;
       if (b - a > 2.0f * cap) {
@@ -1107,8 +1093,8 @@ void cheese_border_stroke_band(cheese_t *cheese,
         f32 base = acc;
         acc += len;
 
-        f32 sa = max(a, base);
-        f32 sb = min(b, acc);
+        f32 sa = htils_max(a, base);
+        f32 sb = htils_min(b, acc);
         if (sb <= sa)
           continue;
 
@@ -1200,10 +1186,10 @@ void cheese_draw_focus_ring(cheese_t *cheese, const cheese_style_t *style,
     ring.color[i] = color;
   }
   ring.radius = (cheese_corners_t){
-      max(0.0f, style->corner_radius.top_left + off),
-      max(0.0f, style->corner_radius.top_right + off),
-      max(0.0f, style->corner_radius.bottom_left + off),
-      max(0.0f, style->corner_radius.bottom_right + off),
+      htils_max(0.0f, style->corner_radius.top_left + off),
+      htils_max(0.0f, style->corner_radius.top_right + off),
+      htils_max(0.0f, style->corner_radius.bottom_left + off),
+      htils_max(0.0f, style->corner_radius.bottom_right + off),
   };
   ring.sides = CHEESE_SIDE_ALL;
 

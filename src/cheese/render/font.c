@@ -1,8 +1,5 @@
 /***********************************/
 
-#include <assert.h>
-#include <stdlib.h>
-
 #include <ft2build.h>
 
 #include FT_MODULE_H
@@ -14,6 +11,7 @@
 #include <htils/arena.h>
 #include <htils/basictypes.h>
 #include <htils/darray.h>
+#include <htils/sort.h>
 #include <htils/string.h>
 
 #include <cheese/log.h>
@@ -45,7 +43,7 @@ typedef struct {
 //
 
 /**
- * @brief `qsort` comparator ordering glyph entries by glyph id.
+ * @brief Sort comparator ordering glyph entries by glyph id.
  *
  * @param a First entry pointer.
  * @param b Second entry pointer.
@@ -66,7 +64,7 @@ static int compare_glyph_entry(const void *a, const void *b) {
 //
 
 /**
- * @brief `qsort` comparator ordering glyphs tallest first.
+ * @brief Sort comparator ordering glyphs tallest first.
  *
  * @param a First entry pointer.
  * @param b Second entry pointer.
@@ -282,8 +280,8 @@ static b32 cheese_variant_load_and_cache_glyph(
 
   da_append(arena, variant->glyphs, entry);
 
-  qsort(variant->glyphs, da_len(variant->glyphs),
-        sizeof(cheese_glyph_entry_t *), compare_glyph_entry);
+  sort_unstable(variant->glyphs, da_len(variant->glyphs),
+                sizeof(cheese_glyph_entry_t *), compare_glyph_entry);
 
   return true;
 }
@@ -382,8 +380,8 @@ pack_again:
   skyline[0] = (skyline_node_t){0, 0};
   u32 padding = 2;
 
-  qsort(entries, count, sizeof(cheese_glyph_entry_t *),
-        compare_glyph_height_desc);
+  sort_unstable(entries, count, sizeof(cheese_glyph_entry_t *),
+                compare_glyph_height_desc);
 
   for (u64 i = 0; i < count; i++) {
     cheese_glyph_entry_t *entry = entries[i];
@@ -515,8 +513,8 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
     return false;
   }
 
-  qsort(variant->glyphs, da_len(variant->glyphs),
-        sizeof(cheese_glyph_entry_t *), compare_glyph_entry);
+  sort_unstable(variant->glyphs, da_len(variant->glyphs),
+                sizeof(cheese_glyph_entry_t *), compare_glyph_entry);
 
   i32 texture_id = renderer->create_texture(
       renderer->userdata, atlas_width, atlas_height,

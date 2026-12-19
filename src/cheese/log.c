@@ -1,10 +1,10 @@
 /***********************************/
 
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <htils/atomic_types.h>
 #include <htils/basictypes.h>
 
 #include <cheese/log.h>
@@ -31,7 +31,7 @@ static thread_local cheese_log_entry_t history[CHEESE_LOG_HISTORY_SIZE] = {0};
 static thread_local u32 history_count = 0;
 static thread_local u64 last_hash = 0;
 static thread_local b32 line_active = false;
-static pthread_once_t log_atexit_once = PTHREAD_ONCE_INIT;
+static atomic_b32 log_atexit_once = false;
 
 //
 //
@@ -118,7 +118,8 @@ void cheese_log(cheese_log_level_t level, const cstr *fmt, ...) {
     return;
 #endif
 
-  pthread_once(&log_atexit_once, cheese_log_register_atexit);
+  if (!atomic_exchange(&log_atexit_once, true))
+    cheese_log_register_atexit();
 
   static cstr level_str[20] = {0};
   static cstr fmt_str[4096] = {0};

@@ -1,12 +1,16 @@
 /***********************************/
 
-#include <butter/internal/types.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <htils/arena.h>
+#include <htils/atomic_types.h>
+#include <htils/basictypes.h>
+#include <htils/string.h>
+#include <htils/thread.h>
 
 #include <bread/event.h>
 #include <bread/input.h>
@@ -23,12 +27,10 @@
 
 #include "apps/app.h"
 
-#include <htils/arena.h>
-#include <htils/string.h>
-
 /***********************************/
 
 #define use_validation false
+#define DEBUG_ARENAS_MAX 8
 
 typedef struct {
   bread_window_t *window;
@@ -54,7 +56,7 @@ typedef struct {
   f32 pending_w, pending_h;
   b32 resize_dirty;
 
-  pthread_mutex_t ime_lock;
+  htils_mutex_t ime_lock;
   char preedit[256];
   u32 preedit_len;
   u32 preedit_cursor_begin;
@@ -91,6 +93,9 @@ typedef struct {
   f64 last_metrics_s;
   f64 last_frame_request_s;
   cheese_debug_metrics_t metrics;
+  cheese_debug_arena_t debug_arenas[DEBUG_ARENAS_MAX];
+  u32 debug_arena_count;
+  cheese_debug_page_t debug_page;
 
   cheese_key_event_t key_events[CHEESE_MAX_KEY_EVENTS];
   u32 key_event_count;
@@ -287,12 +292,19 @@ static void event_callback(bread_event_t *event, void *userdata) {
     cheese_key_t ck = cheese_key_from_bread(bk);
     u32 cp = bread_event_key_to_unicode(state->window, event);
 
-    pthread_mutex_lock(&state->ime_lock);
+    htils_mutex_lock(&state->ime_lock);
     b32 preedit_active = state->preedit_len > 0;
-    pthread_mutex_unlock(&state->ime_lock);
+    htils_mutex_unlock(&state->ime_lock);
 
     if (preedit_active)
       break;
+
+    if (bk == BREAD_KEY_F2 && !repeat) {
+      state->debug_page = state->debug_page == CHEESE_DEBUG_PAGE_OVERVIEW
+                              ? CHEESE_DEBUG_PAGE_ARENAS
+                              : CHEESE_DEBUG_PAGE_OVERVIEW;
+      break;
+    }
 
     if (ck == CHEESE_KEY_SPACE)
       push_key_event(state, ck, ' ', state->key_mods, repeat);
@@ -315,18 +327,18 @@ static void event_callback(bread_event_t *event, void *userdata) {
   case BREAD_EVENT_MOUSE_PRESS: {
     b32 composing = false;
     if (state->ime_enabled) {
-      pthread_mutex_lock(&state->ime_lock);
+      htils_mutex_lock(&state->ime_lock);
       composing = state->preedit_len > 0;
-      pthread_mutex_unlock(&state->ime_lock);
+      htils_mutex_unlock(&state->ime_lock);
     }
     if (composing) {
       bread_window_text_input_disable(state->window);
-      pthread_mutex_lock(&state->ime_lock);
+      htils_mutex_lock(&state->ime_lock);
       state->preedit_len = 0;
       state->preedit_cursor_begin = 0;
       state->preedit_cursor_end = 0;
       state->preedit[0] = '\0';
-      pthread_mutex_unlock(&state->ime_lock);
+      htils_mutex_unlock(&state->ime_lock);
       state->ime_enabled = false;
       state->ime_applied_active = false;
     }
@@ -390,7 +402,7 @@ static void event_callback(bread_event_t *event, void *userdata) {
     if (begin > end)
       begin = end;
 
-    pthread_mutex_lock(&state->ime_lock);
+    htils_mutex_lock(&state->ime_lock);
     u32 mapped_begin = 0;
     u32 mapped_end = 0;
     u32 mapped_len =
@@ -402,7 +414,7 @@ static void event_callback(bread_event_t *event, void *userdata) {
     state->preedit_cursor_begin = mapped_begin;
     state->preedit_cursor_end = mapped_end;
 
-    pthread_mutex_unlock(&state->ime_lock);
+    htils_mutex_unlock(&state->ime_lock);
     cheese_request_frame(&state->cheese);
   } break;
 
@@ -413,7 +425,7 @@ static void event_callback(bread_event_t *event, void *userdata) {
     if (len >= sizeof state->commit)
       len = sizeof state->commit - 1;
 
-    pthread_mutex_lock(&state->ime_lock);
+    htils_mutex_lock(&state->ime_lock);
     if (len)
       memcpy(state->commit, text, len);
 
@@ -424,15 +436,15 @@ static void event_callback(bread_event_t *event, void *userdata) {
     state->preedit_cursor_end = 0;
     state->preedit[0] = '\0';
 
-    pthread_mutex_unlock(&state->ime_lock);
+    htils_mutex_unlock(&state->ime_lock);
     cheese_request_frame(&state->cheese);
   } break;
 
   case BREAD_EVENT_TEXT_DELETE:
-    pthread_mutex_lock(&state->ime_lock);
+    htils_mutex_lock(&state->ime_lock);
     state->delete_before = event->data.text_delete.before_length;
     state->delete_after = event->data.text_delete.after_length;
-    pthread_mutex_unlock(&state->ime_lock);
+    htils_mutex_unlock(&state->ime_lock);
 
     cheese_request_frame(&state->cheese);
     break;
@@ -461,7 +473,7 @@ static cheese_input_t build_input(app_state_t *state, b32 render) {
   input.key_event_count = state->key_event_count;
 
   if (render) {
-    pthread_mutex_lock(&state->ime_lock);
+    htils_mutex_lock(&state->ime_lock);
 
     u32 plen = state->preedit_len;
     if (plen >= sizeof state->render_preedit)
@@ -490,7 +502,7 @@ static cheese_input_t build_input(app_state_t *state, b32 render) {
     state->delete_before = 0;
     state->delete_after = 0;
 
-    pthread_mutex_unlock(&state->ime_lock);
+    htils_mutex_unlock(&state->ime_lock);
 
     input.preedit = state->render_preedit;
     input.preedit_len = state->render_preedit_len;
@@ -562,6 +574,23 @@ static cheese_app_result_t app_update(cheese_t *cheese, f32 dt,
 //
 //
 
+static void add_debug_arena(app_state_t *state, const cstr *name, u64 used,
+                            u64 peak) {
+  if (state->debug_arena_count >= DEBUG_ARENAS_MAX)
+    return;
+
+  const f32 mib = 1024.0f * 1024.0f;
+  state->debug_arenas[state->debug_arena_count++] = (cheese_debug_arena_t){
+      .name = name,
+      .used_mib = (f32)used / mib,
+      .peak_mib = (f32)peak / mib,
+  };
+}
+
+//
+//
+//
+
 static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
   memset(m, 0, sizeof(*m));
 
@@ -606,6 +635,32 @@ static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
     m->vram_budget_mib = (f32)stats.vram_budget / (1024.0f * 1024.0f);
     m->memory_budget_valid = stats.memory_budget_valid;
   }
+
+  state->debug_arena_count = 0;
+  arena_stats_t frame_stats = arena_get_stats(state->frame_arena);
+  add_debug_arena(state, "frame", frame_stats.used, frame_stats.peak);
+  arena_stats_t persistent_stats = arena_get_stats(state->arena);
+  add_debug_arena(state, "persistent", persistent_stats.used,
+                  persistent_stats.peak);
+  if (state->font) {
+    arena_stats_t stats = arena_get_stats(state->font->arena);
+    add_debug_arena(state, "font", stats.used, stats.peak);
+    stats = arena_get_stats(state->font->scratch);
+    add_debug_arena(state, "font scratch", stats.used, stats.peak);
+    stats = arena_get_stats(state->font->shape_arena);
+    add_debug_arena(state, "font shape", stats.used, stats.peak);
+  }
+  butter_memory_stats_t memory = {0};
+  if (butter_get_memory_stats(state->butter, &memory)) {
+    if (memory.swapchain.valid)
+      add_debug_arena(state, "butter swapchain", memory.swapchain.used,
+                      memory.swapchain.peak);
+    if (memory.attachment.valid)
+      add_debug_arena(state, "butter attachment", memory.attachment.used,
+                      memory.attachment.peak);
+  }
+  m->arenas = state->debug_arenas;
+  m->arena_count = state->debug_arena_count;
 }
 
 //
@@ -630,7 +685,7 @@ static void app_render(cheese_t *cheese, void *userdata) {
 
   cheese_debug_monitor(cheese, state->font, 0.0f, 0.0f, state->window_w,
                        state->window_h, CHEESE_ALIGN_END, CHEESE_ALIGN_START,
-                       8.0f, &state->metrics);
+                       8.0f, state->debug_page, &state->metrics);
 }
 
 //
@@ -677,7 +732,7 @@ static void render_callback(vk_command_buffer_t cmd,
   // dump_tree(&state->cheese);
   cheese_end(&state->cheese);
 
-  pthread_mutex_lock(&state->ime_lock);
+  htils_mutex_lock(&state->ime_lock);
 
   state->ime_active = cheese_ime_active(&state->cheese);
   state->ime_rect = cheese_ime_rect(&state->cheese);
@@ -710,7 +765,7 @@ static void render_callback(vk_command_buffer_t cmd,
   } else
     state->surrounding_hash = 0;
 
-  pthread_mutex_unlock(&state->ime_lock);
+  htils_mutex_unlock(&state->ime_lock);
 }
 
 //
@@ -822,7 +877,7 @@ int main(void) {
   state.arena = perm_arena;
   state.frame_arena = frame_arena;
   state.font = font;
-  pthread_mutex_init(&state.ime_lock, null);
+  htils_mutex_init(&state.ime_lock);
   state.app = (cheese_app_t){
       .userdata = &state,
       .start = app_start,
@@ -853,12 +908,12 @@ int main(void) {
   while (!bread_window_should_close(&window)) {
     bread_window_poll(&window);
 
-    pthread_mutex_lock(&state.ime_lock);
+    htils_mutex_lock(&state.ime_lock);
     b32 ime_active = state.ime_active;
     cheese_rect_t ime_rect = state.ime_rect;
     b32 ime_dirty = state.ime_dirty;
     state.ime_dirty = false;
-    pthread_mutex_unlock(&state.ime_lock);
+    htils_mutex_unlock(&state.ime_lock);
     state.ime_enabled = ime_active;
 
     if (ime_dirty && (ime_active != state.ime_applied_active ||
@@ -870,9 +925,9 @@ int main(void) {
         bread_window_text_input_enable(&window, ime_rect.x, ime_rect.y,
                                        ime_rect.w, ime_rect.h);
         if (!state.ime_applied_active) {
-          pthread_mutex_lock(&state.ime_lock);
+          htils_mutex_lock(&state.ime_lock);
           state.surrounding_dirty = true;
-          pthread_mutex_unlock(&state.ime_lock);
+          htils_mutex_unlock(&state.ime_lock);
         }
       } else
         bread_window_text_input_disable(&window);
@@ -882,7 +937,7 @@ int main(void) {
     }
 
     if (ime_active) {
-      pthread_mutex_lock(&state.ime_lock);
+      htils_mutex_lock(&state.ime_lock);
       b32 send = state.surrounding_dirty;
       state.surrounding_dirty = false;
 
@@ -891,7 +946,7 @@ int main(void) {
                                                 state.surrounding_cursor,
                                                 state.surrounding_anchor);
 
-      pthread_mutex_unlock(&state.ime_lock);
+      htils_mutex_unlock(&state.ime_lock);
     }
 
     if (state.resize_dirty) {
@@ -963,7 +1018,7 @@ int main(void) {
   butter_end(butter);
   bread_window_destroy(&window);
 
-  pthread_mutex_destroy(&state.ime_lock);
+  htils_mutex_destroy(&state.ime_lock);
 
   arena_free(frame_arena);
   arena_free(perm_arena);

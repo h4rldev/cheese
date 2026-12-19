@@ -10,6 +10,7 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -180,26 +181,11 @@ static void raylib_draw_rect_gradient(void *userdata, cheese_corners_t radius,
   if (w <= 0.0f || h <= 0.0f)
     return;
 
-  f32 tl = radius.top_left > 0 ? radius.top_left : 0.0f;
-  f32 tr = radius.top_right > 0 ? radius.top_right : 0.0f;
-  f32 br = radius.bottom_right > 0 ? radius.bottom_right : 0.0f;
-  f32 bl = radius.bottom_left > 0 ? radius.bottom_left : 0.0f;
-  if (tl > w * 0.5f)
-    tl = w * 0.5f;
-  if (tr > w * 0.5f)
-    tr = w * 0.5f;
-  if (br > w * 0.5f)
-    br = w * 0.5f;
-  if (bl > w * 0.5f)
-    bl = w * 0.5f;
-  if (tl > h * 0.5f)
-    tl = h * 0.5f;
-  if (tr > h * 0.5f)
-    tr = h * 0.5f;
-  if (br > h * 0.5f)
-    br = h * 0.5f;
-  if (bl > h * 0.5f)
-    bl = h * 0.5f;
+  f32 maxr = htils_min(w, h) * 0.5f;
+  f32 tl = f32_clamp(radius.top_left, 0.0f, maxr);
+  f32 tr = f32_clamp(radius.top_right, 0.0f, maxr);
+  f32 br = f32_clamp(radius.bottom_right, 0.0f, maxr);
+  f32 bl = f32_clamp(radius.bottom_left, 0.0f, maxr);
 
   bool flat = colors.top_left == colors.top_right &&
               colors.top_left == colors.bottom_right &&
@@ -316,9 +302,7 @@ static void raylib_draw_rect_gradient(void *userdata, cheese_corners_t radius,
     Color ccen = raylib_gradient_at(cx, cy, x, y, w, h, colors);
     f32 step = (ca1[k] - ca0[k]) / (f32)raylib_RECT_SEG;
     for (u32 i = 0; i < raylib_RECT_SEG; i += 2) {
-      u32 i2 = i + 2;
-      if (i2 > raylib_RECT_SEG)
-        i2 = raylib_RECT_SEG;
+      u32 i2 = htils_min(i + 2, raylib_RECT_SEG);
       f32 ax = cx + ccr[k] * cosf(ca0[k] + (f32)i * step);
       f32 ay = cy + ccr[k] * sinf(ca0[k] + (f32)i * step);
       f32 bx = cx + ccr[k] * cosf(ca0[k] + (f32)(i + 1) * step);
@@ -627,10 +611,7 @@ static void raylib_draw_backdrop_blur(void *userdata, f32 x, f32 y, f32 w,
     return;
 
   u32 factor = (u32)(blur + 0.5f);
-  if (factor < 1)
-    factor = 1;
-  if (factor > 16)
-    factor = 16;
+  factor = htils_min(htils_max(factor, 1), 16);
 
   u32 dw = ((u32)rw + factor - 1) / factor;
   u32 dh = ((u32)rh + factor - 1) / factor;
@@ -747,10 +728,7 @@ static void raylib_draw_backdrop_blur(void *userdata, f32 x, f32 y, f32 w,
       f32 step = (ca1[k] - ca0[k]) / (f32)raylib_RECT_SEG;
 
       for (u32 i = 0; i < raylib_RECT_SEG; i += 2) {
-        u32 i2 = i + 2;
-        if (i2 > raylib_RECT_SEG)
-          i2 = raylib_RECT_SEG;
-
+        u32 i2 = htils_min(i + 2, raylib_RECT_SEG);
         f32 ax = ccx[k] + ccr[k] * cosf(ca0[k] + (f32)i * step);
         f32 ay = ccy[k] + ccr[k] * sinf(ca0[k] + (f32)i * step);
         f32 bx = ccx[k] + ccr[k] * cosf(ca0[k] + (f32)(i + 1) * step);
@@ -826,8 +804,8 @@ static void raylib_draw_texture(void *userdata, f32 x, f32 y, f32 w, f32 h,
 static void raylib_draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
                              f32 thickness, cheese_color_t color) {
   (void)userdata;
-  if (thickness < 1.0f)
-    thickness = 1.0f;
+
+  thickness = htils_max(thickness, 1.0f);
   DrawLineEx((Vector2){x1, y1}, (Vector2){x2, y2}, thickness,
              raylib_color(color));
 }
@@ -853,11 +831,10 @@ static void raylib_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
     return;
 
   i32 segments = (i32)(range / (2.0f * PI) * 36.0f);
-  if (segments < 3)
-    segments = 3;
+  segments = htils_max(segments, 3);
 
-  f32 a0 = start_angle * (180.0f / PI);
-  f32 a1 = end_angle * (180.0f / PI);
+  f32 a0 = f32_degrees(start_angle);
+  f32 a1 = f32_degrees(end_angle);
 
   if (thickness <= 0.0f) {
     DrawCircleSector((Vector2){cx, cy}, radius, a0, a1, segments,
@@ -865,9 +842,7 @@ static void raylib_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
     return;
   }
 
-  f32 inner = radius - thickness;
-  if (inner < 0.0f)
-    inner = 0.0f;
+  f32 inner = htils_max(radius - thickness, 0.0f);
   DrawRing((Vector2){cx, cy}, inner, radius, a0, a1, segments,
            raylib_color(color));
 }
@@ -889,22 +864,10 @@ static void raylib_draw_text(void *userdata, f32 x, f32 y, const string *text,
 
 static cheese_corners_t raylib_clip_radii(cheese_corners_t r, f32 w, f32 h) {
   f32 maxr = (w < h ? w : h) * 0.5f;
-  if (r.top_left < 0.0f)
-    r.top_left = 0.0f;
-  if (r.top_right < 0.0f)
-    r.top_right = 0.0f;
-  if (r.bottom_right < 0.0f)
-    r.bottom_right = 0.0f;
-  if (r.bottom_left < 0.0f)
-    r.bottom_left = 0.0f;
-  if (r.top_left > maxr)
-    r.top_left = maxr;
-  if (r.top_right > maxr)
-    r.top_right = maxr;
-  if (r.bottom_right > maxr)
-    r.bottom_right = maxr;
-  if (r.bottom_left > maxr)
-    r.bottom_left = maxr;
+  r.top_left = f32_clamp(r.top_left, 0.0f, maxr);
+  r.top_right = f32_clamp(r.top_right, 0.0f, maxr);
+  r.bottom_right = f32_clamp(r.bottom_right, 0.0f, maxr);
+  r.bottom_left = f32_clamp(r.bottom_left, 0.0f, maxr);
   return r;
 }
 

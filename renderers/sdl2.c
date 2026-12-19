@@ -7,6 +7,7 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -430,10 +431,7 @@ static void sdl2_draw_backdrop_blur(void *userdata, f32 x, f32 y, f32 w, f32 h,
     return;
 
   u32 factor = (u32)(blur + 0.5f);
-  if (factor < 1)
-    factor = 1;
-  if (factor > 16)
-    factor = 16;
+  factor = htils_min(htils_max(factor, 1), 16);
 
   u32 dw = ((u32)rw + factor - 1) / factor;
   u32 dh = ((u32)rh + factor - 1) / factor;
@@ -605,10 +603,7 @@ static void sdl2_draw_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
   if (len < 0.0001f)
     return;
 
-  f32 half = thickness * 0.5f;
-  if (half < 0.5f)
-    half = 0.5f;
-
+  f32 half = htils_max(thickness * 0.5f, 0.5f);
   f32 nx = -dy / len;
   f32 ny = dx / len;
 
@@ -641,8 +636,7 @@ static void sdl2_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
     return;
 
   u32 segments = (u32)(range / (2.0f * (f32)M_PI) * (f32)sdl2_ARC_SEG);
-  if (segments < 3)
-    segments = 3;
+  segments = htils_max(segments, 3);
 
   if (thickness <= 0.0f) {
     for (u32 i = 0; i < segments; i++) {
@@ -656,10 +650,7 @@ static void sdl2_draw_arc(void *userdata, f32 cx, f32 cy, f32 radius,
     return;
   }
 
-  f32 inner = radius - thickness;
-  if (inner < 0.0f)
-    inner = 0.0f;
-
+  f32 inner = htils_max(radius - thickness, 0.0f);
   for (u32 i = 0; i < segments; i++) {
     f32 t0 = start_angle + (f32)i / (f32)segments * range;
     f32 t1 = start_angle + (f32)(i + 1) / (f32)segments * range;

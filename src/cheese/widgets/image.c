@@ -1,6 +1,8 @@
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/math.h>
 
 #include <cheese/log.h>
 #include <cheese/types.h>
@@ -48,13 +50,13 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
   b32 crop = false;
 
   if (fit == CHEESE_FIT_CONTAIN) {
-    f32 scale = min(w / tw, h / th);
+    f32 scale = htils_min(w / tw, h / th);
     dw = tw * scale;
     dh = th * scale;
     dx = x + (w - dw) * 0.5f;
     dy = y + (h - dh) * 0.5f;
   } else if (fit == CHEESE_FIT_COVER) {
-    f32 scale = max(w / tw, h / th);
+    f32 scale = htils_max(w / tw, h / th);
     dw = tw * scale;
     dh = th * scale;
     dx = x + (w - dw) * 0.5f;
