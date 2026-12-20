@@ -102,7 +102,7 @@ int main(void) {
   cheese_draw_text_box(&cheese, null, 0.0f, 0.0f, 10.0f, 10.0f, null, null,
                        0xFFFFFFFF, CHEESE_ALIGN_CENTER, CHEESE_ALIGN_CENTER);
   assert(!g_text_drawn && "a null style draws nothing");
-  assert(cheese_draw_label(&cheese, null, 0.0f, 0.0f, "x", null, 0) == 0.0f &&
+  assert(cheese_draw_label(&cheese, null, 0.0f, 0.0f, null, null, 0) == 0.0f &&
          "a null label input draws nothing");
   assert(cheese_text_baseline_offset(&cheese, null, null) == 0.0f &&
          "a null font has no baseline");
@@ -150,15 +150,26 @@ int main(void) {
              "start alignment sits on the line box's top");
 
       g_text_drawn = false;
-      f32 label_h = cheese_draw_label(&cheese, &style, 12.0f, 24.0f, "Hello",
-                                      font, 0xFFFFFFFF);
+      f32 label_h = cheese_draw_label(&cheese, &style, 12.0f, 24.0f, text, font,
+                                      0xFFFFFFFF);
 
       assert(g_text_drawn && g_text_x == 12.0f &&
              g_text_y == 24.0f + baseline && label_h == line_height &&
              "label draws at the top-left and returns the line height");
 
+      string_slice slice = HTILS_STR_SLICE("Hello");
       g_text_drawn = false;
-      label_h = cheese_draw_label(&cheese, &style, 12.0f, 24.0f, "", font,
+      f32 slice_w = cheese_text_measure(&cheese, &style, font, &slice);
+      cheese_draw_text_box(&cheese, &style, 10.0f, 20.0f, 200.0f, 40.0f, &slice,
+                           font, 0xFFFFFFFF, CHEESE_ALIGN_CENTER,
+                           CHEESE_ALIGN_CENTER);
+      assert(g_text_drawn && fabsf(slice_w - text_w) < 0.001f &&
+             fabsf(g_text_x - (10.0f + (200.0f - text_w) * 0.5f)) < 0.01f &&
+             "a string_slice produces the same metrics and pixels as a string");
+
+      string_slice empty = {.base = (u8 *)"", .len = 0};
+      g_text_drawn = false;
+      label_h = cheese_draw_label(&cheese, &style, 12.0f, 24.0f, &empty, font,
                                   0xFFFFFFFF);
 
       assert(!g_text_drawn && label_h == line_height &&

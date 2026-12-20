@@ -159,8 +159,8 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
   cheese_font_set_size(ctx->font, size);
 
   cheese_color_t text = style.text_color ? style.text_color : 0xFFFFFFFF;
-  string *label = string_from_cstr(cheese->frame_arena, ctx->text);
-  f32 text_w = cheese_text_measure(cheese, &style, ctx->font, label);
+  string_slice label_view = HTILS_STR_SLICE(ctx->text);
+  f32 text_w = cheese_text_measure(cheese, &style, ctx->font, &label_view);
   f32 text_h = cheese_text_line_height(cheese, &style, ctx->font);
 
   cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
@@ -170,7 +170,7 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
       ctx->x + ctx->pad_x, ctx->w - ctx->pad_x * 2.0f, text_w);
   f32 ty = ctx->y + (ctx->h - text_h) * 0.5f + text_h * 0.75f;
 
-  cheese_draw_text(cheese, tx, ty, label, ctx->font,
+  cheese_draw_text(cheese, tx, ty, &label_view, ctx->font,
                    cheese_toast_with_alpha(text, ctx->alpha), 1.0f);
 }
 
@@ -444,19 +444,20 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
     const cheese_toast_t *toast = &stack->items[i];
     f32 w = toast->width > 0.0f ? toast->width : min_width;
     if (font && toast->text[0] != '\0') {
-      string *label = string_from_cstr(cheese->frame_arena, toast->text);
+      string_slice label_view = HTILS_STR_SLICE(toast->text);
       f32 text_w =
-          cheese_text_measure(cheese, &style, font, label) + pad_x * 2.0f;
+          cheese_text_measure(cheese, &style, font, &label_view) + pad_x * 2.0f;
       if (text_w > w)
         w = text_w;
     }
+
     f32 h = toast->height > 0.0f ? toast->height : default_h;
     widths[i] = w;
     heights[i] = h;
     total += place.axis == CHEESE_TOAST_HORIZONTAL ? w : h;
   }
-  total += stack_gap * (f32)(n - 1);
 
+  total += stack_gap * (f32)(n - 1);
   f32 cursor = (place.axis == CHEESE_TOAST_HORIZONTAL
                     ? place.x - total * place.align_x
                     : place.y - total * place.align_y) +
@@ -496,7 +497,6 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
       x = margin;
 
     f32 alpha = cheese_toast_alpha(toast, fade);
-
     cheese_toast_ctx_t *ctx =
         arena_alloc_zeroed(cheese->frame_arena, cheese_toast_ctx_t, 1);
     ctx->x = x;
@@ -515,6 +515,7 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
     size_t len = strlen(toast->text);
     if (len >= CHEESE_TOAST_TEXT_MAX)
       len = CHEESE_TOAST_TEXT_MAX - 1;
+
     memcpy(text, toast->text, len);
     text[len] = '\0';
     ctx->text = text;

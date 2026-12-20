@@ -367,18 +367,19 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
 //
 
 /**
- * @brief Draw one line of text at a top-left position and return its height.
  * @details Pushes @p style for the draw, places the baseline one line box below
  * @p y, and draws @p text from @p x. This is @ref cheese_draw_text_box with
  * `START` alignment on both axes and a box one line high; use the box form for
- * centring, ending, or direction-aware alignment.
+ * centring, ending, or direction-aware alignment. The text pointer may refer to
+ * an arena-owned @ref string or a borrowed @ref string_slice, since both share
+ * the same layout.
  *
  * @pre @p text holds no line break; a wrapped block is drawn line by line.
  *
  * @param cheese The cheese context.
  * @param style The resolved style (font size, weight, italic, direction).
  * @param x,y The label's top-left corner.
- * @param text The single line of text, NUL-terminated.
+ * @param text The single line of text.
  * @param font The font.
  * @param color The text color.
  *
@@ -386,7 +387,7 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
  * string, which draws nothing), or 0 on null input.
  */
 f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
-                      f32 y, const cstr *text, cheese_font_t *font,
+                      f32 y, const string *text, cheese_font_t *font,
                       cheese_color_t color);
 
 //
@@ -394,13 +395,15 @@ f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
 //
 
 /**
- * @brief Draw one line of text aligned inside a box.
+ * @brief Draw one line of NUL-terminated text aligned inside a box.
  * @details Measures the text with @p style, aligns it horizontally and
  * vertically, and draws it at the resulting baseline, so the style used to
  * measure and the style used to draw are the same. Horizontal alignment is
  * direction-aware (`START`/`END` follow a right-to-left paragraph's base
  * direction); vertical alignment is not. The style is pushed for the draw only
- * and the caller's scope is restored.
+ * and the caller's scope is restored. This is the convenience form for a
+ * NUL-terminated label; @ref cheese_draw_text_box_len draws an explicit byte
+ * range for non-NUL slices or embedded NUL bytes.
  *
  * @pre @p text holds no line break; a wrapped block is drawn line by line.
  *
@@ -408,7 +411,7 @@ f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
  * @param style The resolved style (font size, weight, italic, direction).
  * @param x,y The box's top-left corner.
  * @param w,h The box's size.
- * @param text The single line of text.
+ * @param text The single-line NUL-terminated text.
  * @param font The font.
  * @param color The text color.
  * @param align_x The horizontal alignment inside the box.

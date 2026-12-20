@@ -159,15 +159,16 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
         (cheese_rect_t){(i32)ctx->x, (i32)ry, (u32)ctx->w, (u32)ctx->row_h});
 
     if (ctx->font && ctx->items[i][0]) {
-      const string *label =
-          string_from_cstr(cheese->frame_arena, ctx->items[i]);
-      f32 text_w = cheese_text_measure(cheese, &style, ctx->font, label);
+      string_slice label_view = HTILS_STR_SLICE(ctx->items[i]);
+      f32 text_w = cheese_text_measure(cheese, &style, ctx->font, &label_view);
       f32 tx = cheese_text_align_x_dir(
           align,
           cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO),
           ctx->x + ctx->pad, ctx->w - ctx->pad * 2.0f, text_w);
       f32 ty = ry + ctx->row_h * 0.5f + line_height * 0.25f;
-      cheese_draw_text(cheese, tx, ty, label, ctx->font, text_color, 1.0f);
+
+      cheese_draw_text(cheese, tx, ty, &label_view, ctx->font, text_color,
+                       1.0f);
     }
 
     if (row_hovered && clicked) {
@@ -258,11 +259,12 @@ i32 cheese_context_menu(cheese_t *cheese, const cstr *classes,
     cheese_font_set_size(font, style.font_size ? style.font_size
                                                : font->default_size);
     for (u32 i = 0; i < count; i++) {
-      const string *label = string_from_cstr(cheese->frame_arena, items[i]);
-      f32 text_w = cheese_text_measure(cheese, &style, font, label);
+      string_slice label_view = HTILS_STR_SLICE(items[i]);
+      f32 text_w = cheese_text_measure(cheese, &style, font, &label_view);
       if (text_w > max_text_w)
         max_text_w = text_w;
     }
+
     cheese_font_set_size(font, prev_size);
   }
 

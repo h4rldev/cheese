@@ -170,13 +170,13 @@ b32 cheese_checkbox(cheese_t *cheese, const cstr *classes,
     if (check_color == 0)
       check_color = 0xFF000000;
 
-    string *check_str = string_from_cstr(cheese->frame_arena, "\u2713");
-    f32 check_w = cheese_text_measure(cheese, &style, font, check_str);
+    string_slice check_view = HTILS_STR_SLICE("\u2713");
+    f32 check_w = cheese_text_measure(cheese, &style, font, &check_view);
     f32 check_h = cheese_text_line_height(cheese, &style, font);
     f32 check_x = x + (box - check_w) / 2.0f;
     f32 check_y = y + (box - check_h) / 2.0f + check_h * 0.75f;
 
-    cheese_draw_text(cheese, check_x, check_y, check_str, font, check_color,
+    cheese_draw_text(cheese, check_x, check_y, &check_view, font, check_color,
                      1.0f);
   }
 
@@ -201,7 +201,7 @@ b32 cheese_checkbox_auto(cheese_t *cheese, const cstr *classes,
                               null);
 
   const cstr *label_cstr = cheese_value_str(label);
-  string *label_str = string_from_cstr(cheese->frame_arena, label_cstr);
+  string_slice label_view = HTILS_STR_SLICE(label_cstr);
 
   f32 line_height = cheese_text_line_height(cheese, &style, font);
   cheese_toggle_props(cheese);
@@ -218,14 +218,13 @@ b32 cheese_checkbox_auto(cheese_t *cheese, const cstr *classes,
 
   f32 box_size = line_height * scale;
   f32 text_w = label_cstr[0] != '\0'
-                   ? cheese_text_measure(cheese, &style, font, label_str)
+                   ? cheese_text_measure(cheese, &style, font, &label_view)
                    : 0.0f;
   f32 total_w = box_size + (text_w > 0 ? text_w + spacing : 0.0f);
   f32 total_h = box_size;
 
   f32 x, y;
   cheese_layout_place(cheese, &total_w, &total_h, &x, &y);
-
   return cheese_checkbox(cheese, classes, semantics, x, y, checked, label,
                          font);
 }
@@ -318,9 +317,9 @@ b32 cheese_radio_auto(cheese_t *cheese, const cstr *classes,
 
   f32 dot = line_height * scale;
   const cstr *label_cstr = cheese_value_str(label);
-  string *label_str = string_from_cstr(cheese->frame_arena, label_cstr);
+  string_slice label_view = HTILS_STR_SLICE(label_cstr);
   f32 text_w = (font && label_cstr[0] != '\0')
-                   ? cheese_text_measure(cheese, &style, font, label_str)
+                   ? cheese_text_measure(cheese, &style, font, &label_view)
                    : 0.0f;
 
   f32 total_w = dot + (text_w > 0 ? text_w + gap : 0.0f);

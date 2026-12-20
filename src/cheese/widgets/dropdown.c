@@ -140,15 +140,16 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
         (cheese_rect_t){(i32)menu->x, (i32)ry, (u32)menu->w, (u32)menu->row_h});
 
     if (menu->font && menu->items[i][0]) {
-      string *label = string_from_cstr(cheese->frame_arena, menu->items[i]);
-      f32 text_w = cheese_text_measure(cheese, &menu->style, menu->font, label);
+      string_slice label_view = HTILS_STR_SLICE(menu->items[i]);
+      f32 text_w =
+          cheese_text_measure(cheese, &menu->style, menu->font, &label_view);
       f32 ty = ry + menu->row_h * 0.5f + line_height * 0.25f;
       f32 text_x = cheese_text_align_x_dir(
           align,
           cheese_text_direction(cheese, &menu->style,
                                 CHEESE_TEXT_DIRECTION_AUTO),
           menu->x + menu->pad, menu->w - menu->pad * 2.0f, text_w);
-      cheese_draw_text(cheese, text_x, ty, label, menu->font, text, 1.0f);
+      cheese_draw_text(cheese, text_x, ty, &label_view, menu->font, text, 1.0f);
     }
 
     if (row_hovered && clicked) {

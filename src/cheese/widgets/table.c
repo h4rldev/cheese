@@ -347,10 +347,12 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
 
     cheese_font_t *cell_font = col && col->font ? col->font : font;
     cheese_alignment_t cell_align = col && col->align_x ? col->align_x : align;
-    if (cell_font && label && label[0] != '\0')
+    if (cell_font && label && label[0] != '\0') {
+      string_slice label_view = HTILS_STR_SLICE(label);
       cheese_table_cell(cheese, &cell_style, col_x, count, i, x, y, h,
-                        string_from_cstr(cheese->frame_arena, label), cell_font,
-                        cell_style.text_color, cell_align, CHEESE_ALIGN_CENTER);
+                        &label_view, cell_font, cell_style.text_color,
+                        cell_align, CHEESE_ALIGN_CENTER);
+    }
 
     if (pressable && scope.focused)
       cheese_draw_focus_ring(cheese, &cell_style, cx, y, cw, h);

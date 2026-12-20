@@ -130,15 +130,15 @@ static void dash_text(cheese_t *cheese, const cheese_style_t *style,
                       cheese_font_t *font, f32 x, f32 y, f32 w,
                       const cstr *text, cheese_color_t color,
                       cheese_alignment_t align) {
+  string_slice text_view = HTILS_STR_SLICE(text);
   if (align == CHEESE_ALIGN_START) {
-    cheese_draw_label(cheese, style, x, y, text, font, color);
+    cheese_draw_label(cheese, style, x, y, &text_view, font, color);
     return;
   }
 
-  string *s = string_from_cstr(cheese->frame_arena, text);
   f32 th = cheese_text_line_height(cheese, style, font);
-  cheese_draw_text_box(cheese, style, x, y, w, th, s, font, color, align,
-                       CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, style, x, y, w, th, &text_view, font, color,
+                       align, CHEESE_ALIGN_START);
 }
 
 //
@@ -391,12 +391,12 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
   cheese_style_t num = cheese_style_new();
   cheese_style_set_text_color(&num, pal->on_surface);
   cheese_style_set_font_size(&num, 24);
-  f32 tw = cheese_text_measure(cheese, &num, d->font,
-                               string_from_cstr(cheese->frame_arena, buf));
+  string_slice buf_view = HTILS_STR_SLICE(buf);
+  f32 tw = cheese_text_measure(cheese, &num, d->font, &buf_view);
   f32 th = cheese_text_line_height(cheese, &num, d->font);
+
   cheese_push_scope(cheese, num, null);
-  cheese_draw_text(cheese, cx - tw * 0.5f, cy + th * 0.25f,
-                   string_from_cstr(cheese->frame_arena, buf), d->font,
+  cheese_draw_text(cheese, cx - tw * 0.5f, cy + th * 0.25f, &buf_view, d->font,
                    pal->on_surface, 1.0f);
   cheese_pop_scope(cheese);
 
@@ -404,6 +404,7 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
     cheese_state_set_i32(d->detail, index + 1);
     cheese_popup_open(cheese, &d->detail_popup);
   }
+
   if (scope.hovered)
     cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
 
@@ -533,8 +534,8 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   cheese_style_t big = cheese_style_new();
   cheese_style_set_text_color(&big, pal->on_surface);
   cheese_style_set_font_size(&big, 20);
-  cheese_draw_text_box(cheese, &big, rx, ry, rw, rh,
-                       string_from_cstr(cheese->frame_arena, uptime), d->font,
+  string_slice uptime_view = HTILS_STR_SLICE(uptime);
+  cheese_draw_text_box(cheese, &big, rx, ry, rw, rh, &uptime_view, d->font,
                        pal->on_surface, CHEESE_ALIGN_CENTER,
                        CHEESE_ALIGN_CENTER);
 
@@ -960,14 +961,14 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   cheese_style_t title = cheese_style_new();
   cheese_style_set_text_color(&title, pal->on_surface);
   cheese_style_set_font_size(&title, 26);
-  const string *title_s = string_from_cstr(cheese->frame_arena, "Operations");
-  f32 tw = cheese_text_measure(cheese, &title, s->font, title_s);
+  string_slice title_s = HTILS_STR_SLICE("Operations");
+  f32 tw = cheese_text_measure(cheese, &title, s->font, &title_s);
   f32 th = cheese_text_line_height(cheese, &title, s->font);
   f32 ww = cheese_size_resolve(cheese_fit(), row.width, tw);
   f32 wh = cheese_size_resolve(cheese_px(th), row.height, th);
   f32 wx, wy;
   cheese_layout_place(cheese, &ww, &wh, &wx, &wy);
-  cheese_draw_text_box(cheese, &title, wx, wy, ww, wh, title_s, s->font,
+  cheese_draw_text_box(cheese, &title, wx, wy, ww, wh, &title_s, s->font,
                        pal->on_surface, CHEESE_ALIGN_START,
                        CHEESE_ALIGN_CENTER);
 

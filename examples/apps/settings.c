@@ -37,10 +37,11 @@ static void settings_row(cheese_t *cheese, const cheese_style_t *row_bg,
                          cheese_style_t label_style, const cheese_theme_t *pal,
                          f32 x, f32 y, f32 w, f32 h, cheese_font_t *font,
                          const cstr *label) {
+  string_slice label_view = HTILS_STR_SLICE(label);
+
   cheese_draw_bg(cheese, row_bg, x, y, w, h, row_bg->bg_color, 0, 1.0f);
   cheese_draw_text_box(cheese, &label_style, x + 16.0f, y, w - 16.0f, h,
-                       string_from_cstr(cheese->frame_arena, label), font,
-                       pal->on_surface, CHEESE_ALIGN_START,
+                       &label_view, font, pal->on_surface, CHEESE_ALIGN_START,
                        CHEESE_ALIGN_CENTER);
 }
 
@@ -77,14 +78,16 @@ static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
 
   cheese_style_t title = cheese_style_new();
   cheese_style_set_font_size(&title, 20.0f);
+  string_slice title_text = HTILS_STR_SLICE("Reset settings?");
   f32 title_h = cheese_draw_label(cheese, &title, px + 20.0f, py + 18.0f,
-                                  "Reset settings?", s->font, pal->on_surface);
+                                  &title_text, s->font, pal->on_surface);
 
   cheese_style_t body = cheese_style_new();
   cheese_style_set_font_size(&body, 14.0f);
+  string_slice body_text =
+      HTILS_STR_SLICE("Every setting returns to its default.");
   cheese_draw_label(cheese, &body, px + 20.0f, py + 18.0f + title_h + 10.0f,
-                    "Every setting returns to its default.", s->font,
-                    pal->on_surface_variant);
+                    &body_text, s->font, pal->on_surface_variant);
 
   const f32 bw = 96.0f;
   const f32 bh = 34.0f;
@@ -193,23 +196,25 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_style_t heading = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &heading, &label_style);
   cheese_style_set_font_size(&heading, 24.0f);
-  f32 heading_h = cheese_draw_label(cheese, &heading, x, y, "Settings", s->font,
-                                    pal->on_surface);
+  string_slice heading_text = HTILS_STR_SLICE("Settings");
+  f32 heading_h = cheese_draw_label(cheese, &heading, x, y, &heading_text,
+                                    s->font, pal->on_surface);
   y += heading_h + 4.0f;
 
   cheese_style_t caption = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &caption, &label_style);
   cheese_style_set_font_size(&caption, 13.0f);
-  f32 caption_h =
-      cheese_draw_label(cheese, &caption, x, y, "Preferences for this window.",
-                        s->font, pal->on_surface_variant);
+  string_slice caption_text = HTILS_STR_SLICE("Preferences for this window.");
+  f32 caption_h = cheese_draw_label(cheese, &caption, x, y, &caption_text,
+                                    s->font, pal->on_surface_variant);
   y += caption_h + 22.0f;
 
   cheese_style_t section = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &section, &label_style);
   cheese_style_set_font_size(&section, 12.0f);
   cheese_style_set_text_letter_spacing(cheese, &section, 1.0f);
-  f32 section_h = cheese_draw_label(cheese, &section, x, y, "Appearance",
+  string_slice appear_text = HTILS_STR_SLICE("Appearance");
+  f32 section_h = cheese_draw_label(cheese, &section, x, y, &appear_text,
                                     s->font, pal->on_surface_variant);
   y += section_h + 8.0f;
 
@@ -247,14 +252,15 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_style_t value_style = cheese_style_new();
   cheese_style_override(cheese->frame_arena, &value_style, &label_style);
   cheese_style_set_font_size(&value_style, 13.0f);
-  cheese_draw_text_box(cheese, &value_style, x, y, col_w - 16.0f, row_h,
-                       string_from_cstr(cheese->frame_arena, px_text), s->font,
-                       pal->on_surface_variant, CHEESE_ALIGN_END,
-                       CHEESE_ALIGN_CENTER);
-  y += row_h + 8.0f;
 
-  y += 14.0f;
-  cheese_draw_label(cheese, &section, x, y, "Layout", s->font,
+  string_slice px_view = HTILS_STR_SLICE(px_text);
+  cheese_draw_text_box(cheese, &value_style, x, y, col_w - 16.0f, row_h,
+                       &px_view, s->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_END, CHEESE_ALIGN_CENTER);
+  y += row_h + 8.0f + 14.0f;
+
+  string_slice layout_text = HTILS_STR_SLICE("Layout");
+  cheese_draw_label(cheese, &section, x, y, &layout_text, s->font,
                     pal->on_surface_variant);
   y += section_h + 8.0f;
 
@@ -263,13 +269,16 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_push_style(cheese, control_style);
   f32 radio_h = cheese_text_line_height(cheese, &control_style, s->font);
   f32 radio_y = y + (row_h - radio_h) * 0.5f;
-  string *comfort_label = string_from_cstr(cheese->frame_arena, "Comfortable");
+
+  string_slice comfort_label = HTILS_STR_SLICE("Comfortable");
   cheese_radio(cheese, null, (cheese_semantics_t){.name = "comfortable rows"},
                control_x, radio_y, cheese_val_state(s->density), 0,
                cheese_val_str("Comfortable"), s->font);
+
   f32 comfort_w =
       radio_h * 0.8f + 8.0f +
-      cheese_text_measure(cheese, &control_style, s->font, comfort_label);
+      cheese_text_measure(cheese, &control_style, s->font, &comfort_label);
+
   cheese_radio(cheese, null, (cheese_semantics_t){.name = "compact rows"},
                control_x + comfort_w + 24.0f, radio_y,
                cheese_val_state(s->density), 1, cheese_val_str("Compact"),
@@ -279,10 +288,10 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
 
   settings_row(cheese, &row_bg, label_style, pal, x, y, col_w, row_h, s->font,
                "Defaults");
-  string *reset_label =
-      string_from_cstr(cheese->frame_arena, "Restore defaults");
-  const f32 reset_w =
-      32.0f + cheese_text_measure(cheese, &control_style, s->font, reset_label);
+
+  string_slice reset_label = HTILS_STR_SLICE("Restore defaults");
+  const f32 reset_w = 32.0f + cheese_text_measure(cheese, &control_style,
+                                                  s->font, &reset_label);
   cheese_push_style(cheese, control_style);
   b32 reset = cheese_button(
       cheese, null, (cheese_semantics_t){.name = "reset settings"},
@@ -290,6 +299,7 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
       cheese_val_str("Restore defaults"), s->font, pal->error,
       cheese_color_lerp(pal->error, pal->on_error, 0.15f), pal->on_error);
   cheese_pop_style(cheese);
+
   if (reset)
     cheese_popup_open(cheese, &s->confirm);
 

@@ -120,11 +120,11 @@ static void clicker_score_glyph(cheese_t *cheese, cheese_glyph_quad_t *quad,
 static void clicker_center_text(cheese_t *cheese, example_clicker_t *c,
                                 const cheese_style_t *style, f32 x, f32 y,
                                 f32 w, cheese_color_t color, const cstr *text) {
-  string *s = string_from_cstr(cheese->frame_arena, text);
+  string_slice text_view = HTILS_STR_SLICE(text);
   f32 line_h = cheese_text_line_height(cheese, style, c->font);
 
-  cheese_draw_text_box(cheese, style, x, y, w, line_h, s, c->font, color,
-                       CHEESE_ALIGN_CENTER, CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, style, x, y, w, line_h, &text_view, c->font,
+                       color, CHEESE_ALIGN_CENTER, CHEESE_ALIGN_START);
 }
 
 //
@@ -185,8 +185,8 @@ static b32 clicker_click_button(cheese_t *cheese, example_clicker_t *c, f32 x,
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_BUTTON, "Click", null, 0,
                      &scope);
 
-  string *label = string_from_cstr(cheese->frame_arena, "Click");
-  cheese_draw_text_box(cheese, &style, x, y, w, h, label, c->font,
+  string_slice label = HTILS_STR_SLICE("Click");
+  cheese_draw_text_box(cheese, &style, x, y, w, h, &label, c->font,
                        style.text_color, CHEESE_ALIGN_CENTER,
                        CHEESE_ALIGN_CENTER);
 

@@ -34,17 +34,18 @@
  * text and every byte offset stay logical.
  * The run list lives in the frame arena and is reset by @ref cheese_begin.
  *
- * @param cheese    The cheese instance.
- * @param text      Borrowed text being drawn (kept for the frame).
- * @param font      Font the run is drawn with.
- * @param x         Pen origin x of the run.
- * @param baseline  Baseline y of the run.
- * @param layout    The run's bidirectional layout, or null for one
- *                  left-to-right run.
- * @param direction The direction the run was drawn with; `AUTO` resolves to
- *                  the layout's paragraph base direction.
+ * @param cheese The cheese instance.
+ * @param text Text being drawn; its bytes are copied into the frame arena so
+ * the run stays valid for the frame's selection pass.
+ * @param font Font the run is drawn with.
+ * @param x Pen origin x of the run.
+ * @param baseline Baseline y of the run.
+ * @param layout The run's bidirectional layout, or null for one left-to-right
+ * run.
+ * @param direction The direction the run was drawn with; `AUTO` resolves to the
+ * layout's paragraph base direction.
  *
- * @pre `cheese` and `text` are non-null and `text` is non-empty.
+ * @pre @c cheese and @c text are non-null and @c text is non-empty.
  *
  * @see cheese_selection_update
  */
@@ -71,10 +72,10 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
  * position closest to the pointer. While the selection owns the capture a held
  * drag moves the focus the same way, so it extends across runs, into the gaps
  * around them, and across widgets. A single click anchors, a double click
- * selects the word, and a triple click the drawn line under the pointer. A press
- * when nothing is selectable clears the selection, and a selection whose runs
- * are no longer drawn clears on the next update. It copies the selection to the
- * clipboard on Ctrl+C while no widget owns the keyboard
+ * selects the word, and a triple click the drawn line under the pointer. A
+ * press when nothing is selectable clears the selection, and a selection whose
+ * runs are no longer drawn clears on the next update. It copies the selection
+ * to the clipboard on Ctrl+C while no widget owns the keyboard
  * (@ref cheese_t.edit_id).
  *
  * @param cheese The cheese instance.

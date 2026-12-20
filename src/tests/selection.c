@@ -183,6 +183,22 @@ int main(void) {
   assert(cheese.text_runs[0].text->len == label.len &&
          "the run keeps a frame copy of the descriptor");
 
+  cstr mutable[16];
+  memcpy(mutable, "Hello world", 12);
+  cheese_style_t selectable = cheese_style_new();
+  cheese_style_set_selectable(&cheese, &selectable, true);
+  cheese_begin(&cheese, frame, font, &g_renderer,
+               (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
+  cheese_draw_label(&cheese, &selectable, 0.0f, 0.0f, &label, font, 0xFFFFFFFF);
+  string_slice mutable_view = {.base = (u8 *)mutable, .len = 11};
+  cheese_draw_label(&cheese, &selectable, 0.0f, 16.0f, &mutable_view, font,
+                    0xFFFFFFFF);
+  memset(mutable, 'X', 11);
+  cheese_end(&cheese);
+  assert(cheese.text_run_count == 2 &&
+         memcmp(cheese.text_runs[1].text->base, "Hello world", 11) == 0 &&
+         "a recorded run owns its bytes past the draw call");
+
   cheese_begin(&cheese, frame, font, &g_renderer,
                (cheese_input_t){.window_w = 800, .window_h = 600}, 0.016f);
   draw_label(&cheese, font, &label, true);

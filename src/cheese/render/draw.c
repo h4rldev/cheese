@@ -1443,20 +1443,19 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
 }
 
 f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
-                      f32 y, const cstr *text, cheese_font_t *font,
+                      f32 y, const string *text, cheese_font_t *font,
                       cheese_color_t color) {
   if (!cheese || !style || !font || !text)
     return 0.0f;
 
   f32 line_height = cheese_text_line_height(cheese, style, font);
-  if (text[0] == '\0')
+  if (text->len == 0)
     return line_height;
 
   cheese_push_style(cheese, *style);
 
   f32 baseline = y + cheese_text_baseline_offset(cheese, style, font);
-  string_slice view = string_slice_from_cstr((u8 *)text, (u64)strlen(text));
-  cheese_draw_text(cheese, x, baseline, &view, font, color, 1.0f);
+  cheese_draw_text(cheese, x, baseline, text, font, color, 1.0f);
 
   cheese_pop_style(cheese);
   return line_height;

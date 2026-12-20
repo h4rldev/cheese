@@ -526,8 +526,15 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
   if (direction == CHEESE_TEXT_DIRECTION_AUTO && layout)
     direction = layout->base;
 
+  u8 *copy = arena_alloc(cheese->frame_arena, u8, text->len + 1);
+  memcpy(copy, text->base, text->len);
+  copy[text->len] = '\0';
+
   string *held = arena_alloc(cheese->frame_arena, string, 1);
-  *held = *text;
+  held->base = copy;
+  held->len = text->len;
+  if (layout)
+    ((cheese_text_layout_t *)layout)->text = (const cstr *)copy;
 
   cheese->text_runs[index] = (cheese_text_run_t){
       .text = held,

@@ -97,9 +97,9 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
   f32 total = 0.0f;
   for (u32 i = 0; i < count; i++) {
     const cstr *label = labels[i] ? labels[i] : "";
-    string *label_str = string_from_cstr(cheese->frame_arena, label);
+    string_slice label_view = HTILS_STR_SLICE(label);
     f32 text_w = (font && label[0])
-                     ? cheese_text_measure(cheese, &style, font, label_str)
+                     ? cheese_text_measure(cheese, &style, font, &label_view)
                      : 0.0f;
 
     tab_w[i] = text_w + pad_x * 2.0f;
@@ -107,6 +107,7 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
       tab_w[i] = min_width;
     total += tab_w[i];
   }
+
   if (w > 0.0f && total < w) {
     f32 extra = (w - total) / (f32)count;
     for (u32 i = 0; i < count; i++)
@@ -152,14 +153,14 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
       cheese_draw_bg(cheese, &style, tx, y, tab_w[i], h, bg, 0, bg_alpha);
 
     if (font && label[0]) {
-      string *label_str = string_from_cstr(cheese->frame_arena, label);
-      f32 text_w = cheese_text_measure(cheese, &style, font, label_str);
+      string_slice label_view = HTILS_STR_SLICE(label);
+      f32 text_w = cheese_text_measure(cheese, &style, font, &label_view);
       f32 ty = y + h * 0.5f + line_height * 0.25f;
       f32 text_x = cheese_text_align_x_dir(
           align,
           cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO), tx,
           tab_w[i], text_w);
-      cheese_draw_text(cheese, text_x, ty, label_str, font, text_color, 1.0f);
+      cheese_draw_text(cheese, text_x, ty, &label_view, font, text_color, 1.0f);
     }
 
     if (is_sel) {

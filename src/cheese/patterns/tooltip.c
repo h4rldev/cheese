@@ -91,9 +91,10 @@ static void cheese_tooltip_overlay(cheese_t *cheese, void *userdata) {
     cheese_font_set_size(ctx->font, ctx->size);
 
     cheese_color_t text = style.text_color ? style.text_color : 0xFFFFFFFF;
-    const string *label = string_from_cstr(cheese->frame_arena, ctx->text);
-    f32 text_w = cheese_text_measure(cheese, &style, ctx->font, label);
+    string_slice label_view = HTILS_STR_SLICE(ctx->text);
+    f32 text_w = cheese_text_measure(cheese, &style, ctx->font, &label_view);
     f32 text_h = cheese_text_line_height(cheese, &style, ctx->font);
+
     cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
         &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
 
@@ -103,7 +104,7 @@ static void cheese_tooltip_overlay(cheese_t *cheese, void *userdata) {
         ctx->x + ctx->pad, ctx->w - ctx->pad * 2.0f, text_w);
     f32 ty = ctx->y + (ctx->h - text_h) * 0.5f + text_h * 0.75f;
 
-    cheese_draw_text(cheese, tx, ty, label, ctx->font, text, 1.0f);
+    cheese_draw_text(cheese, tx, ty, &label_view, ctx->font, text, 1.0f);
     cheese_font_set_size(ctx->font, ctx->prev_size);
   }
 
@@ -188,8 +189,9 @@ void cheese_tooltip(cheese_t *cheese, const cstr *classes,
                                                : font->default_size);
   }
 
-  const string *label = string_from_cstr(cheese->frame_arena, text);
-  f32 text_w = font ? cheese_text_measure(cheese, &style, font, label) : 0.0f;
+  string_slice text_view = HTILS_STR_SLICE(text);
+  f32 text_w =
+      font ? cheese_text_measure(cheese, &style, font, &text_view) : 0.0f;
   f32 text_h = font ? cheese_text_line_height(cheese, &style, font) : 0.0f;
 
   if (font)
@@ -224,7 +226,7 @@ void cheese_tooltip(cheese_t *cheese, const cstr *classes,
   ctx->size =
       style.font_size ? style.font_size : (font ? font->default_size : 0);
   ctx->prev_size = prev_size;
-  ctx->text = (const cstr *)label->base;
+  ctx->text = string_dup_to_cstr(cheese->frame_arena, &text_view);
   ctx->font = font;
   ctx->style = style;
 

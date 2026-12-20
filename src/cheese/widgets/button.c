@@ -87,9 +87,9 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
                      state, &scope);
 
   if (label_cstr[0] != '\0' && font) {
-    string *label_str = string_from_cstr(cheese->frame_arena, label_cstr);
+    string_slice label_view = HTILS_STR_SLICE(label_cstr);
 
-    f32 text_w = cheese_text_measure(cheese, &style, font, label_str);
+    f32 text_w = cheese_text_measure(cheese, &style, font, &label_view);
     f32 text_h = cheese_text_line_height(cheese, &style, font);
 
     f32 pad_left = cheese_style_get_pad_left(&style);
@@ -108,7 +108,7 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
         x + pad_left, content_w, text_w);
     f32 center_y = y + (h - text_h) / 2.0f + (text_h * 0.75f);
 
-    cheese_draw_text(cheese, text_x, center_y, label_str, font, text_color,
+    cheese_draw_text(cheese, text_x, center_y, &label_view, font, text_color,
                      1.0f);
   }
 
@@ -136,13 +136,12 @@ b32 cheese_button_auto(cheese_t *cheese, const cstr *classes,
                               null);
 
   const cstr *label_cstr = cheese_value_str(label);
-  string *label_str = string_from_cstr(cheese->frame_arena, label_cstr);
+  string_slice label_view = HTILS_STR_SLICE(label_cstr);
 
   f32 text_w = label_cstr[0] != '\0'
-                   ? cheese_text_measure(cheese, &style, font, label_str)
+                   ? cheese_text_measure(cheese, &style, font, &label_view)
                    : 0.0f;
   f32 text_h = cheese_text_line_height(cheese, &style, font);
-
   f32 pad_w =
       cheese_style_get_pad_left(&style) + cheese_style_get_pad_right(&style);
   f32 pad_h =

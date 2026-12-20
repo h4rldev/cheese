@@ -243,27 +243,26 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
     cheese_pop_style(cheese);
   } else {
     cheese_push_clip(cheese, x, y, size_x - x - 8.0f, h);
-    cheese_draw_text_box(
-        cheese, &name_style, x + 10.0f, y, size_x - x - 18.0f, h,
-        string_from_cstr(cheese->frame_arena, cheese_state_get_str(file->name)),
-        f->font, selected ? pal->on_primary_container : pal->on_surface,
-        CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
+    string_slice name_view = HTILS_STR_SLICE(cheese_state_get_str(file->name));
+    cheese_draw_text_box(cheese, &name_style, x + 10.0f, y, size_x - x - 18.0f,
+                         h, &name_view, f->font,
+                         selected ? pal->on_primary_container : pal->on_surface,
+                         CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
     cheese_pop_clip(cheese);
   }
 
   cstr label[24];
 
   files_size_label(file->size_kb, label, sizeof(label));
-  string *size_text = string_from_cstr(cheese->frame_arena, label);
+  string_slice size_view = HTILS_STR_SLICE(label);
+  cheese_draw_text_box(cheese, &small, size_x, y, FILES_SIZE_W - 10.0f, h,
+                       &size_view, f->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_END, CHEESE_ALIGN_CENTER);
 
   files_age_label(file->days, label, sizeof(label));
-  string *age_text = string_from_cstr(cheese->frame_arena, label);
-
-  cheese_draw_text_box(cheese, &small, size_x, y, FILES_SIZE_W - 10.0f, h,
-                       size_text, f->font, pal->on_surface_variant,
-                       CHEESE_ALIGN_END, CHEESE_ALIGN_CENTER);
+  string_slice age_view = HTILS_STR_SLICE(label);
   cheese_draw_text_box(cheese, &small, mod_x, y, FILES_MOD_W - 10.0f, h,
-                       age_text, f->font, pal->on_surface_variant,
+                       &age_view, f->font, pal->on_surface_variant,
                        CHEESE_ALIGN_END, CHEESE_ALIGN_CENTER);
 }
 
@@ -294,10 +293,10 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
     cheese_style_set_font_size(&header, 11.0f);
     cheese_style_set_text_letter_spacing(cheese, &header, 1.2f);
     cheese_push_clip(cheese, x, y, w, h);
+    string_slice local = HTILS_STR_SLICE("LOCAL");
     cheese_draw_text_box(cheese, &header, x + 10.0f, y, w - 10.0f, h - 6.0f,
-                         string_from_cstr(cheese->frame_arena, "LOCAL"),
-                         f->font, pal->on_surface_variant, CHEESE_ALIGN_START,
-                         CHEESE_ALIGN_END);
+                         &local, f->font, pal->on_surface_variant,
+                         CHEESE_ALIGN_START, CHEESE_ALIGN_END);
     cheese_pop_clip(cheese);
     return;
   }
@@ -338,15 +337,16 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   cheese_color_t name_color =
       selected ? pal->on_primary_container : pal->on_surface;
 
+  string_slice name_view = HTILS_STR_SLICE(files_folder_names[folder_index]);
+  string_slice label_view = HTILS_STR_SLICE(label);
+
   cheese_push_clip(cheese, x, y, w, h);
-  cheese_draw_text_box(
-      cheese, &text, x + 10.0f, top, w - 10.0f, line_h,
-      string_from_cstr(cheese->frame_arena, files_folder_names[folder_index]),
-      f->font, name_color, CHEESE_ALIGN_START, CHEESE_ALIGN_START);
-  cheese_draw_text_box(cheese, &caption, x + 10.0f, top + line_h, w - 10.0f,
-                       caption_h, string_from_cstr(cheese->frame_arena, label),
-                       f->font, pal->on_surface_variant, CHEESE_ALIGN_START,
+  cheese_draw_text_box(cheese, &text, x + 10.0f, top, w - 10.0f, line_h,
+                       &name_view, f->font, name_color, CHEESE_ALIGN_START,
                        CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, &caption, x + 10.0f, top + line_h, w - 10.0f,
+                       caption_h, &label_view, f->font, pal->on_surface_variant,
+                       CHEESE_ALIGN_START, CHEESE_ALIGN_START);
   cheese_pop_clip(cheese);
 }
 
@@ -426,7 +426,8 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 pad = 14.0f;
   cheese_style_t heading = cheese_style_new();
   cheese_style_set_font_size(&heading, 20);
-  f32 heading_h = cheese_draw_label(cheese, &heading, pad, pad, "Files",
+  string_slice heading_view = HTILS_STR_SLICE("Files");
+  f32 heading_h = cheese_draw_label(cheese, &heading, pad, pad, &heading_view,
                                     f->font, pal->on_surface);
 
   cstr folder_label[24];
@@ -434,8 +435,9 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
 
   cheese_style_t caption = cheese_style_new();
   cheese_style_set_font_size(&caption, 12);
+  string_slice folder_view = HTILS_STR_SLICE(folder_label);
   f32 caption_h =
-      cheese_draw_label(cheese, &caption, pad, pad + heading_h, folder_label,
+      cheese_draw_label(cheese, &caption, pad, pad + heading_h, &folder_view,
                         f->font, pal->on_surface_variant);
 
   f32 y = pad + heading_h + caption_h + 12.0f;
@@ -468,8 +470,10 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cstr path[64];
   snprintf(path, sizeof(path), "Home / %s", files_folder_names[folder]);
 
+  string_slice path_view = HTILS_STR_SLICE(path);
   cheese_push_clip(cheese, ex, 0.0f, ew - filter_w - 12.0f, 52.0f);
-  cheese_draw_label(cheese, &crumb, ex, 18.0f, path, f->font, pal->on_surface);
+  cheese_draw_label(cheese, &crumb, ex, 18.0f, &path_view, f->font,
+                    pal->on_surface);
   cheese_pop_clip(cheese);
 
   cheese_text_input(
@@ -523,16 +527,17 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cheese_style_set_font_size(&head, 12);
   f32 head_h = cheese_text_line_height(cheese, &head, f->font);
 
-  string *size_head = string_from_cstr(cheese->frame_arena, "Size");
-  string *mod_head = string_from_cstr(cheese->frame_arena, "Modified");
+  string_slice name_head = HTILS_STR_SLICE("Name");
+  string_slice size_head = HTILS_STR_SLICE("Size");
+  string_slice mod_head = HTILS_STR_SLICE("Modified");
 
-  cheese_draw_label(cheese, &head, ex + 10.0f, hy, "Name", f->font,
+  cheese_draw_label(cheese, &head, ex + 10.0f, hy, &name_head, f->font,
                     pal->on_surface_variant);
   cheese_draw_text_box(cheese, &head, size_x, hy, FILES_SIZE_W - 10.0f, head_h,
-                       size_head, f->font, pal->on_surface_variant,
+                       &size_head, f->font, pal->on_surface_variant,
                        CHEESE_ALIGN_END, CHEESE_ALIGN_START);
   cheese_draw_text_box(cheese, &head, mod_x, hy, FILES_MOD_W - 10.0f, head_h,
-                       mod_head, f->font, pal->on_surface_variant,
+                       &mod_head, f->font, pal->on_surface_variant,
                        CHEESE_ALIGN_END, CHEESE_ALIGN_START);
 
   f32 max_scroll = (f32)f->vis_count * FILES_LIST_ROW - list_h;
@@ -575,9 +580,9 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     cheese_style_set_font_size(&empty, 15);
     const cstr *text = folder_total == 0 ? "This folder is empty"
                                          : "No files match the filter";
-    string *empty_text = string_from_cstr(cheese->frame_arena, text);
+    string_slice empty_view = HTILS_STR_SLICE(text);
     cheese_draw_text_box(cheese, &empty, ex, list_y, table_w, list_h,
-                         empty_text, f->font, pal->on_surface_variant,
+                         &empty_view, f->font, pal->on_surface_variant,
                          CHEESE_ALIGN_CENTER, CHEESE_ALIGN_CENTER);
   } else {
     if (f->menu.popup.open) {
@@ -640,7 +645,8 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 small_h = cheese_text_line_height(cheese, &small, f->font);
   f32 foot_y = list_y + list_h + 6.0f;
 
-  cheese_draw_label(cheese, &small, ex, foot_y, f->status, f->font,
+  string_slice status_view = HTILS_STR_SLICE(f->status);
+  cheese_draw_label(cheese, &small, ex, foot_y, &status_view, f->font,
                     pal->on_surface_variant);
 
   cstr count_label[48];
@@ -649,8 +655,9 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
              folder_total);
   else
     snprintf(count_label, sizeof(count_label), "%u files", folder_total);
-  string *count_text = string_from_cstr(cheese->frame_arena, count_label);
-  cheese_draw_text_box(cheese, &small, ex, foot_y, ew, small_h, count_text,
+
+  string_slice count_view = HTILS_STR_SLICE(count_label);
+  cheese_draw_text_box(cheese, &small, ex, foot_y, ew, small_h, &count_view,
                        f->font, pal->on_surface_variant, CHEESE_ALIGN_END,
                        CHEESE_ALIGN_START);
 }
