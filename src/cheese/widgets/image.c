@@ -13,6 +13,7 @@
 
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
@@ -37,8 +38,7 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
 
   if (!texture.id || texture.width == 0 || texture.height == 0) {
     if (style.bg_color) {
-      f32 alpha =
-          cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+      f32 alpha = cheese_style_get_opacity(cheese, &style);
       cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, 0, alpha);
     }
     return;

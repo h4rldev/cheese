@@ -222,9 +222,7 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
   cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
       &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
 
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
-
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   f32 grab = cheese_style_prop_get_f32(&style, table_prop_resize_grab, 4.0f);
   if (grab < 0.0f)
     grab = 0.0f;
@@ -292,7 +290,8 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
   cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
 
   cheese_draw_bg(cheese, &style, x, y, w, h, bg, 0, alpha);
-  cheese_push_clip_rounded(cheese, x, y, w, h, style.corner_radius);
+  cheese_push_clip_rounded(cheese, x, y, w, h,
+                           cheese_style_get_corner_radii(&style));
 
   i32 picked = -1;
   for (u32 i = 0; i < count; i++) {

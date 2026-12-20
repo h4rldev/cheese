@@ -11,6 +11,11 @@
 
 /***********************************/
 
+/**
+ * @brief Warn when a 0 color value clears presence to inherit.
+ *
+ * @param scope The calling function's name, for the message.
+ */
 static inline void warn_if_color_will_get_inherited(const cstr *scope) {
   cheese_log_warning("%s: Color set to 0 will be overwritten by inheritance",
                      scope);
@@ -21,14 +26,65 @@ static inline void warn_if_color_will_get_inherited(const cstr *scope) {
 //
 
 /**
- * @brief Warn when a negative float would silently inherit.
+ * @brief Warn when a negative geometry value clears presence to inherit.
  *
  * @param scope The calling function's name, for the message.
  */
-
 static inline void warn_if_float_will_get_inherited(const cstr *scope) {
-  cheese_log_warning("%s: Negative floats will be overwritten by inheritance",
+  cheese_log_warning("%s: Negative values clear geometry presence to inherit",
                      scope);
+}
+
+//
+//
+//
+
+/**
+ * @brief Assign a named-setter geometry value by its presence rule.
+ * @details A non-negative value is stored as present; a negative value clears
+ * the component's presence so an outer scope shows through.
+ *
+ * @param len The optional length to write.
+ * @param value The named-setter input in logical pixels.
+ */
+static inline void cheese_style_len_assign(cheese_style_len_t *len, f32 value) {
+  *len = value < 0.0f ? (cheese_style_len_t){0} : cheese_style_px(value);
+}
+
+//
+//
+//
+
+/**
+ * @brief Fill one absent optional length from a source length.
+ * @details A present source component fills an absent destination component;
+ * an explicit zero is present and wins, while either absent side inherits.
+ *
+ * @param dest The destination optional length to fill in place.
+ * @param src The source optional length.
+ */
+static void cheese_style_len_merge(cheese_style_len_t *dest,
+                                   cheese_style_len_t src) {
+  if (!dest->set && src.set)
+    *dest = src;
+}
+
+//
+//
+//
+
+/**
+ * @brief Copy one present optional length onto a destination length.
+ * @details A present source component overwrites the destination, including an
+ * explicit zero; an absent source leaves the destination untouched.
+ *
+ * @param dest The destination optional length to write in place.
+ * @param src The source optional length.
+ */
+static void cheese_style_len_override(cheese_style_len_t *dest,
+                                      cheese_style_len_t src) {
+  if (src.set)
+    *dest = src;
 }
 
 //
@@ -102,32 +158,24 @@ void cheese_style_merge(arena_t *arena, cheese_style_t *dest,
   if (dest->state_layer_color == 0)
     dest->state_layer_color = src->state_layer_color;
 
-  if (dest->corner_radius.top_left < 0.0f)
-    dest->corner_radius.top_left = src->corner_radius.top_left;
-  if (dest->corner_radius.top_right < 0.0f)
-    dest->corner_radius.top_right = src->corner_radius.top_right;
-  if (dest->corner_radius.bottom_right < 0.0f)
-    dest->corner_radius.bottom_right = src->corner_radius.bottom_right;
-  if (dest->corner_radius.bottom_left < 0.0f)
-    dest->corner_radius.bottom_left = src->corner_radius.bottom_left;
+  cheese_style_len_merge(&dest->corner_radius.top_left,
+                         src->corner_radius.top_left);
+  cheese_style_len_merge(&dest->corner_radius.top_right,
+                         src->corner_radius.top_right);
+  cheese_style_len_merge(&dest->corner_radius.bottom_left,
+                         src->corner_radius.bottom_left);
+  cheese_style_len_merge(&dest->corner_radius.bottom_right,
+                         src->corner_radius.bottom_right);
 
-  if (dest->padding.left < 0.0f)
-    dest->padding.left = src->padding.left;
-  if (dest->padding.bottom < 0.0f)
-    dest->padding.bottom = src->padding.bottom;
-  if (dest->padding.top < 0.0f)
-    dest->padding.top = src->padding.top;
-  if (dest->padding.right < 0.0f)
-    dest->padding.right = src->padding.right;
+  cheese_style_len_merge(&dest->padding.left, src->padding.left);
+  cheese_style_len_merge(&dest->padding.right, src->padding.right);
+  cheese_style_len_merge(&dest->padding.top, src->padding.top);
+  cheese_style_len_merge(&dest->padding.bottom, src->padding.bottom);
 
-  if (dest->margin.left < 0.0f)
-    dest->margin.left = src->margin.left;
-  if (dest->margin.right < 0.0f)
-    dest->margin.right = src->margin.right;
-  if (dest->margin.top < 0.0f)
-    dest->margin.top = src->margin.top;
-  if (dest->margin.bottom < 0.0f)
-    dest->margin.bottom = src->margin.bottom;
+  cheese_style_len_merge(&dest->margin.left, src->margin.left);
+  cheese_style_len_merge(&dest->margin.right, src->margin.right);
+  cheese_style_len_merge(&dest->margin.top, src->margin.top);
+  cheese_style_len_merge(&dest->margin.bottom, src->margin.bottom);
 
   if (dest->font_size == 0)
     dest->font_size = src->font_size;
@@ -158,32 +206,24 @@ void cheese_style_override(arena_t *arena, cheese_style_t *dest,
   if (src->state_layer_color)
     dest->state_layer_color = src->state_layer_color;
 
-  if (src->corner_radius.top_left >= 0.0f)
-    dest->corner_radius.top_left = src->corner_radius.top_left;
-  if (src->corner_radius.top_right >= 0.0f)
-    dest->corner_radius.top_right = src->corner_radius.top_right;
-  if (src->corner_radius.bottom_right >= 0.0f)
-    dest->corner_radius.bottom_right = src->corner_radius.bottom_right;
-  if (src->corner_radius.bottom_left >= 0.0f)
-    dest->corner_radius.bottom_left = src->corner_radius.bottom_left;
+  cheese_style_len_override(&dest->corner_radius.top_left,
+                            src->corner_radius.top_left);
+  cheese_style_len_override(&dest->corner_radius.top_right,
+                            src->corner_radius.top_right);
+  cheese_style_len_override(&dest->corner_radius.bottom_left,
+                            src->corner_radius.bottom_left);
+  cheese_style_len_override(&dest->corner_radius.bottom_right,
+                            src->corner_radius.bottom_right);
 
-  if (src->padding.left >= 0.0f)
-    dest->padding.left = src->padding.left;
-  if (src->padding.right >= 0.0f)
-    dest->padding.right = src->padding.right;
-  if (src->padding.top >= 0.0f)
-    dest->padding.top = src->padding.top;
-  if (src->padding.bottom >= 0.0f)
-    dest->padding.bottom = src->padding.bottom;
+  cheese_style_len_override(&dest->padding.left, src->padding.left);
+  cheese_style_len_override(&dest->padding.right, src->padding.right);
+  cheese_style_len_override(&dest->padding.top, src->padding.top);
+  cheese_style_len_override(&dest->padding.bottom, src->padding.bottom);
 
-  if (src->margin.left >= 0.0f)
-    dest->margin.left = src->margin.left;
-  if (src->margin.right >= 0.0f)
-    dest->margin.right = src->margin.right;
-  if (src->margin.top >= 0.0f)
-    dest->margin.top = src->margin.top;
-  if (src->margin.bottom >= 0.0f)
-    dest->margin.bottom = src->margin.bottom;
+  cheese_style_len_override(&dest->margin.left, src->margin.left);
+  cheese_style_len_override(&dest->margin.right, src->margin.right);
+  cheese_style_len_override(&dest->margin.top, src->margin.top);
+  cheese_style_len_override(&dest->margin.bottom, src->margin.bottom);
 
   if (src->font_size)
     dest->font_size = src->font_size;
@@ -192,26 +232,7 @@ void cheese_style_override(arena_t *arena, cheese_style_t *dest,
     cheese_style_prop_put(arena, dest, src->props[i]);
 }
 
-cheese_style_t cheese_style_new(void) {
-  return (cheese_style_t){
-      .bg_color = 0,
-      .hover_color = 0,
-      .pressed_color = 0,
-      .disabled_color = 0,
-      .focus_color = 0,
-      .text_color = 0,
-      .state_layer_color = 0,
-
-      .corner_radius = {-1.0f, -1.0f, -1.0f, -1.0f},
-      .padding = {-1.0f, -1.0f, -1.0f, -1.0f},
-      .margin = {-1.0f, -1.0f, -1.0f, -1.0f},
-
-      .font_size = 0,
-
-      .props = null,
-      .prop_count = 0,
-  };
-}
+cheese_style_t cheese_style_new(void) { return (cheese_style_t){0}; }
 
 cheese_style_t *cheese_current_style(cheese_t *cheese) {
   if (cheese->style_dirty) {
@@ -353,7 +374,7 @@ void cheese_style_set_corner_radius_inherit(cheese_style_t *style) {
     return;
   }
 
-  style->corner_radius = (cheese_corners_t){-1.0f, -1.0f, -1.0f, -1.0f};
+  style->corner_radius = (cheese_style_corners_t){0};
 }
 
 void cheese_style_set_corner_radius_uniform(cheese_style_t *style, f32 radius) {
@@ -365,28 +386,28 @@ void cheese_style_set_corner_radius_uniform(cheese_style_t *style, f32 radius) {
   if (radius < 0.0f)
     warn_if_float_will_get_inherited("cheese_style_set_corner_radius_uniform");
 
-  style->corner_radius.top_left = radius;
-  style->corner_radius.top_right = radius;
-  style->corner_radius.bottom_left = radius;
-  style->corner_radius.bottom_right = radius;
+  cheese_style_len_assign(&style->corner_radius.top_left, radius);
+  cheese_style_len_assign(&style->corner_radius.top_right, radius);
+  cheese_style_len_assign(&style->corner_radius.bottom_left, radius);
+  cheese_style_len_assign(&style->corner_radius.bottom_right, radius);
 }
 
-void cheese_style_set_corner_radius(cheese_style_t *style, f32 top_left,
-                                    f32 top_right, f32 bottom_left,
-                                    f32 bottom_right) {
+void cheese_style_set_corner_radii(cheese_style_t *style, f32 top_left,
+                                   f32 top_right, f32 bottom_left,
+                                   f32 bottom_right) {
   if (!style) {
-    cheese_log_error("cheese_style_set_corner_radius: Invalid style");
+    cheese_log_error("cheese_style_set_corner_radii: Invalid style");
     return;
   }
 
   if (top_left < 0.0f || top_right < 0.0f || bottom_left < 0.0f ||
       bottom_right < 0.0f)
-    warn_if_float_will_get_inherited("cheese_style_set_corner_radius");
+    warn_if_float_will_get_inherited("cheese_style_set_corner_radii");
 
-  style->corner_radius.top_left = top_left;
-  style->corner_radius.top_right = top_right;
-  style->corner_radius.bottom_left = bottom_left;
-  style->corner_radius.bottom_right = bottom_right;
+  cheese_style_len_assign(&style->corner_radius.top_left, top_left);
+  cheese_style_len_assign(&style->corner_radius.top_right, top_right);
+  cheese_style_len_assign(&style->corner_radius.bottom_left, bottom_left);
+  cheese_style_len_assign(&style->corner_radius.bottom_right, bottom_right);
 }
 
 void cheese_style_set_padding_inherit(cheese_style_t *style) {
@@ -395,7 +416,7 @@ void cheese_style_set_padding_inherit(cheese_style_t *style) {
     return;
   }
 
-  style->padding = (cheese_edges_t){-1.0f, -1.0f, -1.0f, -1.0f};
+  style->padding = (cheese_style_edges_t){0};
 }
 
 void cheese_style_set_padding_uniform(cheese_style_t *style, f32 padding) {
@@ -407,10 +428,10 @@ void cheese_style_set_padding_uniform(cheese_style_t *style, f32 padding) {
   if (padding < 0.0f)
     warn_if_float_will_get_inherited("cheese_style_set_padding_uniform");
 
-  style->padding.left = padding;
-  style->padding.right = padding;
-  style->padding.top = padding;
-  style->padding.bottom = padding;
+  cheese_style_len_assign(&style->padding.left, padding);
+  cheese_style_len_assign(&style->padding.right, padding);
+  cheese_style_len_assign(&style->padding.top, padding);
+  cheese_style_len_assign(&style->padding.bottom, padding);
 }
 
 void cheese_style_set_padding(cheese_style_t *style, f32 padding_left,
@@ -425,10 +446,10 @@ void cheese_style_set_padding(cheese_style_t *style, f32 padding_left,
       padding_right < 0.0f)
     warn_if_float_will_get_inherited("cheese_style_set_padding");
 
-  style->padding.left = padding_left;
-  style->padding.right = padding_right;
-  style->padding.top = padding_top;
-  style->padding.bottom = padding_bottom;
+  cheese_style_len_assign(&style->padding.left, padding_left);
+  cheese_style_len_assign(&style->padding.right, padding_right);
+  cheese_style_len_assign(&style->padding.top, padding_top);
+  cheese_style_len_assign(&style->padding.bottom, padding_bottom);
 }
 
 void cheese_style_set_margin_inherit(cheese_style_t *style) {
@@ -437,7 +458,7 @@ void cheese_style_set_margin_inherit(cheese_style_t *style) {
     return;
   }
 
-  style->margin = (cheese_edges_t){-1.0f, -1.0f, -1.0f, -1.0f};
+  style->margin = (cheese_style_edges_t){0};
 }
 
 void cheese_style_set_margin_uniform(cheese_style_t *style, f32 margin) {
@@ -449,10 +470,10 @@ void cheese_style_set_margin_uniform(cheese_style_t *style, f32 margin) {
   if (margin < 0.0f)
     warn_if_float_will_get_inherited("cheese_style_set_margin_uniform");
 
-  style->margin.left = margin;
-  style->margin.right = margin;
-  style->margin.top = margin;
-  style->margin.bottom = margin;
+  cheese_style_len_assign(&style->margin.left, margin);
+  cheese_style_len_assign(&style->margin.right, margin);
+  cheese_style_len_assign(&style->margin.top, margin);
+  cheese_style_len_assign(&style->margin.bottom, margin);
 }
 
 void cheese_style_set_margin(cheese_style_t *style, f32 margin_left,
@@ -467,10 +488,23 @@ void cheese_style_set_margin(cheese_style_t *style, f32 margin_left,
       margin_right < 0.0f)
     warn_if_float_will_get_inherited("cheese_style_set_margin");
 
-  style->margin.left = margin_left;
-  style->margin.bottom = margin_bottom;
-  style->margin.top = margin_top;
-  style->margin.right = margin_right;
+  cheese_style_len_assign(&style->margin.left, margin_left);
+  cheese_style_len_assign(&style->margin.bottom, margin_bottom);
+  cheese_style_len_assign(&style->margin.top, margin_top);
+  cheese_style_len_assign(&style->margin.right, margin_right);
+}
+
+void cheese_style_set_font_size(cheese_style_t *style, u32 font_size) {
+  if (!style) {
+    cheese_log_error("cheese_style_set_font_size: Invalid style");
+    return;
+  }
+
+  if (font_size == 0)
+    cheese_log_warning("cheese_style_set_font_size: A font-size of 0 will be "
+                       "overwritten by inheritance");
+
+  style->font_size = font_size;
 }
 
 void cheese_style_set_cursor(cheese_t *cheese, cheese_style_t *style,
@@ -514,23 +548,6 @@ void cheese_style_set_selectable_inherit(cheese_t *cheese,
     return;
 
   cheese_style_prop_remove(cheese, style, cheese->core_props.selectable);
-}
-
-b32 cheese_style_get_selectable(const cheese_t *cheese,
-                                const cheese_style_t *style) {
-  if (!cheese || !style)
-    return false;
-
-  return cheese_style_prop_get_u32(style, cheese->core_props.selectable, 0) !=
-         0;
-}
-
-i32 cheese_style_get_cursor(const cheese_t *cheese,
-                            const cheese_style_t *style) {
-  if (!cheese || !style)
-    return -1;
-
-  return cheese_style_prop_get_i32(style, cheese->core_props.cursor, -1);
 }
 
 void cheese_style_set_text_decoration(cheese_t *cheese, cheese_style_t *style,
@@ -753,15 +770,141 @@ void cheese_style_set_paint_inherit(cheese_t *cheese, cheese_style_t *style) {
   cheese_style_prop_remove(cheese, style, cheese->core_props.bg_paint);
 }
 
-void cheese_style_set_font_size(cheese_style_t *style, u32 font_size) {
-  if (!style) {
-    cheese_log_error("cheese_style_set_font_size: Invalid style");
-    return;
-  }
+i32 cheese_style_get_cursor(const cheese_t *cheese,
+                            const cheese_style_t *style) {
+  if (!cheese || !style)
+    return -1;
 
-  if (font_size == 0)
-    cheese_log_warning("cheese_style_set_font_size: A font-size of 0 will be "
-                       "overwritten by inheritance");
+  return cheese_style_prop_get_i32(style, cheese->core_props.cursor, -1);
+}
 
-  style->font_size = font_size;
+b32 cheese_style_get_selectable(const cheese_t *cheese,
+                                const cheese_style_t *style) {
+  if (!cheese || !style)
+    return false;
+
+  return cheese_style_prop_get_u32(style, cheese->core_props.selectable, 0) !=
+         0;
+}
+
+f32 cheese_style_get_opacity(const cheese_t *cheese,
+                             const cheese_style_t *style) {
+  if (!cheese || !style || !cheese->core_props.opacity)
+    return 1.0f;
+
+  return cheese_style_prop_get_f32(style, cheese->core_props.opacity, 1.0f);
+}
+
+cheese_style_len_t cheese_style_px(f32 value) {
+  return (cheese_style_len_t){.value = value, .set = true};
+}
+
+f32 cheese_style_len_or(cheese_style_len_t value, f32 fallback) {
+  return value.set ? value.value : fallback;
+}
+
+cheese_style_corners_t cheese_style_radii_uniform(f32 radius) {
+  cheese_style_len_t len = cheese_style_px(radius);
+  return (cheese_style_corners_t){len, len, len, len};
+}
+
+cheese_style_corners_t cheese_style_radii(f32 top_left, f32 top_right,
+                                          f32 bottom_left, f32 bottom_right) {
+  return (cheese_style_corners_t){
+      .top_left = cheese_style_px(top_left),
+      .top_right = cheese_style_px(top_right),
+      .bottom_left = cheese_style_px(bottom_left),
+      .bottom_right = cheese_style_px(bottom_right),
+  };
+}
+
+cheese_style_edges_t cheese_style_edges_uniform(f32 value) {
+  cheese_style_len_t len = cheese_style_px(value);
+  return (cheese_style_edges_t){len, len, len, len};
+}
+
+cheese_style_edges_t cheese_style_edges(f32 left, f32 right, f32 top,
+                                        f32 bottom) {
+  return (cheese_style_edges_t){
+      .left = cheese_style_px(left),
+      .right = cheese_style_px(right),
+      .top = cheese_style_px(top),
+      .bottom = cheese_style_px(bottom),
+  };
+}
+
+cheese_corners_t
+cheese_style_corners_value(const cheese_style_corners_t *corners,
+                           f32 fallback) {
+  if (!corners)
+    return (cheese_corners_t){fallback, fallback, fallback, fallback};
+
+  return (cheese_corners_t){
+      cheese_style_len_or(corners->top_left, fallback),
+      cheese_style_len_or(corners->top_right, fallback),
+      cheese_style_len_or(corners->bottom_left, fallback),
+      cheese_style_len_or(corners->bottom_right, fallback),
+  };
+}
+
+cheese_edges_t cheese_style_edges_value(const cheese_style_edges_t *edges,
+                                        f32 fallback) {
+  if (!edges)
+    return (cheese_edges_t){fallback, fallback, fallback, fallback};
+
+  return (cheese_edges_t){
+      cheese_style_len_or(edges->left, fallback),
+      cheese_style_len_or(edges->right, fallback),
+      cheese_style_len_or(edges->top, fallback),
+      cheese_style_len_or(edges->bottom, fallback),
+  };
+}
+
+cheese_corners_t cheese_style_get_corner_radii(const cheese_style_t *style) {
+  if (!style)
+    return (cheese_corners_t){-1.0f, -1.0f, -1.0f, -1.0f};
+
+  return cheese_style_corners_value(&style->corner_radius, -1.0f);
+}
+
+f32 cheese_style_get_pad_left(const cheese_style_t *style) {
+  return cheese_style_len_or(style->padding.left, -1.0f);
+}
+
+f32 cheese_style_get_pad_bottom(const cheese_style_t *style) {
+  return cheese_style_len_or(style->padding.bottom, -1.0f);
+}
+
+f32 cheese_style_get_pad_top(const cheese_style_t *style) {
+  return cheese_style_len_or(style->padding.top, -1.0f);
+}
+
+f32 cheese_style_get_pad_right(const cheese_style_t *style) {
+  return cheese_style_len_or(style->padding.right, -1.0f);
+}
+
+f32 cheese_style_get_margin_left(const cheese_style_t *style) {
+  return cheese_style_len_or(style->margin.left, -1.0f);
+}
+
+f32 cheese_style_get_margin_bottom(const cheese_style_t *style) {
+  return cheese_style_len_or(style->margin.bottom, -1.0f);
+}
+
+f32 cheese_style_get_margin_top(const cheese_style_t *style) {
+  return cheese_style_len_or(style->margin.top, -1.0f);
+}
+
+f32 cheese_style_get_margin_right(const cheese_style_t *style) {
+  return cheese_style_len_or(style->margin.right, -1.0f);
+}
+
+f32 cheese_style_get_margin_height(const cheese_style_t *style) {
+  return cheese_style_get_margin_top(style) +
+         cheese_style_get_margin_bottom(style);
+}
+
+f32 cheese_style_get_margin_width(const cheese_style_t *style) {
+  return cheese_style_get_margin_left(style) +
+         cheese_style_get_margin_right(style);
 }

@@ -106,7 +106,8 @@ void cheese_draw_fill(cheese_t *cheese, const cheese_style_t *style, f32 x,
  * per-side overrides (`"border/{left,top,right,bottom}/{width,color}"`) and the
  * per-corner arc colors
  * (`"border/{top_left,top_right,bottom_right,bottom_left}/color"`); see @ref
- * cheese_core_style_props_t. The ring follows @c style->corner_radius, and a
+ * cheese_core_style_props_t. The ring follows @ref
+ * cheese_style_get_corner_radii, and a
  * side whose resolved width is <= 0 is removed from the mask. Use it to inspect
  * or hand-build a custom border (@ref cheese_border_runs,
  * @ref cheese_border_stroke); @ref cheese_draw_border does this internally.

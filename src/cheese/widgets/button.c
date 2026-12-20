@@ -77,8 +77,7 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
   if (cheese_widget_activated(cheese, &scope))
     result |= CHEESE_BUTTON_CLICK_LEFT;
 
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, w, h, draw_bg, state, alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);
 

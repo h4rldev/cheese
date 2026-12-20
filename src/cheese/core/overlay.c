@@ -15,6 +15,7 @@
 
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 /***********************************/
 
@@ -45,8 +46,7 @@ static void cheese_modal_scrim(cheese_t *cheese, void *userdata) {
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_NONE, ctx->classes,
                               null);
   cheese_color_t bg = style.bg_color ? style.bg_color : 0;
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
 
   cheese_draw_bg(cheese, &style, 0.0f, 0.0f, win_w, win_h, bg, 0, alpha);
   ctx->draw(cheese, ctx->userdata);

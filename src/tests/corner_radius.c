@@ -49,69 +49,76 @@ int main(void) {
   cheese_begin(&cheese, frame, null, &g_renderer, input, 0.016f);
 
   cheese_style_t style = cheese_style_new();
-  cheese_style_set_corner_radius(&style, 1.0f, 2.0f, 3.0f, 4.0f);
-  assert(style.corner_radius.top_left == 1.0f);
-  assert(style.corner_radius.top_right == 2.0f);
-  assert(style.corner_radius.bottom_left == 3.0f);
-  assert(style.corner_radius.bottom_right == 4.0f);
+  cheese_style_set_corner_radii(&style, 1.0f, 2.0f, 3.0f, 4.0f);
+  cheese_corners_t r = cheese_style_get_corner_radii(&style);
+  assert(r.top_left == 1.0f);
+  assert(r.top_right == 2.0f);
+  assert(r.bottom_left == 3.0f);
+  assert(r.bottom_right == 4.0f);
 
   cheese_style_set_corner_radius_uniform(&style, 5.0f);
-  assert(style.corner_radius.top_left == 5.0f);
-  assert(style.corner_radius.top_right == 5.0f);
-  assert(style.corner_radius.bottom_left == 5.0f);
-  assert(style.corner_radius.bottom_right == 5.0f);
+  r = cheese_style_get_corner_radii(&style);
+  assert(r.top_left == 5.0f);
+  assert(r.top_right == 5.0f);
+  assert(r.bottom_left == 5.0f);
+  assert(r.bottom_right == 5.0f);
 
   cheese_style_set_corner_radius_inherit(&style);
-  assert(style.corner_radius.top_left == -1.0f);
-  assert(style.corner_radius.top_right == -1.0f);
-  assert(style.corner_radius.bottom_left == -1.0f);
-  assert(style.corner_radius.bottom_right == -1.0f);
+  r = cheese_style_get_corner_radii(&style);
+  assert(r.top_left == -1.0f);
+  assert(r.top_right == -1.0f);
+  assert(r.bottom_left == -1.0f);
+  assert(r.bottom_right == -1.0f);
 
   cheese_style_t dest = cheese_style_new();
   cheese_style_set_corner_radius_uniform(&dest, 5.0f);
   cheese_style_t src = cheese_style_new();
-  src.corner_radius.top_right = 7.0f;
-  src.corner_radius.bottom_right = 9.0f;
+  src.corner_radius.top_right = cheese_style_px(7.0f);
+  src.corner_radius.bottom_right = cheese_style_px(9.0f);
   cheese_style_override(frame, &dest, &src);
-  assert(dest.corner_radius.top_left == 5.0f);
-  assert(dest.corner_radius.top_right == 7.0f);
-  assert(dest.corner_radius.bottom_left == 5.0f);
-  assert(dest.corner_radius.bottom_right == 9.0f);
+  r = cheese_style_get_corner_radii(&dest);
+  assert(r.top_left == 5.0f);
+  assert(r.top_right == 7.0f);
+  assert(r.bottom_left == 5.0f);
+  assert(r.bottom_right == 9.0f);
 
   cheese_style_t merged = cheese_style_new();
-  merged.corner_radius.bottom_left = 3.0f;
-  merged.corner_radius.bottom_right = 4.0f;
+  merged.corner_radius.bottom_left = cheese_style_px(3.0f);
+  merged.corner_radius.bottom_right = cheese_style_px(4.0f);
   cheese_style_t base = cheese_style_new();
   cheese_style_set_corner_radius_uniform(&base, 2.0f);
   cheese_style_merge(frame, &merged, &base);
-  assert(merged.corner_radius.top_left == 2.0f);
-  assert(merged.corner_radius.top_right == 2.0f);
-  assert(merged.corner_radius.bottom_left == 3.0f);
-  assert(merged.corner_radius.bottom_right == 4.0f);
+  r = cheese_style_get_corner_radii(&merged);
+  assert(r.top_left == 2.0f);
+  assert(r.top_right == 2.0f);
+  assert(r.bottom_left == 3.0f);
+  assert(r.bottom_right == 4.0f);
 
   cheese_style_t scope = cheese_style_new();
-  cheese_style_set_corner_radius(&scope, 1.0f, 2.0f, 3.0f, 4.0f);
+  cheese_style_set_corner_radii(&scope, 1.0f, 2.0f, 3.0f, 4.0f);
   cheese_push_style(&cheese, scope);
 
   cheese_style_t out;
   cheese_style_resolve_scoped(&cheese, &out, CHEESE_ROLE_NONE, null, null);
-  assert(out.corner_radius.top_left == 1.0f);
-  assert(out.corner_radius.top_right == 2.0f);
-  assert(out.corner_radius.bottom_left == 3.0f);
-  assert(out.corner_radius.bottom_right == 4.0f);
+  r = cheese_style_get_corner_radii(&out);
+  assert(r.top_left == 1.0f);
+  assert(r.top_right == 2.0f);
+  assert(r.bottom_left == 3.0f);
+  assert(r.bottom_right == 4.0f);
 
   cheese_style_t explicit = cheese_style_new();
-  cheese_style_set_corner_radius(&explicit, 9.0f, 8.0f, 7.0f, 6.0f);
+  cheese_style_set_corner_radii(&explicit, 9.0f, 8.0f, 7.0f, 6.0f);
   cheese_style_resolve_scoped(&cheese, &out, CHEESE_ROLE_NONE, null, &explicit);
-  assert(out.corner_radius.top_left == 9.0f);
-  assert(out.corner_radius.top_right == 8.0f);
-  assert(out.corner_radius.bottom_left == 7.0f);
-  assert(out.corner_radius.bottom_right == 6.0f);
+  r = cheese_style_get_corner_radii(&out);
+  assert(r.top_left == 9.0f);
+  assert(r.top_right == 8.0f);
+  assert(r.bottom_left == 7.0f);
+  assert(r.bottom_right == 6.0f);
 
   cheese_pop_style(&cheese);
 
   cheese_style_t drawn = cheese_style_new();
-  cheese_style_set_corner_radius(&drawn, 1.0f, 2.0f, 3.0f, 4.0f);
+  cheese_style_set_corner_radii(&drawn, 1.0f, 2.0f, 3.0f, 4.0f);
 
   g_rect_count = 0;
   cheese_draw_bg(&cheese, &drawn, 10.0f, 20.0f, 100.0f, 50.0f, 0xFF112233, 0,

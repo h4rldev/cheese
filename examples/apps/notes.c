@@ -126,9 +126,7 @@ static void notes_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   if (!title || !*title)
     title = "Untitled";
 
-  cheese_style_t text = cheese_style_new();
-  cheese_style_set_font_size(&text, 16.0f);
-
+  cheese_style_t text = {.font_size = 16.0f};
   string_slice title_view = HTILS_STR_SLICE(title);
   cheese_push_clip(cheese, (f32)row.x, (f32)row.y, (f32)row.w, (f32)row.h);
   cheese_draw_text_box(cheese, &text, (f32)row.x + 10.0f, (f32)row.y,
@@ -172,8 +170,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
   f32 win_w = cheese->layout_stack[0].width;
   f32 win_h = cheese->layout_stack[0].height;
 
-  cheese_style_t page = cheese_style_new();
-  cheese_style_set_bg_color(&page, pal->background);
+  cheese_style_t page = {.bg_color = pal->background};
   cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
                  1.0f);
 
@@ -187,8 +184,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
   f32 sidebar = f32_clamp(cheese_state_bind_f32(n->sidebar), NOTES_SIDEBAR_MIN,
                           sidebar_max);
 
-  cheese_style_t side = cheese_style_new();
-  cheese_style_set_bg_color(&side, pal->surface);
+  cheese_style_t side = {.bg_color = pal->surface};
   cheese_draw_bg(cheese, &side, 0.0f, 0.0f, sidebar, win_h, pal->surface, 0,
                  1.0f);
   cheese_draw_rect(cheese, (cheese_corners_t){0}, sidebar - 1.0f, 0.0f, 1.0f,
@@ -198,8 +194,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
 
   f32 pad = 14.0f;
   string_slice title = HTILS_STR_SLICE("Notes");
-  cheese_style_t heading = cheese_style_new();
-  cheese_style_set_font_size(&heading, 20);
+  cheese_style_t heading = {.font_size = 20};
   cheese_style_set_text_weight(cheese, &heading, 700.0f);
   cheese_style_set_text_letter_spacing(cheese, &heading, 1.5f);
   f32 heading_w = cheese_text_measure(cheese, &heading, n->font, &title);
@@ -219,8 +214,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
   snprintf(count_label, sizeof(count_label), "%u %s", n->count,
            n->count == 1 ? "note" : "notes");
 
-  cheese_style_t caption = cheese_style_new();
-  cheese_style_set_font_size(&caption, 12);
+  cheese_style_t caption = {.font_size = 12};
   cheese_style_set_text_style(cheese, &caption, CHEESE_TEXT_STYLE_ITALIC);
   string_slice count_view = HTILS_STR_SLICE(count_label);
   f32 caption_h =
@@ -289,8 +283,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
     cheese_style_set_font_size(&field, notes_size_px[size]);
     cheese_style_set_text_line_height(cheese, &field, 1.35f);
 
-    cheese_style_t quiet = cheese_style_new();
-    cheese_style_set_bg_color(&quiet, pal->background);
+    cheese_style_t quiet = {.bg_color = pal->background};
     cheese_style_prop_set_u32(cheese, &quiet, cheese->core_props.border_width,
                               0);
     cheese_text_set_caret_color(cheese, &quiet, pal->primary);
@@ -304,8 +297,8 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
 
     const f32 bar_w = 8.0f;
     const f32 bar_gap = 4.0f;
-    cheese_style_t bar = cheese_style_new();
-    cheese_style_set_corner_radius_uniform(&bar, bar_w * 0.5f);
+    cheese_style_t bar = {.corner_radius =
+                              cheese_style_radii_uniform(bar_w * 0.5f)};
     cheese_style_class_register(cheese, "note-bar", bar);
 
     i32 picked =
@@ -393,10 +386,8 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
     cstr buf[64];
     snprintf(buf, sizeof(buf), "%u words   %u chars", words, chars);
 
-    cheese_style_t small = cheese_style_new();
-    cheese_style_set_font_size(&small, 14);
+    cheese_style_t small = {.font_size = 14};
     string_slice count = HTILS_STR_SLICE(buf);
-
     cheese_draw_text_box(cheese, &small, ex, y, ew, footer_h, &count, n->font,
                          pal->on_surface_variant, CHEESE_ALIGN_END,
                          CHEESE_ALIGN_CENTER);

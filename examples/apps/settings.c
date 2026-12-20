@@ -68,22 +68,18 @@ static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
   const f32 ph = 176.0f;
   f32 px = (win_w - pw) * 0.5f;
   f32 py = (win_h - ph) * 0.5f;
+  cheese_style_t panel = {
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(12.0f),
+  };
 
-  cheese_style_t surface = cheese_style_new();
-  cheese_style_set_bg_color(&surface, pal->surface);
-  cheese_style_t panel = cheese_style_new();
-  cheese_style_set_corner_radius_uniform(&panel, 12.0f);
-  cheese_style_merge(cheese->frame_arena, &panel, &surface);
   cheese_draw_bg(cheese, &panel, px, py, pw, ph, panel.bg_color, 0, 1.0f);
-
-  cheese_style_t title = cheese_style_new();
-  cheese_style_set_font_size(&title, 20.0f);
+  cheese_style_t title = {.font_size = 20.0f};
   string_slice title_text = HTILS_STR_SLICE("Reset settings?");
   f32 title_h = cheese_draw_label(cheese, &title, px + 20.0f, py + 18.0f,
                                   &title_text, s->font, pal->on_surface);
 
-  cheese_style_t body = cheese_style_new();
-  cheese_style_set_font_size(&body, 14.0f);
+  cheese_style_t body = {.font_size = 14};
   string_slice body_text =
       HTILS_STR_SLICE("Every setting returns to its default.");
   cheese_draw_label(cheese, &body, px + 20.0f, py + 18.0f + title_h + 10.0f,
@@ -93,10 +89,11 @@ static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
   const f32 bh = 34.0f;
   f32 by = py + ph - 16.0f - bh;
   f32 text_size = cheese_state_get_f32(s->text_size);
-  cheese_style_t control = cheese_style_new();
-  cheese_style_set_font_size(
-      &control,
-      SETTINGS_TEXT_MIN + text_size * (SETTINGS_TEXT_MAX - SETTINGS_TEXT_MIN));
+  cheese_style_t control = {
+      .font_size = (u32)(SETTINGS_TEXT_MIN +
+                         text_size * (SETTINGS_TEXT_MAX - SETTINGS_TEXT_MIN)),
+  };
+
   cheese_push_style(cheese, control);
   b32 cancel =
       cheese_button(cheese, null, (cheese_semantics_t){.name = "cancel reset"},
@@ -152,23 +149,22 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   f32 win_w = cheese->layout_stack[0].width;
   f32 win_h = cheese->layout_stack[0].height;
 
-  cheese_style_t page = cheese_style_new();
-  cheese_style_set_bg_color(&page, pal->background);
+  cheese_style_t page = {.bg_color = pal->background};
   cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
                  1.0f);
 
-  cheese_style_t label_style = cheese_style_new();
-  cheese_style_set_font_size(&label_style, 15.0f);
+  cheese_style_t label_style = {.font_size = 15.0f};
   cheese_style_set_text_line_height(cheese, &label_style, 1.2f);
 
-  cheese_style_t control_style = cheese_style_new();
-  cheese_style_set_font_size(
-      &control_style,
-      SETTINGS_TEXT_MIN + text_size * (SETTINGS_TEXT_MAX - SETTINGS_TEXT_MIN));
+  cheese_style_t control_style = {
+      .font_size = (u32)(SETTINGS_TEXT_MIN +
+                         text_size * (SETTINGS_TEXT_MAX - SETTINGS_TEXT_MIN)),
+  };
 
-  cheese_style_t row_bg = cheese_style_new();
-  cheese_style_set_bg_color(&row_bg, pal->surface);
-  cheese_style_set_corner_radius_uniform(&row_bg, 10.0f);
+  cheese_style_t row_bg = {
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(10.0f),
+  };
 
   cheese_style_t slider_style = cheese_style_new();
   cheese_slider_set_track_color(cheese, &slider_style, pal->surface_variant);
@@ -184,8 +180,7 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   cheese_slider_set_track_opacity(cheese, &slider_style, 0.6f);
   cheese_slider_set_fill_opacity(cheese, &slider_style, 0.9f);
 
-  cheese_style_t scrim = cheese_style_new();
-  cheese_style_set_bg_color(&scrim, 0x99000000);
+  cheese_style_t scrim = {.bg_color = 0x99000000};
   cheese_style_class_register(cheese, "settings-scrim", scrim);
 
   f32 col_w = f32_clamp(win_w - 48.0f, SETTINGS_MIN_W, SETTINGS_MAX_W);

@@ -178,8 +178,7 @@ static b32 clicker_click_button(cheese_t *cheese, example_clicker_t *c, f32 x,
   if (scope.hovered)
     cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
 
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, state, alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_BUTTON, "Click", null, 0,
@@ -235,7 +234,7 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   f32 x = (win_w - col_w) * 0.5f;
   f32 y = htils_max(24.0f, (win_h - 320.0f) * 0.5f);
 
-  cheese_style_t page = cheese_style_new();
+  cheese_style_t page = {.bg_color = pal->background};
   cheese_style_set_bg_color(&page, pal->background);
   cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
                  1.0f);
@@ -245,22 +244,19 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   i32 autos = cheese_state_bind_i32(c->autos);
 
   cstr buf[96];
-  cheese_style_t heading = cheese_style_new();
-  cheese_style_set_font_size(&heading, 26);
+  cheese_style_t heading = {.font_size = 26};
   clicker_center_text(cheese, c, &heading, x, y, col_w, pal->on_surface,
                       "Clicker");
   y += cheese_text_line_height(cheese, &heading, c->font) + 10.0f;
 
-  cheese_style_t big = cheese_style_new();
-  cheese_style_set_font_size(&big, 44);
+  cheese_style_t big = {.font_size = 44};
   cheese_style_set_text_glyph(cheese, &big, clicker_score_glyph, c);
   snprintf(buf, sizeof(buf), "%d", (i32)score);
 
   clicker_center_text(cheese, c, &big, x, y, col_w, pal->on_surface, buf);
   y += cheese_text_line_height(cheese, &big, c->font) + 2.0f;
 
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_font_size(&small, 14);
+  cheese_style_t small = {.font_size = 14};
   snprintf(buf, sizeof(buf), "%u clicks   %.2f / s", clicks,
            (f32)autos * CLICKER_AUTO_RATE);
 

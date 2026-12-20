@@ -353,15 +353,15 @@ static void player_track_changed(cheese_state_t *state, void *userdata) {
  */
 static void player_register_classes(cheese_t *cheese,
                                     const cheese_theme_t *pal) {
-  cheese_style_t tip = cheese_style_new();
-  cheese_style_set_bg_color(&tip, pal->surface_variant);
-  cheese_style_set_text_color(&tip, pal->on_surface);
-  cheese_style_set_corner_radius_uniform(&tip, pal->radius_sm);
-  cheese_style_set_padding_uniform(&tip, pal->space_sm);
-  cheese_style_class_register(cheese, "player-tip", tip);
+  cheese_style_t tip = {
+      .bg_color = pal->surface_variant,
+      .text_color = pal->on_surface,
+      .corner_radius = cheese_style_radii_uniform(pal->radius_sm),
+      .padding = cheese_style_edges_uniform(pal->space_sm),
+  };
 
-  cheese_style_t scrim = cheese_style_new();
-  cheese_style_set_bg_color(&scrim, cheese_color_rgba(0, 0, 0, 120));
+  cheese_style_class_register(cheese, "player-tip", tip);
+  cheese_style_t scrim = {.bg_color = cheese_color_rgba(0, 0, 0, 120)};
   cheese_style_class_register(cheese, "player-scrim", scrim);
 }
 
@@ -693,10 +693,8 @@ static void player_draw_lyrics(cheese_t *cheese, example_player_t *p,
                                u32 track, f64 pos) {
   const player_song_t *song = &player_songs[track];
 
-  cheese_style_t body = cheese_style_new();
-  cheese_style_set_font_size(&body, 16);
+  cheese_style_t body = {.font_size = 16};
   f32 text_h = cheese_text_line_height(cheese, &body, p->font);
-
   if (!song->lyrics || song->lyric_count == 0) {
     string_slice empty = HTILS_STR_SLICE("No lyrics for this track.");
     cheese_draw_text_box(cheese, &body, x, y, w, text_h, &empty, p->font,
@@ -710,8 +708,7 @@ static void player_draw_lyrics(cheese_t *cheese, example_player_t *p,
   if (current >= song->lyric_count)
     current = song->lyric_count - 1;
 
-  cheese_style_t lyric = cheese_style_new();
-  cheese_style_set_font_size(&lyric, 20);
+  cheese_style_t lyric = {.font_size = 20};
   if (song->rtl) {
     cheese_style_set_text_weight(cheese, &lyric, PLAYER_RTL_WEIGHT);
     cheese_style_set_text_direction(cheese, &lyric, CHEESE_TEXT_DIRECTION_RTL);
@@ -777,10 +774,8 @@ static void player_draw_info(cheese_t *cheese, example_player_t *p,
                           "128",
                           "2026-11-02"};
 
-  cheese_style_t label = cheese_style_new();
-  cheese_style_set_font_size(&label, 13);
-  cheese_style_t value = cheese_style_new();
-  cheese_style_set_font_size(&value, 15);
+  cheese_style_t label = {.font_size = 13};
+  cheese_style_t value = {.font_size = 15};
   f32 row_h = 34.0f;
 
   for (u32 i = 0; i < 8; i++) {
@@ -829,9 +824,11 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
   f32 px = (win_w - pw) * 0.5f;
   f32 py = (win_h - ph) * 0.5f;
 
-  cheese_style_t panel = cheese_style_new();
-  cheese_style_set_bg_color(&panel, pal->surface);
-  cheese_style_set_corner_radius_uniform(&panel, 12.0f);
+  cheese_style_t panel = {
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(12.0f),
+  };
+
   cheese_draw_bg(cheese, &panel, px, py, pw, ph, panel.bg_color, 0, 1.0f);
 
   f32 art = 148.0f;
@@ -848,12 +845,12 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
   f32 tx = ax + art + 20.0f;
   f32 tw = px + pw - 20.0f - tx;
 
-  cheese_style_t title = cheese_style_new();
-  cheese_style_set_font_size(&title, 22);
+  cheese_style_t title = {.font_size = 22};
   if (song->rtl) {
     cheese_style_set_text_weight(cheese, &title, PLAYER_RTL_WEIGHT);
     cheese_style_set_text_direction(cheese, &title, CHEESE_TEXT_DIRECTION_RTL);
   }
+
   f32 title_h = cheese_text_line_height(cheese, &title, p->font);
   string_slice title_text = HTILS_STR_SLICE(song->title);
   cheese_push_clip(cheese, tx, ay, tw, title_h + 6.0f);
@@ -862,8 +859,7 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
                        CHEESE_ALIGN_START);
   cheese_pop_clip(cheese);
 
-  cheese_style_t body = cheese_style_new();
-  cheese_style_set_font_size(&body, 14);
+  cheese_style_t body = {.font_size = 14};
   if (song->rtl) {
     cheese_style_set_text_weight(cheese, &body, PLAYER_RTL_WEIGHT);
     cheese_style_set_text_direction(cheese, &body, CHEESE_TEXT_DIRECTION_RTL);
@@ -892,8 +888,7 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
   const f32 bw = 96.0f;
   const f32 bh = 34.0f;
   f32 by = py + ph - 20.0f - bh;
-  cheese_style_t control = cheese_style_new();
-  cheese_style_set_font_size(&control, 15);
+  cheese_style_t control = {.font_size = 15};
   cheese_push_style(cheese, control);
   b32 close =
       cheese_button(cheese, null, (cheese_semantics_t){.name = "close detail"},
@@ -955,9 +950,7 @@ static void player_queue_row(cheese_t *cheese, i32 index, cheese_rect_t row,
     }
   }
 
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_font_size(&small, 13);
-
+  cheese_style_t small = {.font_size = 13};
   cstr number[8];
   snprintf(number, sizeof number, "%02d", index + 1);
   string_slice number_view = HTILS_STR_SLICE(number);
@@ -965,8 +958,7 @@ static void player_queue_row(cheese_t *cheese, i32 index, cheese_rect_t row,
                     p->font, current ? pal->primary : pal->on_surface_variant,
                     CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
 
-  cheese_style_t title_style = cheese_style_new();
-  cheese_style_set_font_size(&title_style, 15);
+  cheese_style_t title_style = {.font_size = 15};
   if (player_songs[track].rtl) {
     cheese_style_set_text_weight(cheese, &title_style, PLAYER_RTL_WEIGHT);
     cheese_style_set_text_direction(cheese, &title_style,
@@ -1015,10 +1007,8 @@ static void player_queue_sizes(cheese_t *cheese, example_player_t *p,
     return;
   }
 
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_font_size(&small, 13);
-  cheese_style_t title = cheese_style_new();
-  cheese_style_set_font_size(&title, 15);
+  cheese_style_t small = {.font_size = 13};
+  cheese_style_t title = {.font_size = 15};
   cheese_style_t header = cheese_style_new();
 
   string_slice zeroes = HTILS_STR_SLICE("00");
@@ -1220,8 +1210,7 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   player_register_classes(cheese, pal);
   player_shortcuts(cheese, p);
 
-  cheese_style_t page = cheese_style_new();
-  cheese_style_set_bg_color(&page, pal->background);
+  cheese_style_t page = {.bg_color = pal->background};
   cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
                  1.0f);
 
@@ -1234,8 +1223,7 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   player_draw_disc(cheese, p, pal, playing, disc_cx, disc_cy, PLAYER_DISC_R);
 
   f32 title_base = disc_cy + PLAYER_DISC_R + 46.0f;
-  cheese_style_t title_style = cheese_style_new();
-  cheese_style_set_font_size(&title_style, 24);
+  cheese_style_t title_style = {.font_size = 24};
   if (song->rtl) {
     cheese_style_set_text_weight(cheese, &title_style, PLAYER_RTL_WEIGHT);
     cheese_style_set_text_direction(cheese, &title_style,
@@ -1268,8 +1256,7 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   cheese_pop_clip(cheese);
   cheese_pop_style(cheese);
 
-  cheese_style_t meta = cheese_style_new();
-  cheese_style_set_font_size(&meta, 15);
+  cheese_style_t meta = {.font_size = 15};
   if (song->rtl) {
     cheese_style_set_text_weight(cheese, &meta, PLAYER_RTL_WEIGHT);
     cheese_style_set_text_direction(cheese, &meta, CHEESE_TEXT_DIRECTION_RTL);
@@ -1291,9 +1278,7 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   player_seek(cheese, p, pal, left_x, seek_y, PLAYER_COLUMN_W, song->duration,
               pos);
 
-  cheese_style_t clock = cheese_style_new();
-  cheese_style_set_font_size(&clock, 13);
-
+  cheese_style_t clock = {.font_size = 13};
   f32 clock_h = cheese_text_line_height(cheese, &clock, p->font);
   cstr elapsed[16];
   cstr total[16];
@@ -1349,10 +1334,11 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
   if (selected != tab)
     cheese_state_set_i32(p->tab, selected);
   tab = selected;
+  cheese_style_t surface = {
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(pal->radius_md),
+  };
 
-  cheese_style_t surface = cheese_style_new();
-  cheese_style_set_bg_color(&surface, pal->surface);
-  cheese_style_set_corner_radius_uniform(&surface, pal->radius_md);
   cheese_draw_bg(cheese, &surface, right_x, panel_y, right_w, panel_h,
                  surface.bg_color, 0, 1.0f);
 

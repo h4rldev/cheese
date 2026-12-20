@@ -223,7 +223,7 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
   cheese_scrollbar_layout(w, h, viewport, content, v, axis, &l);
 
   f32 thickness = axis == CHEESE_SCROLLBAR_VERTICAL ? w : h;
-  cheese_corners_t radius = style.corner_radius;
+  cheese_corners_t radius = cheese_style_get_corner_radii(&style);
   if (radius.top_left < 0.0f) {
     f32 r = thickness * 0.5f;
     radius = (cheese_corners_t){r, r, r, r};
@@ -247,8 +247,7 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
   if (thumb_color == 0)
     thumb_color = cheese_color_rgb(255, 255, 255);
 
-  f32 whole =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 whole = cheese_style_get_opacity(cheese, &style);
   f32 track_alpha =
       cheese_style_prop_get_f32(&style, scrollbar_prop_track_opacity, whole);
   f32 thumb_alpha =

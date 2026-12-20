@@ -137,7 +137,7 @@ int main(void) {
   cheese_style_set_shadow_blur(&cheese, &style, 4.0f);
   cheese_style_set_shadow_spread(&cheese, &style, 3.0f);
   cheese_style_set_shadow_offset(&cheese, &style, 3.0f, 5.0f);
-  style.corner_radius.top_left = 6.0f;
+  style.corner_radius.top_left = cheese_style_px(6.0f);
 
   g_rect_count = 0;
   g_shadow_count = 0;

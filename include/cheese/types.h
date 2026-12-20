@@ -161,6 +161,45 @@ typedef struct {
 //
 //
 
+/**
+ * @brief An optional logical length with explicit presence.
+ * @details A zero-initialized wrapper inherits from an outer scope. When
+ * @c set is True, @c value is the real length even when it is `0`, so an
+ * explicit zero geometry component is distinct from an absent one.
+ */
+typedef struct {
+  f32 value; /**< The length in logical pixels when set. */
+  b32 set;   /**< True when present; False when inherited. */
+} cheese_style_len_t;
+
+//
+//
+//
+
+/** @brief Four optional per-corner radii. */
+typedef struct {
+  cheese_style_len_t top_left;
+  cheese_style_len_t top_right;
+  cheese_style_len_t bottom_left;
+  cheese_style_len_t bottom_right;
+} cheese_style_corners_t;
+
+//
+//
+//
+
+/** @brief Four optional per-edge lengths (left, right, top, bottom). */
+typedef struct {
+  cheese_style_len_t left;
+  cheese_style_len_t right;
+  cheese_style_len_t top;
+  cheese_style_len_t bottom;
+} cheese_style_edges_t;
+
+//
+//
+//
+
 /** @brief Cross-axis alignment. */
 typedef enum {
   CHEESE_ALIGN_START,
@@ -1164,7 +1203,12 @@ typedef struct {
  * ordinary property in the @ref props bag, addressed by an interned id (@ref
  * cheese_prop_register), so styling can reach any component of any widget
  * without growing this struct. The core's own properties are declared in @ref
- * cheese_core_style_props_t.
+ * cheese_core_style_props_t. Colors and @c font_size keep `0` as inherit;
+ * geometry uses @ref cheese_style_len_t presence wrappers, so a
+ * zero-initialized style is a valid sparse all-inherit value and explicit zero
+ * geometry is a real value. Construct geometry with @ref cheese_style_px,
+ * @ref cheese_style_radii_uniform, @ref cheese_style_radii,
+ * @ref cheese_style_edges_uniform and @ref cheese_style_edges.
  */
 typedef struct {
   cheese_color_t bg_color;
@@ -1175,10 +1219,10 @@ typedef struct {
   cheese_color_t text_color;
   cheese_color_t state_layer_color; // 0 = inherit; overlay for interactions
 
-  cheese_corners_t corner_radius;
+  cheese_style_corners_t corner_radius;
 
-  cheese_edges_t padding;
-  cheese_edges_t margin;
+  cheese_style_edges_t padding;
+  cheese_style_edges_t margin;
 
   u32 font_size;
 

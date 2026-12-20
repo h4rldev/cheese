@@ -95,7 +95,8 @@ int main(void) {
 
   cheese_style_t checkbox_style;
   cheese_style_resolve(&cheese, &checkbox_style, CHEESE_CLASS_CHECKBOX);
-  assert(checkbox_style.corner_radius.top_left == dark.radius_sm &&
+  assert(cheese_style_get_corner_radii(&checkbox_style).top_left ==
+             dark.radius_sm &&
          "the built-in checkbox class is registered");
 
   cheese_style_t input_style;

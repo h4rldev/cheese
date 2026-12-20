@@ -235,7 +235,7 @@ int main(void) {
   reset_records();
   cheese_style_t style = cheese_style_new();
   cheese_style_prop_set_f32(&cheese, &style, cheese.core_props.bg_blur, 12.0f);
-  style.corner_radius = (cheese_corners_t){8.0f, 8.0f, 8.0f, 8.0f};
+  style.corner_radius = cheese_style_radii_uniform(8.0f);
   cheese_draw_bg(&cheese, &style, 4, 5, 100, 50, cheese_color_rgb(1, 2, 3), 0,
                  1.0f);
   assert(g_blur.x == 8.0f && g_blur.y == 10.0f && g_blur.w == 200.0f &&

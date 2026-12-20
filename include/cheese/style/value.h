@@ -37,9 +37,12 @@
 /**
  * @brief Fill a style's unset fields from another style.
  * @details Inherit semantics: a field keeps its own value when it is set and
- * takes @p src's when it is not (`0` color, negative float, `0` font size), and
- * the typed property bag is merged by presence. This is the outer-to-inner
- * merge the scope stack is built from.
+ * takes @p src's when it is not (`0` color, `0` font size, a geometry wrapper
+ * with @c set True, or a property present in the bag). Geometry copies each
+ * component independently where @p src's wrapper is present and @p dest's is
+ * absent, so explicit zero components and partial corners/edges survive. The
+ * typed property bag is merged by presence. This is the outer-to-inner merge
+ * the scope stack is built from.
  *
  * @param arena Arena for any property list the merge has to copy into.
  * @param dest The style to fill in place.
@@ -55,8 +58,10 @@ void cheese_style_merge(arena_t *arena, cheese_style_t *dest,
 /**
  * @brief Copy a style's set fields onto another style.
  * @details The inverse of @ref cheese_style_merge: only @p src's set fields
- * (non-zero color, non-negative float, non-zero font size, and each present
- * property) are written onto @p dest, so @p dest's other fields are untouched.
+ * (non-zero color, non-zero font size, each geometry component whose wrapper
+ * has @c set True, and each present property) are written onto @p dest, so
+ * @p dest's other fields are untouched. An explicit zero geometry component is
+ * set and therefore overwrites @p dest.
  *
  * @param arena Arena for any property list the copy has to allocate.
  * @param dest The style to write onto in place.
@@ -74,12 +79,13 @@ void cheese_style_override(arena_t *arena, cheese_style_t *dest,
  * @details Every value starts as "inherit":
  * - colors (`bg`, `hover`, `pressed`, `disabled`, `focus`, `text`,
  *   `state_layer`): `0`;
- * - `corner_radius`, `padding`, `margin`: inherit (`-1.0f`);
+ * - `corner_radius`, `padding`, `margin`: geometry wrappers with @c set False;
  * - `font_size`: `0`.
  *
- * The property bag starts empty; see @ref cheese_style_set_prop. The core's
- * own properties (border, focus ring) are documented in
- * @ref cheese_core_style_props_t.
+ * The property bag starts empty; see @ref cheese_style_set_prop. A
+ * zero-initialized @ref cheese_style_t is equivalent to this sparse style, so
+ * designated initializers can build styles directly. The core's own properties
+ * (border, focus ring) are documented in @ref cheese_core_style_props_t.
  *
  * @return The default style.
  */
@@ -263,8 +269,8 @@ void cheese_style_set_state_alpha_inherit(cheese_t *cheese,
 
 /**
  * @brief Inherit the corner radius from the style stack.
- * @details Sets every corner to the inherit sentinel, so the enclosing scope's
- * radius shows through again.
+ * @details Clears every corner's presence so the enclosing scope's radius
+ * shows through again.
  *
  * @param style The style to write.
  */
@@ -278,7 +284,8 @@ void cheese_style_set_corner_radius_inherit(cheese_style_t *style);
  * @brief Set one corner radius on all four corners.
  *
  * @param style The style to write.
- * @param radius The radius in logical pixels, or a negative value to inherit.
+ * @param radius The radius in logical pixels; a negative value clears all
+ * four corners to inherit.
  */
 void cheese_style_set_corner_radius_uniform(cheese_style_t *style, f32 radius);
 
@@ -288,6 +295,8 @@ void cheese_style_set_corner_radius_uniform(cheese_style_t *style, f32 radius);
 
 /**
  * @brief Set each corner radius individually.
+ * @details Each non-negative value sets that corner's presence; a negative
+ * value clears that corner's presence to inherit.
  *
  * @param style The style to write.
  * @param top_left The top-left radius in logical pixels.
@@ -295,9 +304,9 @@ void cheese_style_set_corner_radius_uniform(cheese_style_t *style, f32 radius);
  * @param bottom_left The bottom-left radius in logical pixels.
  * @param bottom_right The bottom-right radius in logical pixels.
  */
-void cheese_style_set_corner_radius(cheese_style_t *style, f32 top_left,
-                                    f32 top_right, f32 bottom_left,
-                                    f32 bottom_right);
+void cheese_style_set_corner_radii(cheese_style_t *style, f32 top_left,
+                                   f32 top_right, f32 bottom_left,
+                                   f32 bottom_right);
 
 //
 //
@@ -305,8 +314,8 @@ void cheese_style_set_corner_radius(cheese_style_t *style, f32 top_left,
 
 /**
  * @brief Inherit the padding from the style stack.
- * @details Sets every edge to the inherit sentinel, so the enclosing scope's
- * padding shows through again.
+ * @details Clears every edge's presence so the enclosing scope's padding shows
+ * through again.
  *
  * @param style The style to write.
  */
@@ -320,7 +329,8 @@ void cheese_style_set_padding_inherit(cheese_style_t *style);
  * @brief Set one padding value on all four edges.
  *
  * @param style The style to write.
- * @param padding The padding in logical pixels, or a negative value to inherit.
+ * @param padding The padding in logical pixels; a negative value clears all
+ * four edges to inherit.
  */
 void cheese_style_set_padding_uniform(cheese_style_t *style, f32 padding);
 
@@ -330,6 +340,8 @@ void cheese_style_set_padding_uniform(cheese_style_t *style, f32 padding);
 
 /**
  * @brief Set each padding edge individually.
+ * @details Each non-negative value sets that edge's presence; a negative value
+ * clears that edge's presence to inherit.
  *
  * @param style The style to write.
  * @param padding_left The left edge in logical pixels.
@@ -347,8 +359,8 @@ void cheese_style_set_padding(cheese_style_t *style, f32 padding_left,
 
 /**
  * @brief Inherit the margin from the style stack.
- * @details Sets every edge to the inherit sentinel, so the enclosing scope's
- * margin shows through again.
+ * @details Clears every edge's presence so the enclosing scope's margin shows
+ * through again.
  *
  * @param style The style to write.
  */
@@ -362,7 +374,8 @@ void cheese_style_set_margin_inherit(cheese_style_t *style);
  * @brief Set one margin value on all four edges.
  *
  * @param style The style to write.
- * @param margin The margin in logical pixels, or a negative value to inherit.
+ * @param margin The margin in logical pixels; a negative value clears all four
+ * edges to inherit.
  */
 void cheese_style_set_margin_uniform(cheese_style_t *style, f32 margin);
 
@@ -372,6 +385,8 @@ void cheese_style_set_margin_uniform(cheese_style_t *style, f32 margin);
 
 /**
  * @brief Set each margin edge individually.
+ * @details Each non-negative value sets that edge's presence; a negative value
+ * clears that edge's presence to inherit.
  *
  * @param style The style to write.
  * @param margin_left The left edge in logical pixels.
@@ -913,15 +928,178 @@ b32 cheese_style_get_selectable(const cheese_t *cheese,
 //
 
 /**
- * @brief Get the left padding.
+ * @brief Read the style's core fill opacity.
+ * @details Reads the inherited core property `"opacity"` (F32), falling back
+ * to `1.0f` when absent. An explicit `0` is a real fully transparent value.
+ *
+ * @param cheese The cheese context (for the core property id).
+ * @param style The style to read.
+ *
+ * @return The fill opacity multiplier, default `1.0f`.
+ */
+f32 cheese_style_get_opacity(const cheese_t *cheese,
+                             const cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Mark a logical length as present.
+ * @details Stores @p value with @c set True, so `0` is a real present length.
+ * Named geometry setters treat negative input as inherit instead.
+ *
+ * @param value The length in logical pixels.
+ *
+ * @return The present optional length.
+ */
+cheese_style_len_t cheese_style_px(f32 value);
+
+//
+//
+//
+
+/**
+ * @brief Read an optional logical length with a fallback.
+ * @details Returns the stored value when @c set is True (including zero),
+ * otherwise @p fallback.
+ *
+ * @param value The optional length to read.
+ * @param fallback The value to use when absent.
+ *
+ * @return The present length or @p fallback.
+ */
+f32 cheese_style_len_or(cheese_style_len_t value, f32 fallback);
+
+//
+//
+//
+
+/**
+ * @brief Build present corner radii for all four corners.
+ * @details Sets every corner to @p radius with presence set, so zero is a real
+ * radius.
+ *
+ * @param radius The radius in logical pixels.
+ *
+ * @return Four present corners equal to @p radius.
+ */
+cheese_style_corners_t cheese_style_radii_uniform(f32 radius);
+
+//
+//
+//
+
+/**
+ * @brief Build present corner radii for each corner individually.
+ * @details Every corner is present, so zero is a real radius.
+ *
+ * @param top_left The top-left radius in logical pixels.
+ * @param top_right The top-right radius in logical pixels.
+ * @param bottom_left The bottom-left radius in logical pixels.
+ * @param bottom_right The bottom-right radius in logical pixels.
+ *
+ * @return The four present corners.
+ */
+cheese_style_corners_t cheese_style_radii(f32 top_left, f32 top_right,
+                                          f32 bottom_left, f32 bottom_right);
+
+//
+//
+//
+
+/**
+ * @brief Build present edge lengths for all four edges.
+ * @details Sets every edge to @p value with presence set, so zero is a real
+ * length.
+ *
+ * @param value The edge length in logical pixels.
+ *
+ * @return Four present edges equal to @p value.
+ */
+cheese_style_edges_t cheese_style_edges_uniform(f32 value);
+
+//
+//
+//
+
+/**
+ * @brief Build present edge lengths for each edge individually.
+ * @details Every edge is present, so zero is a real length and the order
+ * matches @ref cheese_edges_t (left, right, top, bottom).
+ *
+ * @param left The left edge in logical pixels.
+ * @param right The right edge in logical pixels.
+ * @param top The top edge in logical pixels.
+ * @param bottom The bottom edge in logical pixels.
+ *
+ * @return The four present edges.
+ */
+cheese_style_edges_t cheese_style_edges(f32 left, f32 right, f32 top,
+                                        f32 bottom);
+
+//
+//
+//
+
+/**
+ * @brief Resolve optional corners to concrete floating-point radii.
+ * @details Each unset component becomes @p fallback; a present zero stays zero.
+ *
+ * @param corners The optional corners to resolve, or null for all fallback.
+ * @param fallback The value for unset components.
+ *
+ * @return Concrete corner radii.
+ */
+cheese_corners_t
+cheese_style_corners_value(const cheese_style_corners_t *corners, f32 fallback);
+
+//
+//
+//
+
+/**
+ * @brief Resolve optional edges to concrete floating-point lengths.
+ * @details Each unset edge becomes @p fallback; a present zero stays zero.
+ *
+ * @param edges The optional edges to resolve, or null for all fallback.
+ * @param fallback The value for unset edges.
+ *
+ * @return Concrete edge lengths in @ref cheese_edges_t order.
+ */
+cheese_edges_t cheese_style_edges_value(const cheese_style_edges_t *edges,
+                                        f32 fallback);
+
+//
+//
+//
+
+/**
+ * @brief Get the style's concrete corner radii.
+ * @details Resolves the optional corner wrappers with a `-1.0f` fallback for
+ * every unset component, the value renderers and clamping code expect. A
+ * present zero stays zero.
  *
  * @param style The style to read.
  *
- * @return The left padding in logical pixels.
+ * @return The concrete corner radii, with `-1.0f` for absent corners.
  */
-static inline f32 cheese_style_get_pad_left(const cheese_style_t *style) {
-  return style->padding.left;
-}
+cheese_corners_t cheese_style_get_corner_radii(const cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Get the left padding.
+ * @details Reads the optional left padding edge, falling back to `-1.0f` when
+ * unset.
+ *
+ * @param style The style to read.
+ *
+ * @return The left padding in logical pixels, or `-1.0f` when unset.
+ */
+f32 cheese_style_get_pad_left(const cheese_style_t *style);
 
 //
 //
@@ -929,14 +1107,14 @@ static inline f32 cheese_style_get_pad_left(const cheese_style_t *style) {
 
 /**
  * @brief Get the bottom padding.
+ * @details Reads the optional bottom padding edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The bottom padding in logical pixels.
+ * @return The bottom padding in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_pad_bottom(const cheese_style_t *style) {
-  return style->padding.bottom;
-}
+f32 cheese_style_get_pad_bottom(const cheese_style_t *style);
 
 //
 //
@@ -944,14 +1122,14 @@ static inline f32 cheese_style_get_pad_bottom(const cheese_style_t *style) {
 
 /**
  * @brief Get the top padding.
+ * @details Reads the optional top padding edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The top padding in logical pixels.
+ * @return The top padding in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_pad_top(const cheese_style_t *style) {
-  return style->padding.top;
-}
+f32 cheese_style_get_pad_top(const cheese_style_t *style);
 
 //
 //
@@ -959,14 +1137,14 @@ static inline f32 cheese_style_get_pad_top(const cheese_style_t *style) {
 
 /**
  * @brief Get the right padding.
+ * @details Reads the optional right padding edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The right padding in logical pixels.
+ * @return The right padding in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_pad_right(const cheese_style_t *style) {
-  return style->padding.right;
-}
+f32 cheese_style_get_pad_right(const cheese_style_t *style);
 
 //
 //
@@ -974,14 +1152,14 @@ static inline f32 cheese_style_get_pad_right(const cheese_style_t *style) {
 
 /**
  * @brief Get the left margin.
+ * @details Reads the optional left margin edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The left margin in logical pixels.
+ * @return The left margin in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_margin_left(const cheese_style_t *style) {
-  return style->margin.left;
-}
+f32 cheese_style_get_margin_left(const cheese_style_t *style);
 
 //
 //
@@ -989,14 +1167,14 @@ static inline f32 cheese_style_get_margin_left(const cheese_style_t *style) {
 
 /**
  * @brief Get the bottom margin.
+ * @details Reads the optional bottom margin edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The bottom margin in logical pixels.
+ * @return The bottom margin in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_margin_bottom(const cheese_style_t *style) {
-  return style->margin.bottom;
-}
+f32 cheese_style_get_margin_bottom(const cheese_style_t *style);
 
 //
 //
@@ -1004,14 +1182,14 @@ static inline f32 cheese_style_get_margin_bottom(const cheese_style_t *style) {
 
 /**
  * @brief Get the top margin.
+ * @details Reads the optional top margin edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The top margin in logical pixels.
+ * @return The top margin in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_margin_top(const cheese_style_t *style) {
-  return style->margin.top;
-}
+f32 cheese_style_get_margin_top(const cheese_style_t *style);
 
 //
 //
@@ -1019,14 +1197,14 @@ static inline f32 cheese_style_get_margin_top(const cheese_style_t *style) {
 
 /**
  * @brief Get the right margin.
+ * @details Reads the optional right margin edge, falling back to `-1.0f` when
+ * unset.
  *
  * @param style The style to read.
  *
- * @return The right margin in logical pixels.
+ * @return The right margin in logical pixels, or `-1.0f` when unset.
  */
-static inline f32 cheese_style_get_margin_right(const cheese_style_t *style) {
-  return style->margin.right;
-}
+f32 cheese_style_get_margin_right(const cheese_style_t *style);
 
 //
 //
@@ -1034,15 +1212,14 @@ static inline f32 cheese_style_get_margin_right(const cheese_style_t *style) {
 
 /**
  * @brief Get the combined top and bottom margin.
+ * @details Resolves the optional top and bottom margin edges with `-1.0f`
+ * fallbacks and adds them.
  *
  * @param style The style to read.
  *
  * @return The vertical margin in logical pixels.
  */
-static inline f32 cheese_style_get_margin_height(const cheese_style_t *style) {
-  return cheese_style_get_margin_top(style) +
-         cheese_style_get_margin_bottom(style);
-}
+f32 cheese_style_get_margin_height(const cheese_style_t *style);
 
 //
 //
@@ -1050,14 +1227,13 @@ static inline f32 cheese_style_get_margin_height(const cheese_style_t *style) {
 
 /**
  * @brief Get the combined left and right margin.
+ * @details Resolves the optional left and right margin edges with `-1.0f`
+ * fallbacks and adds them.
  *
  * @param style The style to read.
  *
  * @return The horizontal margin in logical pixels.
  */
-static inline f32 cheese_style_get_margin_width(const cheese_style_t *style) {
-  return cheese_style_get_margin_left(style) +
-         cheese_style_get_margin_right(style);
-}
+f32 cheese_style_get_margin_width(const cheese_style_t *style);
 
 #endif // !CHEESE_STYLE_VALUE_H

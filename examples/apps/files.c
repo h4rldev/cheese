@@ -225,11 +225,8 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   f32 size_x = right - FILES_MOD_W - FILES_SIZE_W;
   f32 mod_x = right - FILES_MOD_W;
 
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_font_size(&small, 13.0f);
-
-  cheese_style_t name_style = cheese_style_new();
-  cheese_style_set_font_size(&name_style, 15.0f);
+  cheese_style_t small = {.font_size = 13.0f};
+  cheese_style_t name_style = {.font_size = 15.0f};
 
   if (f->renaming == file_index) {
     cstr *key = arena_alloc(cheese->frame_arena, cstr, 32);
@@ -289,8 +286,7 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   f32 x = (f32)row.x, y = (f32)row.y, w = (f32)row.w, h = (f32)row.h;
 
   if (index == 0) {
-    cheese_style_t header = cheese_style_new();
-    cheese_style_set_font_size(&header, 11.0f);
+    cheese_style_t header = {.font_size = 11.0f};
     cheese_style_set_text_letter_spacing(cheese, &header, 1.2f);
     cheese_push_clip(cheese, x, y, w, h);
     string_slice local = HTILS_STR_SLICE("LOCAL");
@@ -325,12 +321,10 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   cstr label[16];
   snprintf(label, sizeof(label), "%u files", count);
 
-  cheese_style_t text = cheese_style_new();
-  cheese_style_set_font_size(&text, 16.0f);
+  cheese_style_t text = {.font_size = 16.0f};
   f32 line_h = cheese_text_line_height(cheese, &text, f->font);
 
-  cheese_style_t caption = cheese_style_new();
-  cheese_style_set_font_size(&caption, 12.0f);
+  cheese_style_t caption = {.font_size = 12.0f};
   f32 caption_h = cheese_text_line_height(cheese, &caption, f->font);
 
   f32 top = y + (h - (line_h + caption_h)) * 0.5f;
@@ -387,8 +381,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 win_w = cheese->layout_stack[0].width;
   f32 win_h = cheese->layout_stack[0].height;
 
-  cheese_style_t page = cheese_style_new();
-  cheese_style_set_bg_color(&page, pal->background);
+  cheese_style_t page = {.bg_color = pal->background};
   cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
                  1.0f);
 
@@ -414,8 +407,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     }
   }
 
-  cheese_style_t side = cheese_style_new();
-  cheese_style_set_bg_color(&side, pal->surface);
+  cheese_style_t side = {.bg_color = pal->surface};
   cheese_draw_bg(cheese, &side, 0.0f, 0.0f, sidebar, win_h, pal->surface, 0,
                  1.0f);
   cheese_draw_rect(cheese, (cheese_corners_t){0}, sidebar - 1.0f, 0.0f, 1.0f,
@@ -424,8 +416,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
                        pal->surface, pal->on_surface, 0.12f)));
 
   f32 pad = 14.0f;
-  cheese_style_t heading = cheese_style_new();
-  cheese_style_set_font_size(&heading, 20);
+  cheese_style_t heading = {.font_size = 20};
   string_slice heading_view = HTILS_STR_SLICE("Files");
   f32 heading_h = cheese_draw_label(cheese, &heading, pad, pad, &heading_view,
                                     f->font, pal->on_surface);
@@ -433,8 +424,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cstr folder_label[24];
   snprintf(folder_label, sizeof(folder_label), "%u folders", FILES_FOLDERS);
 
-  cheese_style_t caption = cheese_style_new();
-  cheese_style_set_font_size(&caption, 12);
+  cheese_style_t caption = {.font_size = 12};
   string_slice folder_view = HTILS_STR_SLICE(folder_label);
   f32 caption_h =
       cheese_draw_label(cheese, &caption, pad, pad + heading_h, &folder_view,
@@ -463,9 +453,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
 
   f32 filter_w = f32_clamp(ew * 0.4f, 220.0f, 320.0f);
   filter_w = htils_min(filter_w, ew * 0.6f);
-
-  cheese_style_t crumb = cheese_style_new();
-  cheese_style_set_font_size(&crumb, 18);
+  cheese_style_t crumb = {.font_size = 18};
 
   cstr path[64];
   snprintf(path, sizeof(path), "Home / %s", files_folder_names[folder]);
@@ -523,8 +511,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 size_x = right - FILES_MOD_W - FILES_SIZE_W;
   f32 mod_x = right - FILES_MOD_W;
 
-  cheese_style_t head = cheese_style_new();
-  cheese_style_set_font_size(&head, 12);
+  cheese_style_t head = {.font_size = 12};
   f32 head_h = cheese_text_line_height(cheese, &head, f->font);
 
   string_slice name_head = HTILS_STR_SLICE("Name");
@@ -576,8 +563,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   }
 
   if (f->vis_count == 0) {
-    cheese_style_t empty = cheese_style_new();
-    cheese_style_set_font_size(&empty, 15);
+    cheese_style_t empty = {.font_size = 15};
     const cstr *text = folder_total == 0 ? "This folder is empty"
                                          : "No files match the filter";
     string_slice empty_view = HTILS_STR_SLICE(text);
@@ -640,8 +626,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     }
   }
 
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_font_size(&small, 13.0f);
+  cheese_style_t small = {.font_size = 13.0f};
   f32 small_h = cheese_text_line_height(cheese, &small, f->font);
   f32 foot_y = list_y + list_h + 6.0f;
 

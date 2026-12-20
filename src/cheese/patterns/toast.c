@@ -133,9 +133,9 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
                  ctx->alpha);
 
   if (ctx->content) {
-    f32 base =
-        cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+    f32 base = cheese_style_get_opacity(cheese, &style);
     cheese_style_t content_style = style;
+
     // Content sits on the panel, so it must not cast the panel's shadow.
     cheese_style_set_shadow_inherit(cheese, &content_style);
     cheese_style_prop_set_f32(cheese, &content_style,

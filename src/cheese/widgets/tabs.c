@@ -119,8 +119,7 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
   cheese_color_t accent = style.focus_color ? style.focus_color : 0xFFFFFFFF;
   cheese_color_t text_color = style.text_color ? style.text_color : 0xFF000000;
 
-  f32 whole =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 whole = cheese_style_get_opacity(cheese, &style);
   f32 selected_alpha =
       cheese_style_prop_get_f32(&style, tabs_prop_selected_opacity, whole);
   f32 bg_alpha =

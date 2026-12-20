@@ -121,7 +121,7 @@ int main(void) {
   cheese_style_t style = cheese_style_new();
   cheese_style_prop_set_f32(&cheese, &style, prop, 12.0f);
   assert(cheese_style_prop_get_f32(&style, prop, 0.0f) == 12.0f);
-  style.corner_radius = (cheese_corners_t){8.0f, 8.0f, 8.0f, 8.0f};
+  style.corner_radius = cheese_style_radii_uniform(8.0f);
 
   reset_counts();
   cheese_draw_bg(&cheese, &style, 4, 5, 100, 50, cheese_color_rgb(1, 2, 3), 0,

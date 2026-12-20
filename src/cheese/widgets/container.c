@@ -117,8 +117,7 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
   f32 pad_top = cheese_style_get_pad_top(&style);
   f32 pad_right = cheese_style_get_pad_right(&style);
 
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, rw, rh, style.bg_color, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, rw, rh);
 
@@ -206,8 +205,7 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
       (cheese_rect_t){(i32)x, (i32)y, (u32)rw, (u32)rh});
 
   cheese_push_scope(cheese, cheese_style_new(), classes);
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, rw, rh, style.bg_color, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, rw, rh);
 

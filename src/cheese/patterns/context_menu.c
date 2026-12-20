@@ -121,8 +121,7 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
     cheese_style_prop_set_color(cheese, &style, cheese->core_props.border_color,
                                 0xFF000000);
 
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h, bg, 0, alpha);
   cheese_draw_border(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h);
 
@@ -148,8 +147,8 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
 
     if (row_hovered) {
       f32 inset = border_w > 0.0f ? border_w : 1.0f;
-      cheese_draw_rect(cheese, style.corner_radius, ctx->x + inset, ry,
-                       ctx->w - inset * 2.0f, ctx->row_h,
+      cheese_draw_rect(cheese, cheese_style_get_corner_radii(&style),
+                       ctx->x + inset, ry, ctx->w - inset * 2.0f, ctx->row_h,
                        cheese_gradient_solid(hover));
     }
 

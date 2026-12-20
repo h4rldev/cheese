@@ -12,6 +12,7 @@
 
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 
@@ -72,9 +73,7 @@ void cheese_splitter(cheese_t *cheese, const cstr *classes,
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_NONE, classes, null);
   cheese_style_apply_state(cheese, &style, draw_state);
 
-  f32 alpha =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
-
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, draw_state, alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);
 

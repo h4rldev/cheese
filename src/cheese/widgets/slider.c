@@ -169,14 +169,13 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
   cheese_color_t thumb =
       cheese_style_prop_get_color(&style, slider_prop_thumb_color, fill);
 
-  f32 whole =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 whole = cheese_style_get_opacity(cheese, &style);
   f32 track_alpha =
       cheese_style_prop_get_f32(&style, slider_prop_track_opacity, whole);
   f32 fill_alpha =
       cheese_style_prop_get_f32(&style, slider_prop_fill_opacity, whole);
 
-  cheese_corners_t thumb_radius = style.corner_radius;
+  cheese_corners_t thumb_radius = cheese_style_get_corner_radii(&style);
   f32 radius =
       cheese_style_prop_get_f32(&style, slider_prop_thumb_radius, -1.0f);
   if (radius >= 0.0f)

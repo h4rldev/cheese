@@ -101,8 +101,7 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
     cheese_style_prop_set_color(cheese, &menu->style,
                                 cheese->core_props.border_color, 0xFF000000);
 
-  f32 panel_alpha =
-      cheese_style_prop_get_f32(&menu->style, cheese->core_props.opacity, 1.0f);
+  f32 panel_alpha = cheese_style_get_opacity(cheese, &menu->style);
   cheese_draw_bg(cheese, &menu->style, menu->x, menu->y, menu->w, panel_h, bg,
                  0, panel_alpha);
 
@@ -129,8 +128,8 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
 
     if (row_hovered) {
       f32 inset = border_w > 0.0f ? border_w : 1.0f;
-      cheese_draw_rect(cheese, menu->style.corner_radius, menu->x + inset, ry,
-                       menu->w - inset * 2.0f, menu->row_h,
+      cheese_draw_rect(cheese, cheese_style_get_corner_radii(&menu->style),
+                       menu->x + inset, ry, menu->w - inset * 2.0f, menu->row_h,
                        cheese_gradient_solid(hover));
     }
 

@@ -185,7 +185,7 @@ static void cheese_draw_fill_impl(cheese_t *cheese, const cheese_style_t *style,
         .y = y,
         .w = w,
         .h = h,
-        .radius = style->corner_radius,
+        .radius = cheese_style_get_corner_radii(style),
         .flat = flat_scaled,
         .gradient = g,
         .style = style,
@@ -199,7 +199,7 @@ static void cheese_draw_fill_impl(cheese_t *cheese, const cheese_style_t *style,
   if (!has_gradient)
     g = cheese_gradient_solid(flat_scaled);
 
-  cheese_draw_rect(cheese, style->corner_radius, x, y, w, h, g);
+  cheese_draw_rect(cheese, cheese_style_get_corner_radii(style), x, y, w, h, g);
 }
 
 //
@@ -477,6 +477,7 @@ static void cheese_draw_border_default(cheese_t *cheese,
       ring->corner_color[0] == 0 && ring->corner_color[1] == 0 &&
       ring->corner_color[2] == 0 && ring->corner_color[3] == 0) {
     f32 s = cheese_draw_scale(cheese);
+
     cheese->renderer->effects.draw_rect_stroke(
         cheese->renderer->userdata, x * s, y * s, w * s, h * s,
         cheese_draw_scale_corners(ring->radius, s), ring->width[0] * s,
@@ -609,9 +610,10 @@ static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
     f32 s = cheese_draw_scale(cheese);
     cheese->renderer->effects.draw_shadow(
         cheese->renderer->userdata, x * s, y * s, w * s, h * s,
-        cheese_draw_scale_corners(style->corner_radius, s),
+        cheese_draw_scale_corners(cheese_style_get_corner_radii(style), s),
         cheese_draw_color_scale_alpha(color, alpha), blur * s, spread * s,
         off_x * s, off_y * s);
+
     return;
   }
 
@@ -627,7 +629,8 @@ static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
 
   for (u32 i = 0; i < layers; i++) {
     f32 pad = spread + blur * (f32)(layers - i) / (f32)layers;
-    cheese_corners_t radius = style->corner_radius;
+    cheese_corners_t radius = cheese_style_get_corner_radii(style);
+
     if (radius.top_left < 0.0f)
       radius.top_left = 0.0f;
     if (radius.top_right < 0.0f)
@@ -636,6 +639,7 @@ static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
       radius.bottom_left = 0.0f;
     if (radius.bottom_right < 0.0f)
       radius.bottom_right = 0.0f;
+
     radius.top_left += pad;
     radius.top_right += pad;
     radius.bottom_left += pad;
@@ -918,7 +922,8 @@ void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
       cheese_transform_aabb(cheese->transform, x, y, w, h, &bx, &by, &bw, &bh);
       cheese->renderer->effects.backdrop_blur(
           cheese->renderer->userdata, bx * s, by * s, bw * s, bh * s,
-          cheese_draw_scale_corners(style->corner_radius, s), blur * s);
+          cheese_draw_scale_corners(cheese_style_get_corner_radii(style), s),
+          blur * s);
     }
   }
 
@@ -950,7 +955,8 @@ u32 cheese_border_ring_resolve(cheese_t *cheese, const cheese_style_t *style,
     sides = CHEESE_SIDE_ALL;
 
   *out = (cheese_border_ring_t){0};
-  out->radius = style->corner_radius;
+  out->radius = cheese_style_get_corner_radii(style);
+
   for (u32 i = 0; i < 4; i++) {
     out->width[i] = cheese_style_prop_get_f32(
         style, cheese->core_props.border_side_width[i], def_w);
@@ -958,6 +964,7 @@ u32 cheese_border_ring_resolve(cheese_t *cheese, const cheese_style_t *style,
         style, cheese->core_props.border_side_color[i], def_c);
     out->corner_color[i] = cheese_style_prop_get_color(
         style, cheese->core_props.border_corner_color[i], 0);
+
     if (out->width[i] <= 0.0f)
       sides &= ~(1u << i);
   }
@@ -1187,12 +1194,15 @@ void cheese_draw_focus_ring(cheese_t *cheese, const cheese_style_t *style,
     ring.width[i] = width;
     ring.color[i] = color;
   }
+
+  cheese_corners_t focus_radius = cheese_style_get_corner_radii(style);
   ring.radius = (cheese_corners_t){
-      htils_max(0.0f, style->corner_radius.top_left + off),
-      htils_max(0.0f, style->corner_radius.top_right + off),
-      htils_max(0.0f, style->corner_radius.bottom_left + off),
-      htils_max(0.0f, style->corner_radius.bottom_right + off),
+      htils_max(0.0f, focus_radius.top_left + off),
+      htils_max(0.0f, focus_radius.top_right + off),
+      htils_max(0.0f, focus_radius.bottom_left + off),
+      htils_max(0.0f, focus_radius.bottom_right + off),
   };
+
   ring.sides = CHEESE_SIDE_ALL;
 
   x -= off;

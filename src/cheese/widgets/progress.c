@@ -13,6 +13,7 @@
 
 #include <cheese/style/prop.h>
 #include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
@@ -82,8 +83,7 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
   if (fill_color == 0)
     fill_color = cheese_color_rgba(255, 255, 255, 255);
 
-  f32 whole =
-      cheese_style_prop_get_f32(&style, cheese->core_props.opacity, 1.0f);
+  f32 whole = cheese_style_get_opacity(cheese, &style);
   f32 track_alpha =
       cheese_style_prop_get_f32(&style, progress_prop_track_opacity, whole);
   f32 fill_alpha =

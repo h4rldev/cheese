@@ -161,8 +161,8 @@ b32 cheese_checkbox(cheese_t *cheese, const cstr *classes,
   if (box_color == 0)
     box_color = cheese_color_rgba(255, 255, 255, 255);
 
-  cheese_draw_rect(cheese, style.corner_radius, x, y, box, box,
-                   cheese_gradient_solid(box_color));
+  cheese_draw_rect(cheese, cheese_style_get_corner_radii(&style), x, y, box,
+                   box, cheese_gradient_solid(box_color));
   cheese_draw_border(cheese, &style, x, y, box, box);
 
   if (result) {
