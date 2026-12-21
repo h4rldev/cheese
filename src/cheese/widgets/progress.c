@@ -60,17 +60,6 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_PROGRESS_BAR, classes,
                               null);
-
-  f32 progress = cheese_value_f32(value);
-  progress = htils_min(1.0f, htils_max(0.0f, progress));
-
-  const cstr *value_str =
-      cheese_semantics_format(cheese, "%d%%", (i32)(progress * 100.0f + 0.5f));
-
-  cheese_semantics_emit(cheese, semantics, CHEESE_ROLE_PROGRESS_BAR, null,
-                        value_str, 0,
-                        (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
-
   cheese_progress_props(cheese);
 
   cheese_color_t track_color = cheese_style_prop_get_color(
@@ -88,6 +77,16 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
       cheese_style_prop_get_f32(&style, progress_prop_track_opacity, whole);
   f32 fill_alpha =
       cheese_style_prop_get_f32(&style, progress_prop_fill_opacity, whole);
+
+  f32 progress = cheese_value_f32(value);
+  progress = htils_min(1.0f, htils_max(0.0f, progress));
+
+  const cstr *value_str =
+      cheese_semantics_format(cheese, "%d%%", (i32)(progress * 100.0f + 0.5f));
+
+  cheese_semantics_emit(cheese, semantics, CHEESE_ROLE_PROGRESS_BAR, null,
+                        value_str, 0,
+                        (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
 
   cheese_draw_bg(cheese, &style, x, y, w, h, track_color, 0, track_alpha);
 

@@ -75,6 +75,81 @@ int main(void) {
   clamped.max = 50.0f;
   assert(cheese_size_resolve(clamped, 200.0f, 0.0f) == 50.0f && "max clamps");
 
+  cheese_layout_t preset_row = cheese_layout_row(7.0f);
+  assert(preset_row.horizontal && preset_row.spacing == 7.0f &&
+         preset_row.cross_mode == CHEESE_SIZE_FIT &&
+         "row preset sets horizontal flow and spacing");
+  cheese_layout_t preset_col = cheese_layout_column(9.0f);
+  assert(!preset_col.horizontal && preset_col.spacing == 9.0f &&
+         preset_col.cross_mode == CHEESE_SIZE_FIT &&
+         "column preset sets vertical flow and spacing");
+  cheese_layout_t preset_row_fill = cheese_layout_row_fill(5.0f);
+  assert(preset_row_fill.horizontal && preset_row_fill.spacing == 5.0f &&
+         preset_row_fill.cross_mode == CHEESE_SIZE_FILL &&
+         preset_row_fill.cross_size == 0.0f &&
+         "row fill preset fills the cross axis");
+  cheese_layout_t preset_col_fill = cheese_layout_column_fill(6.0f);
+  assert(!preset_col_fill.horizontal && preset_col_fill.spacing == 6.0f &&
+         preset_col_fill.cross_mode == CHEESE_SIZE_FILL &&
+         preset_col_fill.cross_size == 0.0f &&
+         "column fill preset fills the cross axis");
+
+  cheese_layout_t source = cheese_layout_default();
+  source.x = 10.0f;
+  source.y = 20.0f;
+  source.width = 300.0f;
+  source.height = 120.0f;
+  source.origin_x = 10.0f;
+  source.origin_y = 20.0f;
+  source.container_w = 300.0f;
+  source.container_h = 120.0f;
+  source.align_x = CHEESE_ALIGN_CENTER;
+  source.align_y = CHEESE_ALIGN_END;
+  source.wrap = true;
+  source.columns = 2;
+  source.anchor = CHEESE_ANCHOR_BOTTOM_RIGHT;
+  source.anchor_dx = 3.0f;
+  source.anchor_dy = 4.0f;
+
+  cheese_layout_t derived_row = cheese_layout_row_from(&source, 8.0f);
+  assert(derived_row.horizontal && derived_row.spacing == 8.0f &&
+         derived_row.cross_mode == CHEESE_SIZE_FIT &&
+         derived_row.cross_size == 0.0f && "row derivation resets flow fields");
+  assert(derived_row.x == 10.0f && derived_row.y == 20.0f &&
+         derived_row.width == 300.0f && derived_row.height == 120.0f &&
+         derived_row.origin_x == 10.0f && derived_row.origin_y == 20.0f &&
+         derived_row.container_w == 300.0f &&
+         derived_row.container_h == 120.0f &&
+         derived_row.align_x == CHEESE_ALIGN_CENTER &&
+         derived_row.align_y == CHEESE_ALIGN_END && derived_row.wrap &&
+         derived_row.columns == 2 &&
+         derived_row.anchor == CHEESE_ANCHOR_BOTTOM_RIGHT &&
+         derived_row.anchor_dx == 3.0f && derived_row.anchor_dy == 4.0f &&
+         "row derivation preserves the box, origin, and settings");
+
+  cheese_layout_t derived_col = cheese_layout_column_from(&source, 11.0f);
+  assert(!derived_col.horizontal && derived_col.spacing == 11.0f &&
+         derived_col.cross_mode == CHEESE_SIZE_FIT &&
+         derived_col.cross_size == 0.0f && derived_col.x == 10.0f &&
+         derived_col.width == 300.0f &&
+         "column derivation preserves the box and resets flow fields");
+
+  cheese_layout_t null_base = cheese_layout_row_from(null, 13.0f);
+  assert(null_base.horizontal && null_base.spacing == 13.0f &&
+         null_base.width == 0.0f && "a null base starts from defaults");
+
+  cheese_layout_t overridden = preset_row_fill;
+  overridden.horizontal = false;
+  overridden.spacing = 2.0f;
+  overridden.cross_mode = CHEESE_SIZE_FIXED;
+  overridden.cross_size = 25.0f;
+  cheese_layout_set_align_y(&overridden, CHEESE_ALIGN_CENTER);
+  assert(!overridden.horizontal && overridden.spacing == 2.0f &&
+         overridden.cross_mode == CHEESE_SIZE_FIXED &&
+         overridden.cross_size == 25.0f &&
+         overridden.align_y == CHEESE_ALIGN_CENTER &&
+         "preset fields remain explicit and overridable");
+
   cheese_layout_t row = cheese_layout_default();
   row.x = 0.0f;
   row.y = 0.0f;

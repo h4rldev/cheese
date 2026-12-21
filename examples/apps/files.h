@@ -52,6 +52,26 @@ typedef struct {
 //
 //
 
+/** @brief Named styles for the files app, refreshed once per frame. */
+typedef struct {
+  cheese_style_t page;         /**< Window background. */
+  cheese_style_t side;         /**< Sidebar surface. */
+  cheese_style_t heading;      /**< Sidebar heading. */
+  cheese_style_t crumb;        /**< Folder path breadcrumb. */
+  cheese_style_t caption;      /**< Counts and table headers. */
+  cheese_style_t section;      /**< Folder list section header. */
+  cheese_style_t small;        /**< Row metadata and footer text. */
+  cheese_style_t file_name;    /**< File row name. */
+  cheese_style_t folder_name;  /**< Folder row name. */
+  cheese_style_t empty;        /**< Empty folder message. */
+  cheese_style_t row_selected; /**< Selected row fill. */
+  cheese_style_t row_hover;    /**< Hovered row fill. */
+} example_files_styles_t;
+
+//
+//
+//
+
 /** @brief Persistent browser state (caller-owned, one per example). */
 typedef struct {
   cheese_font_t *font;             /**< The font the app draws with. */
@@ -74,6 +94,7 @@ typedef struct {
   i32 renaming;                     /**< File with an inline rename field. */
   b32 rename_focus; /**< Focus the inline rename field on its next draw. */
   cstr status[80];  /**< The last action, in the footer. */
+  example_files_styles_t styles; /**< App-local style table. */
 } example_files_t;
 
 //

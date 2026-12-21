@@ -193,13 +193,12 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   cheese_color_t title_fg =
       pal ? pal->on_primary : cheese_color_rgba(255, 255, 255, 255);
 
-  cheese_draw_rect(cheese, (cheese_corners_t){4.0f, 4.0f, 4.0f, 4.0f}, px, py,
-                   w, h, cheese_gradient_solid(panel));
+  cheese_draw_rect_solid(cheese, (cheese_corners_t){4.0f, 4.0f, 4.0f, 4.0f}, px,
+                         py, w, h, panel);
 
   f32 title_y = py + pad_y;
-  cheese_draw_rect(cheese, (cheese_corners_t){4.0f, 4.0f, 4.0f, 4.0f},
-                   px + pad_x, title_y, title_box_w, title_h,
-                   cheese_gradient_solid(title_bg));
+  cheese_draw_rect_solid(cheese, (cheese_corners_t){4.0f, 4.0f, 4.0f, 4.0f},
+                         px + pad_x, title_y, title_box_w, title_h, title_bg);
   cheese_draw_text(cheese, px + pad_x + title_pad_x,
                    title_y + title_pad_y + asc, title, font, title_fg, 1.0f);
 

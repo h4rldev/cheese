@@ -35,27 +35,17 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
     return 0;
   }
 
-  cheese_widget_t scope;
+  cheese_widget_t scope = {0};
   cheese_widget_begin(cheese, semantics, CHEESE_ROLE_BUTTON, x, y, w, h,
                       &scope);
 
-  u32 state = scope.state;
-  if (scope.pressed)
-    state |= CHEESE_STATE_PRESSED;
-
   cheese_style_t style;
-  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_BUTTON, classes,
-                              null);
-  cheese_style_apply_state(cheese, &style, state);
+  u32 state = cheese_widget_style(cheese, &scope, CHEESE_ROLE_BUTTON, classes,
+                                  0, &style);
   cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
       &style, cheese->core_props.text_align, CHEESE_ALIGN_CENTER);
 
-  if (scope.hovered) {
-    i32 cursor = cheese_style_get_cursor(cheese, &style);
-    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
-                                              : CHEESE_CURSOR_POINTER);
-  }
-
+  cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
   if (text_color == 0)
     text_color = style.text_color;
 
@@ -77,13 +67,12 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
   if (cheese_widget_activated(cheese, &scope))
     result |= CHEESE_BUTTON_CLICK_LEFT;
 
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
-  cheese_draw_bg(cheese, &style, x, y, w, h, draw_bg, state, alpha);
-  cheese_draw_border(cheese, &style, x, y, w, h);
+  cheese_widget_draw_bg(cheese, &scope, &style, draw_bg, state);
+  cheese_widget_draw_border(cheese, &scope, &style);
 
   const cstr *label_cstr = cheese_value_str(label);
-  cheese_widget_emit(cheese, semantics, CHEESE_ROLE_BUTTON, label_cstr, null,
-                     state, &scope);
+  cheese_widget_emit(cheese, semantics, CHEESE_ROLE_BUTTON, label_cstr, null, 0,
+                     &scope);
 
   if (label_cstr[0] != '\0' && font) {
     string_slice label_view = HTILS_STR_SLICE(label_cstr);
@@ -111,9 +100,7 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
                      1.0f);
   }
 
-  if (scope.focused)
-    cheese_draw_focus_ring(cheese, &style, x, y, w, h);
-
+  cheese_widget_draw_focus_ring(cheese, &scope, &style);
   return result;
 }
 

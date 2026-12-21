@@ -21,6 +21,21 @@
 #define CLICKER_BASE_COST 10.0f
 /** @brief Points per second each autoclicker earns. */
 #define CLICKER_AUTO_RATE 0.25f
+/** @brief Style class for secondary clicker buttons. */
+#define CLICKER_CLASS_MUTED "clicker-muted"
+
+//
+//
+//
+
+/** @brief Named styles for the clicker app, refreshed once per frame. */
+typedef struct {
+  cheese_style_t page;    /**< Window background. */
+  cheese_style_t heading; /**< Title text. */
+  cheese_style_t score;   /**< Score text and glyph hook. */
+  cheese_style_t small;   /**< Click rate caption. */
+  cheese_style_t muted;   /**< Secondary button class. */
+} example_clicker_styles_t;
 
 //
 //
@@ -32,9 +47,10 @@ typedef struct {
   cheese_state_t *clicks;
   cheese_state_t *score;
   cheese_state_t *autos;
-  cheese_anim_state_t anims; /**< Caller-owned channels; `"click/press"`
-                                squashes the click surface and lifts the score
-                                glyphs. */
+  cheese_anim_state_t anims;       /**< Caller-owned channels; `"click/press"`
+                                      squashes the click surface and lifts the score
+                                      glyphs. */
+  example_clicker_styles_t styles; /**< App-local style table. */
 } example_clicker_t;
 
 //

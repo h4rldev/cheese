@@ -39,6 +39,26 @@ void cheese_draw_rect(cheese_t *cheese, cheese_corners_t radius, f32 x, f32 y,
 //
 
 /**
+ * @brief Draw a rounded rectangle filled with one solid color.
+ * @details Convenience over @ref cheese_draw_rect with all four corners set to
+ * @p color. The call still goes through the draw filter as one rect primitive
+ * and reaches the same renderer path, so hooks and backend fallbacks behave
+ * identically. Use @ref cheese_draw_rect directly for gradients or per-corner
+ * colors.
+ *
+ * @param cheese The cheese context.
+ * @param radius Per-corner radius.
+ * @param x,y,w,h The rect.
+ * @param color The solid fill color.
+ */
+void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
+                            f32 y, f32 w, f32 h, cheese_color_t color);
+
+//
+//
+//
+
+/**
  * @brief Fill a rect with a style's background, gradient-aware.
  * @details Uses the `"bg/gradient"` property (see @ref
  * cheese_core_style_props_t) when present, tinting each of its four corners by

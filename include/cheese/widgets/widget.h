@@ -31,6 +31,106 @@ void cheese_widget_begin(cheese_t *cheese, cheese_semantics_t semantics,
 //
 
 /**
+ * @brief Resolve a widget's style and apply its interaction state.
+ * @details Resolves @p role and @p classes through the style scope stack, ORs
+ * @p extra_state onto @c w->state, then applies that state through
+ * @ref cheese_style_apply_state. Equivalent to
+ * @ref cheese_style_resolve_scoped followed by @ref cheese_style_apply_state,
+ * with the effective state returned so callers pass the same bits to
+ * @ref cheese_widget_draw_bg, semantics and hooks. Leaf-only bits such as
+ * @ref CHEESE_STATE_DISABLED or @ref CHEESE_STATE_CHECKED can be supplied in
+ * @p extra_state without changing the raw scope fields.
+ *
+ * @param cheese The cheese context.
+ * @param w The scope from @ref cheese_widget_begin.
+ * @param role The widget's role.
+ * @param classes Extra classes, or null.
+ * @param extra_state Additional @c CHEESE_STATE_* bits, or `0`.
+ * @param out Receives the resolved, state-applied style.
+ *
+ * @return The effective state (`w->state | extra_state`).
+ */
+u32 cheese_widget_style(cheese_t *cheese, const cheese_widget_t *w,
+                        cheese_role_t role, const cstr *classes,
+                        u32 extra_state, cheese_style_t *out);
+
+//
+//
+//
+
+/**
+ * @brief Request the widget's cursor while hovered.
+ * @details A no-op unless @c w->hovered. Requests the resolved style cursor
+ * when set, otherwise @p fallback; @p style may be null to always use the
+ * fallback.
+ *
+ * @param cheese The cheese context.
+ * @param w The scope from @ref cheese_widget_begin.
+ * @param style The resolved style, or null.
+ * @param fallback The cursor to request when the style leaves it unset.
+ */
+void cheese_widget_cursor(cheese_t *cheese, const cheese_widget_t *w,
+                          const cheese_style_t *style,
+                          cheese_cursor_t fallback);
+
+//
+//
+//
+
+/**
+ * @brief Fill a widget's box with its resolved state-tinted background.
+ * @details Draws through @ref cheese_draw_bg with the style's resolved opacity,
+ * so `"bg/paint"`, gradients, blur and draw filters stay in effect. @p flat is
+ * the flat fallback color, with `0` (or the resolved @c bg_color) passed the
+ * same way as @ref cheese_draw_bg expects.
+ *
+ * @param cheese The cheese context.
+ * @param w The scope whose rect is filled.
+ * @param style The resolved style.
+ * @param flat The plain fill color when no paint or gradient replaces it.
+ * @param state The effective interaction-state bits.
+ */
+void cheese_widget_draw_bg(cheese_t *cheese, const cheese_widget_t *w,
+                           const cheese_style_t *style, cheese_color_t flat,
+                           u32 state);
+
+//
+//
+//
+
+/**
+ * @brief Stroke a widget's border from its resolved style.
+ * @details Draws through @ref cheese_draw_border on the scope rect, keeping
+ * `"border/painter"`, dash settings and per-side properties in effect.
+ *
+ * @param cheese The cheese context.
+ * @param w The scope whose rect is bordered.
+ * @param style The resolved style.
+ */
+void cheese_widget_draw_border(cheese_t *cheese, const cheese_widget_t *w,
+                               const cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Draw the widget's focus ring while it is focused.
+ * @details A no-op unless @c w->focused. Draws through
+ * @ref cheese_draw_focus_ring on the scope rect.
+ *
+ * @param cheese The cheese context.
+ * @param w The scope whose focus is drawn.
+ * @param style The resolved style.
+ */
+void cheese_widget_draw_focus_ring(cheese_t *cheese, const cheese_widget_t *w,
+                                   const cheese_style_t *style);
+
+//
+//
+//
+
+/**
  * @brief Whether the scope was activated this frame.
  * @details The single activation path: a left click while hovered, or
  * Enter/Space while focused.

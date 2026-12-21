@@ -166,6 +166,11 @@ static u32 cheese_mods(bread_window_t *window) {
 //
 
 static cheese_key_t cheese_key_from_bread(bread_key_t key) {
+  if (key >= BREAD_KEY_A && key <= BREAD_KEY_Z)
+    return (cheese_key_t)(CHEESE_KEY_A + (key - BREAD_KEY_A));
+  if (key >= BREAD_KEY_0 && key <= BREAD_KEY_9)
+    return (cheese_key_t)(CHEESE_KEY_0 + (key - BREAD_KEY_0));
+
   switch (key) {
   case BREAD_KEY_TAB:
     return CHEESE_KEY_TAB;

@@ -71,27 +71,34 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
 
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_TAB, classes, null);
-
   cheese_tabs_props(cheese);
-  f32 line_height = cheese_text_line_height(cheese, &style, font);
 
+  f32 line_height = cheese_text_line_height(cheese, &style, font);
   cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
       &style, cheese->core_props.text_align, CHEESE_ALIGN_CENTER);
-
   f32 min_width =
       cheese_style_prop_get_f32(&style, tabs_prop_tab_min_width, 24.0f);
   if (min_width < 0.0f)
     min_width = 0.0f;
+  f32 pad_x = cheese_style_get_pad_left(&style) >= 0.0f
+                  ? cheese_style_get_pad_left(&style)
+                  : 12.0f;
+
+  cheese_color_t bg = style.bg_color;
+  cheese_color_t hover = style.hover_color ? style.hover_color : 0x403B82F6;
+  cheese_color_t accent = style.focus_color ? style.focus_color : 0xFFFFFFFF;
+  cheese_color_t text_color = style.text_color ? style.text_color : 0xFF000000;
+  f32 whole = cheese_style_get_opacity(cheese, &style);
+  f32 selected_alpha =
+      cheese_style_prop_get_f32(&style, tabs_prop_selected_opacity, whole);
+  f32 bg_alpha =
+      cheese_style_prop_get_f32(&style, tabs_prop_background_opacity, whole);
 
   i32 sel = cheese_value_i32(selected);
   if (sel < 0)
     sel = 0;
   if ((u32)sel >= count)
     sel = (i32)count - 1;
-
-  f32 pad_x = cheese_style_get_pad_left(&style) >= 0.0f
-                  ? cheese_style_get_pad_left(&style)
-                  : 12.0f;
 
   f32 *tab_w = arena_alloc(cheese->frame_arena, f32, count);
   f32 total = 0.0f;
@@ -114,17 +121,6 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
       tab_w[i] += extra;
   }
 
-  cheese_color_t bg = style.bg_color;
-  cheese_color_t hover = style.hover_color ? style.hover_color : 0x403B82F6;
-  cheese_color_t accent = style.focus_color ? style.focus_color : 0xFFFFFFFF;
-  cheese_color_t text_color = style.text_color ? style.text_color : 0xFF000000;
-
-  f32 whole = cheese_style_get_opacity(cheese, &style);
-  f32 selected_alpha =
-      cheese_style_prop_get_f32(&style, tabs_prop_selected_opacity, whole);
-  f32 bg_alpha =
-      cheese_style_prop_get_f32(&style, tabs_prop_background_opacity, whole);
-
   f32 tx = x;
   f32 indicator_x = 0.0f;
   f32 indicator_w = 0.0f;
@@ -133,16 +129,10 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
     b32 is_sel = (i32)i == sel;
 
     cheese_semantics_t tab_sem = {.key = label};
-
     cheese_widget_t scope;
     cheese_widget_begin(cheese, tab_sem, CHEESE_ROLE_TAB, tx, y, tab_w[i], h,
                         &scope);
-
-    if (scope.hovered) {
-      i32 cursor = cheese_style_get_cursor(cheese, &style);
-      cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
-                                                : CHEESE_CURSOR_POINTER);
-    }
+    cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
 
     if (is_sel || scope.hovered)
       cheese_draw_fill(cheese, &style, tx, y, tab_w[i], h, hover,
@@ -175,9 +165,7 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
       cheese_value_set_i32(selected, sel);
     }
 
-    if (scope.focused)
-      cheese_draw_focus_ring(cheese, &style, tx, y, tab_w[i], h);
-
+    cheese_widget_draw_focus_ring(cheese, &scope, &style);
     tx += tab_w[i];
   }
 
@@ -185,12 +173,12 @@ i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
       cheese_style_prop_get_f32(&style, tabs_prop_indicator_height, 2.0f);
   if (indicator_h < 0.0f)
     indicator_h = 0.0f;
+
   cheese_color_t indicator_color =
       cheese_style_prop_get_color(&style, tabs_prop_indicator_color, accent);
-  cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, indicator_x,
-                   y + h - indicator_h, indicator_w, indicator_h,
-                   cheese_gradient_solid(indicator_color));
-
+  cheese_draw_rect_solid(cheese, (cheese_corners_t){0, 0, 0, 0}, indicator_x,
+                         y + h - indicator_h, indicator_w, indicator_h,
+                         indicator_color);
   return sel;
 }
 
@@ -198,7 +186,6 @@ i32 cheese_tab_bar_auto(cheese_t *cheese, const cstr *classes,
                         cheese_semantics_t semantics, cheese_value_t selected,
                         const cstr *const *labels, u32 count,
                         cheese_font_t *font) {
-
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_TAB, classes, null);
 

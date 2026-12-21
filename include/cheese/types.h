@@ -1751,8 +1751,9 @@ typedef struct {
  * @details Identity, bounds and the per-frame interaction facts a widget
  * computes before drawing, so hover/focus/press handling lives in one place and
  * leaves read it instead of re-deriving it. @c state holds the base
- * @c CHEESE_STATE_HOVERED / @c CHEESE_STATE_FOCUSED bits; a leaf ORs in the
- * rest (e.g. @c CHEESE_STATE_CHECKED).
+ * @c CHEESE_STATE_HOVERED / @c CHEESE_STATE_FOCUSED bits and
+ * @c CHEESE_STATE_PRESSED when @c pressed or @c active is true; a leaf ORs in
+ * the rest (e.g. @c CHEESE_STATE_CHECKED).
  */
 typedef struct {
   u64 id;
@@ -1761,7 +1762,7 @@ typedef struct {
   b32 focused;
   b32 pressed; // hovered with the primary button down
   b32 active;  // the pointer is captured by this widget
-  u32 state;   // CHEESE_STATE_HOVERED | CHEESE_STATE_FOCUSED
+  u32 state;   // CHEESE_STATE_HOVERED | FOCUSED | PRESSED
 } cheese_widget_t;
 
 //
@@ -1772,8 +1773,11 @@ typedef struct {
  * @brief A consumer-readable snapshot of the most recent widget scope.
  * @details Published by @ref cheese_widget_begin so paint callbacks, glyph
  * effects and other draw-level hooks can react to the widget currently being
- * drawn without the widget handing them its internals. Read it with @ref
- * cheese_interaction. A zeroed value means no widget has begun yet this frame.
+ * drawn without the widget handing them its internals. @c state carries the
+ * base @c CHEESE_STATE_HOVERED / @c CHEESE_STATE_FOCUSED bits and
+ * @c CHEESE_STATE_PRESSED when @c pressed or @c held is true. Read it with
+ * @ref cheese_interaction. A zeroed value means no widget has begun yet this
+ * frame.
  */
 typedef struct {
   u64 id;             /**< Stable widget identity for this frame. */
@@ -1783,7 +1787,8 @@ typedef struct {
   b32 pressed;        /**< Hovered with the primary button down. */
   b32 held;           /**< The widget captures the pointer. */
   cheese_role_t role; /**< The widget's default role. */
-  u32 state;          /**< Base CHEESE_STATE_* bits */
+  u32 state; /**< Base CHEESE_STATE_* bits, including PRESSED when pressed or
+                held. */
 } cheese_interaction_t;
 
 //

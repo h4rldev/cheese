@@ -232,6 +232,8 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
   if (min_width < 0.0f)
     min_width = 0.0f;
 
+  cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
+
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
 
@@ -287,8 +289,6 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     state->dragging = false;
   }
 
-  cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
-
   cheese_draw_bg(cheese, &style, x, y, w, h, bg, 0, alpha);
   cheese_push_clip_rounded(cheese, x, y, w, h,
                            cheese_style_get_corner_radii(&style));
@@ -314,21 +314,14 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
       cheese_widget_begin(cheese, (cheese_semantics_t){.name = label},
                           CHEESE_ROLE_BUTTON, cx, y, cw, h, &scope);
 
-      if (scope.hovered) {
-        i32 cursor = cheese_style_get_cursor(cheese, &cell_style);
-        cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
-                                                  : CHEESE_CURSOR_POINTER);
-      }
+      cheese_widget_cursor(cheese, &scope, &cell_style, CHEESE_CURSOR_POINTER);
 
       cell_state = scope.state;
-      if (scope.pressed)
-        cell_state |= CHEESE_STATE_PRESSED;
-
       cheese_style_apply_state(cheese, &cell_style, cell_state);
 
-      if (scope.hovered || scope.pressed)
-        cheese_draw_bg(cheese, &cell_style, cx, y, cw, h, cell_style.bg_color,
-                       cell_state, alpha);
+      if (cell_state & (CHEESE_STATE_HOVERED | CHEESE_STATE_PRESSED))
+        cheese_widget_draw_bg(cheese, &scope, &cell_style, cell_style.bg_color,
+                              cell_state);
 
       if (cheese_widget_activated(cheese, &scope) && !resizing_press)
         picked = (i32)i;
@@ -337,7 +330,7 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
         cheese_style_set_selectable(cheese, &cell_style, false);
 
       cheese_widget_emit(cheese, (cheese_semantics_t){.name = label},
-                         CHEESE_ROLE_BUTTON, label, null, cell_state, &scope);
+                         CHEESE_ROLE_BUTTON, label, null, 0, &scope);
     } else {
       cheese_semantics_emit(cheese, (cheese_semantics_t){.name = label},
                             CHEESE_ROLE_LABEL, label, null, 0,
@@ -353,8 +346,8 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
                         cell_align, CHEESE_ALIGN_CENTER);
     }
 
-    if (pressable && scope.focused)
-      cheese_draw_focus_ring(cheese, &cell_style, cx, y, cw, h);
+    if (pressable)
+      cheese_widget_draw_focus_ring(cheese, &scope, &cell_style);
   }
 
   if (widths)

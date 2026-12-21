@@ -35,6 +35,27 @@
 //
 //
 
+/** @brief Named styles for the settings app, refreshed once per frame. */
+typedef struct {
+  cheese_style_t page;        /**< Window background. */
+  cheese_style_t label;       /**< Form row labels. */
+  cheese_style_t heading;     /**< Page heading. */
+  cheese_style_t caption;     /**< Page caption and readouts. */
+  cheese_style_t section;     /**< Section heading. */
+  cheese_style_t modal_title; /**< Confirmation modal title. */
+  cheese_style_t modal_body;  /**< Confirmation modal body. */
+  cheese_style_t control;     /**< Control font style from the text size. */
+  cheese_style_t row;         /**< Form row surface. */
+  cheese_style_t modal_panel; /**< Confirmation modal surface. */
+  cheese_style_t slider;      /**< Text size slider skin. */
+  cheese_style_t destructive; /**< Destructive button colors. */
+  cheese_style_t scrim;       /**< Modal scrim surface. */
+} example_settings_styles_t;
+
+//
+//
+//
+
 /** @brief Persistent settings state (caller-owned, one per example). */
 typedef struct {
   cheese_font_t *font;           /**< The font the app draws with. */
@@ -45,6 +66,7 @@ typedef struct {
   cheese_anim_palette_t palette; /**< The dark/light crossfade state. */
   cheese_popup_t theme_popup;    /**< The theme dropdown's open state. */
   cheese_popup_t confirm;        /**< The reset confirmation modal. */
+  example_settings_styles_t styles; /**< App-local style table. */
 } example_settings_t;
 
 //

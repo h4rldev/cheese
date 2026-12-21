@@ -361,6 +361,23 @@ int main(void) {
   {
     cheese_style_t style = cheese_style_new();
     begin(&cheese, arena, 1.0f);
+    cheese_style_set_draw_filter(&cheese, &style, filter, null);
+    cheese_push_style(&cheese, style);
+    cheese_draw_rect_solid(&cheese, (cheese_corners_t){3.0f, 0, 0, 0}, 10.0f,
+                           20.0f, 30.0f, 40.0f, 0xFF445566);
+    cheese_pop_style(&cheese);
+    cheese_end(&cheese);
+    assert(g_calls == 1 && g_kind == CHEESE_PRIMITIVE_RECT &&
+           g_seen_color == 0xFF445566 && g_seen_x == 10.0f &&
+           "the solid helper reaches the draw filter as a rect");
+    assert(g_gradients == 1 && g_gradient_x == 12.0f &&
+           g_gradient_top_left == 0xFF00FF00 &&
+           "a filtered solid helper mutation reaches the renderer");
+  }
+
+  {
+    cheese_style_t style = cheese_style_new();
+    begin(&cheese, arena, 1.0f);
     f32 now = cheese.time;
     cheese_style_set_draw_filter(&cheese, &style, filter, null);
     cheese_push_style(&cheese, style);

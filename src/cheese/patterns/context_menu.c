@@ -95,41 +95,36 @@ static b32 context_menu_inside(f32 x, f32 y, f32 rx, f32 ry, f32 rw, f32 rh) {
 static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
   cheese_context_menu_ctx_t *ctx = userdata;
   cheese_style_t style = ctx->style;
-  cheese_push_style(cheese, style);
-
   f32 panel_h = ctx->pad * 2.0f + (f32)ctx->count * ctx->row_h;
-
-  cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
-  cheese_color_t text_color = style.text_color ? style.text_color : 0xFF000000;
-  cheese_color_t hover = style.hover_color ? style.hover_color : 0x403B82F6;
-
-  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
-      &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
-  f32 line_height = cheese_text_line_height(cheese, &style, ctx->font);
 
   f32 border_w =
       cheese_style_prop_get_f32(&style, cheese->core_props.border_width, -1.0f);
   if (border_w < 0.0f) {
     border_w = 1.0f;
-    cheese_style_prop_set_f32(cheese, &style, cheese->core_props.border_width,
-                              border_w);
+    cheese_style_set_border_width(cheese, &style, border_w);
   }
 
   cheese_prop_t border_color;
   if (!cheese_style_prop_get(&style, cheese->core_props.border_color,
                              &border_color))
-    cheese_style_prop_set_color(cheese, &style, cheese->core_props.border_color,
-                                0xFF000000);
+    cheese_style_set_border_color(cheese, &style, 0xFF000000);
 
+  cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
+  cheese_color_t text_color = style.text_color ? style.text_color : 0xFF000000;
+  cheese_color_t hover = style.hover_color ? style.hover_color : 0x403B82F6;
+  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
+      &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
+  f32 line_height = cheese_text_line_height(cheese, &style, ctx->font);
   f32 alpha = cheese_style_get_opacity(cheese, &style);
-  cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h, bg, 0, alpha);
-  cheese_draw_border(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h);
 
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
-
   b32 clicked =
       (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
+
+  cheese_push_style(cheese, style);
+  cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h, bg, 0, alpha);
+  cheese_draw_border(cheese, &style, ctx->x, ctx->y, ctx->w, panel_h);
 
   if (context_menu_inside(mx, my, ctx->x, ctx->y, ctx->w, panel_h)) {
     i32 cursor = cheese_style_get_cursor(cheese, &style);
@@ -147,9 +142,9 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
 
     if (row_hovered) {
       f32 inset = border_w > 0.0f ? border_w : 1.0f;
-      cheese_draw_rect(cheese, cheese_style_get_corner_radii(&style),
-                       ctx->x + inset, ry, ctx->w - inset * 2.0f, ctx->row_h,
-                       cheese_gradient_solid(hover));
+      cheese_draw_rect_solid(cheese, cheese_style_get_corner_radii(&style),
+                             ctx->x + inset, ry, ctx->w - inset * 2.0f,
+                             ctx->row_h, hover);
     }
 
     cheese_semantics_emit(

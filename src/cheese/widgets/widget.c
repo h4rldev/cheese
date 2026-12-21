@@ -4,9 +4,15 @@
 
 #include <cheese/types.h>
 
+#include <cheese/core/init.h>
 #include <cheese/core/input.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/transform.h>
+
+#include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
+
+#include <cheese/render/draw.h>
 
 #include <cheese/widgets/widget.h>
 
@@ -37,6 +43,8 @@ void cheese_widget_begin(cheese_t *cheese, cheese_semantics_t semantics,
     out->state |= CHEESE_STATE_HOVERED;
   if (out->focused)
     out->state |= CHEESE_STATE_FOCUSED;
+  if (out->pressed || out->active)
+    out->state |= CHEESE_STATE_PRESSED;
 
   cheese->interaction = (cheese_interaction_t){
       .id = out->id,
@@ -51,6 +59,55 @@ void cheese_widget_begin(cheese_t *cheese, cheese_semantics_t semantics,
       .role = role,
       .state = out->state,
   };
+}
+
+u32 cheese_widget_style(cheese_t *cheese, const cheese_widget_t *w,
+                        cheese_role_t role, const cstr *classes,
+                        u32 extra_state, cheese_style_t *out) {
+  u32 state = (w ? w->state : 0) | extra_state;
+  if (!cheese || !out)
+    return state;
+
+  cheese_style_resolve_scoped(cheese, out, role, classes, null);
+  cheese_style_apply_state(cheese, out, state);
+  return state;
+}
+
+void cheese_widget_cursor(cheese_t *cheese, const cheese_widget_t *w,
+                          const cheese_style_t *style,
+                          cheese_cursor_t fallback) {
+  if (!cheese || !w || !w->hovered)
+    return;
+
+  i32 cursor = style ? cheese_style_get_cursor(cheese, style) : -1;
+  cheese_cursor_request(cheese,
+                        cursor >= 0 ? (cheese_cursor_t)cursor : fallback);
+}
+
+void cheese_widget_draw_bg(cheese_t *cheese, const cheese_widget_t *w,
+                           const cheese_style_t *style, cheese_color_t flat,
+                           u32 state) {
+  if (!cheese || !w || !style)
+    return;
+
+  f32 alpha = cheese_style_get_opacity(cheese, style);
+  cheese_draw_bg(cheese, style, w->x, w->y, w->w, w->h, flat, state, alpha);
+}
+
+void cheese_widget_draw_border(cheese_t *cheese, const cheese_widget_t *w,
+                               const cheese_style_t *style) {
+  if (!cheese || !w || !style)
+    return;
+
+  cheese_draw_border(cheese, style, w->x, w->y, w->w, w->h);
+}
+
+void cheese_widget_draw_focus_ring(cheese_t *cheese, const cheese_widget_t *w,
+                                   const cheese_style_t *style) {
+  if (!cheese || !w || !style || !w->focused)
+    return;
+
+  cheese_draw_focus_ring(cheese, style, w->x, w->y, w->w, w->h);
 }
 
 b32 cheese_widget_activated(const cheese_t *cheese, const cheese_widget_t *w) {

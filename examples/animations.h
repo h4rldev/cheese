@@ -80,7 +80,7 @@ static inline void cheese_anim_hover_fade_init(cheese_anim_hover_fade_t *fade,
   *fade = (cheese_anim_hover_fade_t){0};
   fade->from = from;
   fade->to = to;
-  fade->mix.speed = 12.0f;
+  cheese_anim_f32_init(&fade->mix, 0.0f, 12.0f);
 }
 
 //
@@ -113,8 +113,8 @@ static b32 cheese_anim_hover_fade_paint(cheese_t *cheese,
   cheese_color_t color =
       cheese_color_lerp(fade->from, fade->to, fade->mix.current);
   color = cheese_anim_with_alpha(color, ctx->alpha);
-  cheese_draw_rect(cheese, ctx->radius, ctx->x, ctx->y, ctx->w, ctx->h,
-                   cheese_gradient_solid(color));
+  cheese_draw_rect_solid(cheese, ctx->radius, ctx->x, ctx->y, ctx->w, ctx->h,
+                         color);
   return true;
 }
 
@@ -172,9 +172,7 @@ cheese_anim_press_scale_init(cheese_anim_press_scale_t *press,
 
   *press = (cheese_anim_press_scale_t){0};
   press->pressed = pressed_scale;
-  press->scale.current = 1.0f;
-  press->scale.target = 1.0f;
-  press->scale.speed = 18.0f;
+  cheese_anim_f32_init(&press->scale, 1.0f, 18.0f);
 }
 
 //
@@ -1013,8 +1011,7 @@ static inline void cheese_anim_wave_text_init(cheese_anim_wave_text_t *wave,
   wave->amplitude = amplitude;
   wave->frequency = frequency;
   wave->speed = speed;
-  wave->mix = (cheese_anim_f32_t){0};
-  wave->mix.speed = 18.0f;
+  cheese_anim_f32_init(&wave->mix, 0.0f, 18.0f);
 }
 
 //
@@ -1326,32 +1323,26 @@ cheese_anim_toast_state_init(cheese_anim_toast_state_t *state, f32 slide_in,
  */
 static cheese_anim_toast_slot_t *
 cheese_anim_toast_slot(cheese_anim_toast_state_t *state, u64 id) {
-  for (u32 i = 0; i < 8; i++) {
+  for (u32 i = 0; i < 8; i++)
     if (state->slots[i].id == id)
       return &state->slots[i];
-  }
 
-  for (u32 i = 0; i < 8; i++) {
+  for (u32 i = 0; i < 8; i++)
     if (state->slots[i].id == 0) {
       cheese_anim_toast_slot_t *slot = &state->slots[i];
       slot->id = id;
-      slot->reflow = (cheese_anim_transform_t){0};
-      slot->reflow.from = cheese_transform_identity();
-      slot->reflow.to = cheese_transform_identity();
-      slot->reflow.current = cheese_transform_identity();
-      slot->reflow.progress.speed = state->reflow_speed;
+      cheese_anim_transform_init(&slot->reflow, cheese_transform_identity(),
+                                 state->reflow_speed);
+
       return slot;
     }
-  }
 
   cheese_anim_toast_slot_t *slot = &state->slots[0];
   slot->id = id;
   slot->seeded = false;
-  slot->reflow = (cheese_anim_transform_t){0};
-  slot->reflow.from = cheese_transform_identity();
-  slot->reflow.to = cheese_transform_identity();
-  slot->reflow.current = cheese_transform_identity();
-  slot->reflow.progress.speed = state->reflow_speed;
+
+  cheese_anim_transform_init(&slot->reflow, cheese_transform_identity(),
+                             state->reflow_speed);
   return slot;
 }
 
@@ -2161,10 +2152,9 @@ static inline void cheese_anim_overscroll_init(cheese_anim_overscroll_t *nudge,
   if (!nudge)
     return;
 
-  nudge->anim = (cheese_anim_f32_t){0};
+  cheese_anim_f32_init(&nudge->anim, 0.0f, speed);
   nudge->gain = gain;
   nudge->limit = limit;
-  nudge->anim.speed = speed;
 }
 
 //

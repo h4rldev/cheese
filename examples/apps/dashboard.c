@@ -114,6 +114,92 @@ static const dash_range_data_t *dash_range(i32 index) {
 //
 
 /**
+ * @brief Build the dashboard style table and register its classes.
+ * @details Refreshed every frame because palette colors and prop-bag border,
+ * focus-ring, and widget styles allocate from the current frame arena.
+ *
+ * @param cheese The frame's cheese context.
+ * @param d The dashboard state whose table is filled.
+ * @param pal The active palette.
+ */
+static void dashboard_styles_update(cheese_t *cheese, example_dashboard_t *d,
+                                    const cheese_theme_t *pal) {
+  example_dashboard_styles_t *styles = &d->styles;
+
+  styles->page = (cheese_style_t){
+      .bg_color = pal->background,
+      .padding = cheese_style_edges_uniform(DASH_PAD),
+  };
+
+  styles->card = (cheese_style_t){
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(pal->radius_lg),
+      .padding = cheese_style_edges(16.0f, 16.0f, 12.0f, 16.0f),
+  };
+
+  styles->tight = (cheese_style_t){
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(pal->radius_lg),
+      .padding = cheese_style_edges_uniform(12.0f),
+  };
+
+  styles->detail_panel = styles->card;
+  cheese_style_set_border_color(cheese, &styles->detail_panel, pal->outline);
+  cheese_style_set_border_width(cheese, &styles->detail_panel, 1.0f);
+
+  styles->gauge_card = styles->card;
+  cheese_style_set_focus_ring_color(cheese, &styles->gauge_card, pal->primary);
+  cheese_style_set_focus_ring_width(cheese, &styles->gauge_card, 2.0f);
+
+  styles->toast = (cheese_style_t){
+      .bg_color = pal->surface,
+      .text_color = pal->on_surface,
+      .corner_radius = cheese_style_radii_uniform(pal->radius_md),
+  };
+
+  cheese_style_set_border_color(cheese, &styles->toast, pal->outline);
+  cheese_style_set_border_width(cheese, &styles->toast, 1.0f);
+  styles->scrim = (cheese_style_t){.bg_color = 0x99000000};
+  styles->swatch = (cheese_style_t){
+      .bg_color = pal->surface_variant,
+      .corner_radius = cheese_style_radii_uniform(7.0f),
+  };
+
+  styles->small = (cheese_style_t){
+      .text_color = pal->on_surface_variant,
+      .font_size = 12,
+  };
+
+  styles->size13 = (cheese_style_t){.font_size = 13};
+  styles->size20 = (cheese_style_t){.font_size = 20};
+  styles->size24 = (cheese_style_t){.font_size = 24};
+  styles->size26 = (cheese_style_t){.font_size = 26};
+  styles->size40 = (cheese_style_t){.font_size = 40};
+  styles->refresh = (cheese_style_t){
+      .bg_color = pal->primary_container,
+      .hover_color = pal->primary,
+      .text_color = pal->on_primary_container,
+  };
+
+  styles->export = (cheese_style_t){
+      .bg_color = pal->surface_variant,
+      .hover_color = pal->outline,
+      .text_color = pal->on_surface,
+  };
+
+  cheese_style_class_register(cheese, "dash-page", styles->page);
+  cheese_style_class_register(cheese, "dash-card", styles->card);
+  cheese_style_class_register(cheese, "dash-tight", styles->tight);
+  cheese_style_class_register(cheese, "dash-gauge", styles->gauge_card);
+  cheese_style_class_register(cheese, "dash-scrim", styles->scrim);
+  cheese_style_class_register(cheese, "dash-toast", styles->toast);
+}
+
+//
+//
+//
+
+/**
  * @brief Draw one aligned text run at a placed rect.
  * @details Draws the run inside its own one-line box, so the style used to
  * measure and the style used to draw are the same.
@@ -246,7 +332,7 @@ static f32 dash_noise(u32 x) {
  */
 static void dash_sparkline(cheese_t *cheese, example_dashboard_t *d, f32 x,
                            f32 y, f32 w, f32 h, u32 value, i32 range) {
-  cheese_style_t filter = cheese_style_new();
+  cheese_style_t filter = {0};
   cheese_style_set_draw_filter(cheese, &filter, dash_spark_filter, d);
   cheese_push_scope(cheese, filter, null);
 
@@ -263,8 +349,8 @@ static void dash_sparkline(cheese_t *cheese, example_dashboard_t *d, f32 x,
     f32 t = f32_clamp(base + (n - 0.5f) * 0.4f, 0.15f, 1.0f);
     f32 bh = h * t;
 
-    cheese_draw_rect(cheese, radius, x + (f32)i * (bw + gap), y + h - bh, bw,
-                     bh, cheese_gradient_solid(0xFFFFFFFF));
+    cheese_draw_rect_solid(cheese, radius, x + (f32)i * (bw + gap), y + h - bh,
+                           bw, bh, 0xFFFFFFFF);
   }
 
   cheese_pop_scope(cheese);
@@ -339,34 +425,22 @@ static void dash_ring(cheese_t *cheese, example_dashboard_t *d,
 static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
                        const cheese_theme_t *pal, i32 index, f32 x, f32 y,
                        f32 w, f32 h) {
-  cheese_semantics_t sem = {.key = dash_gauge_names[index],
-                            .name = dash_gauge_names[index]};
+  cheese_semantics_t sem = {
+      .key = dash_gauge_names[index],
+      .name = dash_gauge_names[index],
+  };
+
   cheese_widget_t scope = {0};
   cheese_widget_begin(cheese, sem, CHEESE_ROLE_BUTTON, x, y, w, h, &scope);
 
-  u32 state = scope.state;
-  if (scope.pressed || scope.active)
-    state |= CHEESE_STATE_PRESSED;
-
   cheese_style_t card;
-  cheese_style_resolve_scoped(cheese, &card, CHEESE_ROLE_NONE, "dash-card",
-                              null);
-  cheese_style_apply_state(cheese, &card, state);
-  cheese_style_prop_set_color(
-      cheese, &card, cheese->core_props.focus_ring_color, pal->primary);
-  cheese_style_prop_set_f32(cheese, &card, cheese->core_props.focus_ring_width,
-                            2.0f);
+  u32 state = cheese_widget_style(cheese, &scope, CHEESE_ROLE_NONE,
+                                  "dash-gauge", 0, &card);
 
-  f32 alpha = cheese_style_get_opacity(cheese, &card);
-  cheese_draw_bg(cheese, &card, x, y, w, h, card.bg_color, 0, alpha);
-  cheese_draw_border(cheese, &card, x, y, w, h);
+  cheese_widget_draw_bg(cheese, &scope, &card, card.bg_color, state);
+  cheese_widget_draw_border(cheese, &scope, &card);
 
-  cheese_style_t label = {
-      .text_color = pal->on_surface_variant,
-      .font_size = 20,
-  };
-
-  dash_text(cheese, &label, d->font, x + 16.0f, y + 12.0f, w - 32.0f,
+  dash_text(cheese, &d->styles.size20, d->font, x + 16.0f, y + 12.0f, w - 32.0f,
             dash_gauge_names[index], pal->on_surface_variant,
             CHEESE_ALIGN_START);
 
@@ -389,12 +463,11 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
 
   char buf[16];
   snprintf(buf, sizeof buf, "%u%%", (u32)(value * 100.0f + 0.5f));
-  cheese_style_t num = {.text_color = pal->on_surface, .font_size = 24};
   string_slice buf_view = HTILS_STR_SLICE(buf);
-  f32 tw = cheese_text_measure(cheese, &num, d->font, &buf_view);
-  f32 th = cheese_text_line_height(cheese, &num, d->font);
+  f32 tw = cheese_text_measure(cheese, &d->styles.size24, d->font, &buf_view);
+  f32 th = cheese_text_line_height(cheese, &d->styles.size24, d->font);
 
-  cheese_push_scope(cheese, num, null);
+  cheese_push_scope(cheese, d->styles.size24, null);
   cheese_draw_text(cheese, cx - tw * 0.5f, cy + th * 0.25f, &buf_view, d->font,
                    pal->on_surface, 1.0f);
   cheese_pop_scope(cheese);
@@ -404,13 +477,10 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
     cheese_popup_open(cheese, &d->detail_popup);
   }
 
-  if (scope.hovered)
-    cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
-
+  cheese_widget_cursor(cheese, &scope, &card, CHEESE_CURSOR_POINTER);
   cheese_widget_emit(cheese, sem, CHEESE_ROLE_BUTTON, dash_gauge_names[index],
                      buf, value > 0.8f ? CHEESE_STATE_ACTIVE : 0, &scope);
-  if (scope.focused)
-    cheese_draw_focus_ring(cheese, &card, x, y, w, h);
+  cheese_widget_draw_focus_ring(cheese, &scope, &card);
 }
 
 //
@@ -432,23 +502,13 @@ static void dash_stat_card(cheese_t *cheese, example_dashboard_t *d,
                            const cheese_theme_t *pal, const cstr *label,
                            const cstr *value, f32 load, f32 x, f32 y, f32 w,
                            f32 h) {
-  cheese_layout_t inner = cheese_layout_default();
-  cheese_layout_set_horizontal(&inner, false);
-  cheese_layout_set_spacing(&inner, 3.0f);
-  cheese_layout_set_cross(&inner, CHEESE_SIZE_FILL, 0.0f);
-
+  cheese_layout_t inner = cheese_layout_column_fill(3.0f);
   cheese_begin_container(cheese, "dash-tight",
                          (cheese_semantics_t){.name = label}, x, y,
                          cheese_px(w), cheese_px(h), &inner);
 
-  cheese_style_t small = {
-      .text_color = pal->on_surface_variant,
-      .font_size = 12,
-  };
-
-  dash_line(cheese, &small, d->font, label, pal->on_surface_variant);
-  cheese_style_t big = {.text_color = pal->on_surface, .font_size = 26};
-  dash_line(cheese, &big, d->font, value, pal->on_surface);
+  dash_line(cheese, &d->styles.small, d->font, label, pal->on_surface_variant);
+  dash_line(cheese, &d->styles.size26, d->font, value, pal->on_surface);
 
   if (load > 0.0f)
     cheese_progress_bar_auto(cheese, null, (cheese_semantics_t){.name = label},
@@ -465,26 +525,21 @@ static void dash_stat_card(cheese_t *cheese, example_dashboard_t *d,
  * @brief Draw one recent-activity line with a colored dot.
  *
  * @param cheese The frame's cheese context.
- * @param font The font to draw with.
+ * @param d The dashboard state supplying the font and small style.
  * @param pal The active palette.
  * @param text The line's text.
  * @param warn Whether the dot uses the warning color.
  */
-static void dash_recent(cheese_t *cheese, cheese_font_t *font,
+static void dash_recent(cheese_t *cheese, example_dashboard_t *d,
                         const cheese_theme_t *pal, const cstr *text, b32 warn) {
   f32 w = 0.0f, h = 18.0f;
   f32 x, y;
   cheese_layout_place(cheese, &w, &h, &x, &y);
 
   cheese_corners_t dot = {3.0f, 3.0f, 3.0f, 3.0f};
-  cheese_draw_rect(cheese, dot, x, y + 6.0f, 6.0f, 6.0f,
-                   cheese_gradient_solid(warn ? pal->warning : pal->success));
-  cheese_style_t small = {
-      .text_color = pal->on_surface_variant,
-      .font_size = 12,
-  };
-
-  dash_text(cheese, &small, font, x + 14.0f, y, w - 14.0f, text,
+  cheese_draw_rect_solid(cheese, dot, x, y + 6.0f, 6.0f, 6.0f,
+                         warn ? pal->warning : pal->success);
+  dash_text(cheese, &d->styles.small, d->font, x + 14.0f, y, w - 14.0f, text,
             pal->on_surface_variant, CHEESE_ALIGN_START);
 }
 
@@ -507,19 +562,12 @@ static void dash_recent(cheese_t *cheese, cheese_font_t *font,
 static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
                          const cheese_theme_t *pal, f32 x, f32 y, f32 w, f32 h,
                          i32 accent, const dash_range_data_t *rd) {
-  cheese_layout_t inner = cheese_layout_default();
-  cheese_layout_set_horizontal(&inner, false);
-  cheese_layout_set_spacing(&inner, 8.0f);
-  cheese_layout_set_cross(&inner, CHEESE_SIZE_FILL, 0.0f);
-
+  cheese_layout_t inner = cheese_layout_column_fill(8.0f);
   cheese_begin_container(cheese, "dash-card",
                          (cheese_semantics_t){.name = "Settings"}, x, y,
                          cheese_px(w), cheese_px(h), &inner);
-
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_text_color(&small, pal->on_surface_variant);
-  cheese_style_set_font_size(&small, 12);
-  dash_line(cheese, &small, d->font, "UPTIME", pal->on_surface_variant);
+  dash_line(cheese, &d->styles.small, d->font, "UPTIME",
+            pal->on_surface_variant);
 
   f32 rw = 0.0f, rh = 110.0f;
   f32 rx, ry;
@@ -530,50 +578,37 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   char uptime[16];
   snprintf(uptime, sizeof uptime, "%.2f%%", (double)(rd->uptime * 100.0f));
 
-  cheese_style_t big = {.text_color = pal->on_surface, .font_size = 20};
   string_slice uptime_view = HTILS_STR_SLICE(uptime);
-  cheese_draw_text_box(cheese, &big, rx, ry, rw, rh, &uptime_view, d->font,
-                       pal->on_surface, CHEESE_ALIGN_CENTER,
+  cheese_draw_text_box(cheese, &d->styles.size20, rx, ry, rw, rh, &uptime_view,
+                       d->font, pal->on_surface, CHEESE_ALIGN_CENTER,
                        CHEESE_ALIGN_CENTER);
 
-  dash_line(cheese, &small, d->font, "ACCENT", pal->on_surface_variant);
+  dash_line(cheese, &d->styles.small, d->font, "ACCENT",
+            pal->on_surface_variant);
 
-  cheese_layout_t row = *cheese_current_layout(cheese);
-  cheese_layout_set_horizontal(&row, true);
-  cheese_layout_set_spacing(&row, 10.0f);
-  cheese_layout_set_cross(&row, CHEESE_SIZE_FIT, 0.0f);
+  cheese_layout_t row =
+      cheese_layout_row_from(cheese_current_layout(cheese), 10.0f);
   cheese_push_layout(cheese, row);
-  cheese_style_t strip = {
-      .bg_color = pal->surface_variant,
-      .corner_radius = cheese_style_radii_uniform(7.0f),
-  };
-
-  cheese_style_set_bg_color(&strip, pal->surface_variant);
-  cheese_style_set_corner_radius_uniform(&strip, 7.0f);
 
   for (i32 i = 0; i < DASHBOARD_ACCENTS; i++) {
     f32 sw = 26.0f, sh = 26.0f;
     f32 sx, sy;
     cheese_layout_place(cheese, &sw, &sh, &sx, &sy);
 
-    cheese_style_t overridden = cheese_style_new();
-    cheese_style_override(cheese->frame_arena, &overridden, &strip);
-    cheese_style_prop_set_color(cheese, &overridden, d->accent_prop,
+    cheese_style_t swatch = d->styles.swatch;
+    cheese_style_prop_set_color(cheese, &swatch, d->accent_prop,
                                 dash_accents[i]);
-
-    cheese_style_t merged = cheese_style_new();
-    cheese_style_merge(cheese->frame_arena, &merged, &overridden);
     cheese_color_t color =
-        cheese_style_prop_get_color(&merged, d->accent_prop, pal->outline);
+        cheese_style_prop_get_color(&swatch, d->accent_prop, pal->outline);
 
     if (i == accent) {
       cheese_corners_t ring = {9.0f, 9.0f, 9.0f, 9.0f};
-      cheese_draw_rect(cheese, ring, sx - 2.0f, sy - 2.0f, sw + 4.0f, sh + 4.0f,
-                       cheese_gradient_solid(pal->on_surface));
+      cheese_draw_rect_solid(cheese, ring, sx - 2.0f, sy - 2.0f, sw + 4.0f,
+                             sh + 4.0f, pal->on_surface);
     }
 
-    cheese_draw_rect(cheese, cheese_style_get_corner_radii(&merged), sx, sy, sw,
-                     sh, cheese_gradient_solid(color));
+    cheese_draw_rect_solid(cheese, cheese_style_get_corner_radii(&swatch), sx,
+                           sy, sw, sh, color);
   }
 
   cheese_pop_layout(cheese);
@@ -598,8 +633,8 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   cheese_layout_place(cheese, &bw, &bh, &bx, &by);
   if (cheese_button(cheese, null, (cheese_semantics_t){.name = "Refresh"}, bx,
                     by, bw, bh, cheese_val_str("Refresh"), d->font,
-                    pal->primary_container, pal->primary,
-                    pal->on_primary_container)) {
+                    d->styles.refresh.bg_color, d->styles.refresh.hover_color,
+                    d->styles.refresh.text_color)) {
     d->ticks++;
     cheese_state_set_u32(d->live, 48u + (d->ticks * 37u) % 41u);
     cheese_toast_push(&d->toasts, "Metrics refreshed", 2.5f);
@@ -610,14 +645,16 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   cheese_layout_place(cheese, &ew, &eh, &ex, &ey);
   if (cheese_button(cheese, null, (cheese_semantics_t){.name = "Export"}, ex,
                     ey, ew, eh, cheese_val_str("Export report"), d->font,
-                    pal->surface_variant, pal->outline, pal->on_surface))
+                    d->styles.export.bg_color, d->styles.export.hover_color,
+                    d->styles.export.text_color))
     cheese_toast_push(&d->toasts, "Report exported", 2.5f);
 
-  dash_line(cheese, &small, d->font, "RECENT", pal->on_surface_variant);
+  dash_line(cheese, &d->styles.small, d->font, "RECENT",
+            pal->on_surface_variant);
   for (u32 i = 0; i < 3; i++)
-    dash_recent(cheese, d->font, pal, dash_recent_text[i], dash_recent_warn[i]);
+    dash_recent(cheese, d, pal, dash_recent_text[i], dash_recent_warn[i]);
 
-  dash_line(cheese, &small, d->font, "v2.4.0 - local cluster",
+  dash_line(cheese, &d->styles.small, d->font, "v2.4.0 - local cluster",
             pal->on_surface_variant);
 
   cheese_end_container(cheese);
@@ -639,58 +676,43 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
 static void dash_services(cheese_t *cheese, example_dashboard_t *d,
                           const cheese_theme_t *pal, f32 x, f32 y, f32 w, f32 h,
                           const dash_range_data_t *rd) {
-  cheese_layout_t inner = cheese_layout_default();
-  cheese_layout_set_horizontal(&inner, false);
-  cheese_layout_set_spacing(&inner, 3.0f);
-  cheese_layout_set_cross(&inner, CHEESE_SIZE_FILL, 0.0f);
-
+  cheese_layout_t inner = cheese_layout_column_fill(3.0f);
   cheese_begin_container(cheese, "dash-tight",
                          (cheese_semantics_t){.name = "Services"}, x, y,
                          cheese_px(w), cheese_px(h), &inner);
-
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_text_color(&small, pal->on_surface_variant);
-  cheese_style_set_font_size(&small, 12);
-  dash_line(cheese, &small, d->font, "SERVICES", pal->on_surface_variant);
+  dash_line(cheese, &d->styles.small, d->font, "SERVICES",
+            pal->on_surface_variant);
 
   f32 hw = 0.0f, hh = 16.0f;
   f32 hx, hy;
   cheese_layout_place(cheese, &hw, &hh, &hx, &hy);
-  dash_text(cheese, &small, d->font, hx, hy, hw * 0.5f, "SERVICE",
+  dash_text(cheese, &d->styles.small, d->font, hx, hy, hw * 0.5f, "SERVICE",
             pal->on_surface_variant, CHEESE_ALIGN_START);
-  dash_text(cheese, &small, d->font, hx + hw * 0.5f, hy, hw * 0.3f, "STATUS",
-            pal->on_surface_variant, CHEESE_ALIGN_START);
-  dash_text(cheese, &small, d->font, hx, hy, hw, "LATENCY",
+  dash_text(cheese, &d->styles.small, d->font, hx + hw * 0.5f, hy, hw * 0.3f,
+            "STATUS", pal->on_surface_variant, CHEESE_ALIGN_START);
+  dash_text(cheese, &d->styles.small, d->font, hx, hy, hw, "LATENCY",
             pal->on_surface_variant, CHEESE_ALIGN_END);
 
   f32 lw = 0.0f, lh = 1.0f;
   f32 lx, ly;
   cheese_layout_place(cheese, &lw, &lh, &lx, &ly);
-  cheese_draw_rect(cheese, (cheese_corners_t){0}, lx, ly, lw, 1.0f,
-                   cheese_gradient_solid(pal->outline));
+  cheese_draw_rect_solid(cheese, (cheese_corners_t){0}, lx, ly, lw, 1.0f,
+                         pal->outline);
 
   for (u32 i = 0; i < DASHBOARD_SERVICES; i++) {
     f32 rw = 0.0f, rh = 19.0f;
     f32 rx, ry;
     cheese_layout_place(cheese, &rw, &rh, &rx, &ry);
 
-    cheese_style_t name = {.text_color = pal->on_surface, .font_size = 13};
-    dash_text(cheese, &name, d->font, rx, ry, rw * 0.5f, dash_service_names[i],
-              pal->on_surface, CHEESE_ALIGN_START);
+    dash_text(cheese, &d->styles.size13, d->font, rx, ry, rw * 0.5f,
+              dash_service_names[i], pal->on_surface, CHEESE_ALIGN_START);
 
     b32 warn = (rd->warn_mask & (1u << i)) != 0u;
     cheese_color_t tone = warn ? pal->warning : pal->success;
-    cheese_style_t status = {.text_color = tone, .font_size = 12};
-    dash_text(cheese, &status, d->font, rx + rw * 0.5f, ry, rw * 0.3f,
+    dash_text(cheese, &d->styles.small, d->font, rx + rw * 0.5f, ry, rw * 0.3f,
               rd->status[i], tone, CHEESE_ALIGN_START);
-    cheese_style_t latency = {
-        .text_color = pal->on_surface_variant,
-        .font_size = 12,
-    };
 
-    cheese_style_set_text_color(&latency, pal->on_surface_variant);
-    cheese_style_set_font_size(&latency, 12);
-    dash_text(cheese, &latency, d->font, rx, ry, rw, rd->latency[i],
+    dash_text(cheese, &d->styles.small, d->font, rx, ry, rw, rd->latency[i],
               pal->on_surface_variant, CHEESE_ALIGN_END);
   }
 
@@ -714,19 +736,11 @@ static void dash_services(cheese_t *cheese, example_dashboard_t *d,
 static void dash_activity(cheese_t *cheese, example_dashboard_t *d,
                           const cheese_theme_t *pal, f32 x, f32 y, f32 w, f32 h,
                           const dash_range_data_t *rd, i32 range) {
-  cheese_layout_t inner = cheese_layout_default();
-  cheese_layout_set_horizontal(&inner, false);
-  cheese_layout_set_spacing(&inner, 4.0f);
-  cheese_layout_set_cross(&inner, CHEESE_SIZE_FILL, 0.0f);
-
+  cheese_layout_t inner = cheese_layout_column_fill(4.0f);
   cheese_begin_container(cheese, "dash-tight",
                          (cheese_semantics_t){.name = "Live traffic"}, x, y,
                          cheese_px(w), cheese_px(h), &inner);
-
-  cheese_style_t small = cheese_style_new();
-  cheese_style_set_text_color(&small, pal->on_surface_variant);
-  cheese_style_set_font_size(&small, 12);
-  dash_line(cheese, &small, d->font,
+  dash_line(cheese, &d->styles.small, d->font,
             range == 0 ? "LIVE REQUESTS / SEC" : "REQUESTS / SEC",
             pal->on_surface_variant);
 
@@ -735,15 +749,15 @@ static void dash_activity(cheese_t *cheese, example_dashboard_t *d,
   char buf[64];
   snprintf(buf, sizeof buf, "%u", shown);
 
-  cheese_style_t big = {.text_color = d->accent_anim.current, .font_size = 26};
-  dash_line(cheese, &big, d->font, buf, d->accent_anim.current);
+  dash_line(cheese, &d->styles.size26, d->font, buf, d->accent_anim.current);
 
   f32 sw = 0.0f, sh = 26.0f;
   f32 sx, sy;
   cheese_layout_place(cheese, &sw, &sh, &sx, &sy);
   dash_sparkline(cheese, d, sx, sy, sw, sh, shown, range);
 
-  dash_line(cheese, &small, d->font, rd->caption, pal->on_surface_variant);
+  dash_line(cheese, &d->styles.small, d->font, rd->caption,
+            pal->on_surface_variant);
   cheese_end_container(cheese);
 }
 
@@ -788,41 +802,29 @@ static void dash_detail_draw(cheese_t *cheese, void *userdata) {
   f32 w = (f32)d->panel.w;
   f32 h = (f32)d->panel.h;
 
-  cheese_style_t panel;
-  cheese_style_resolve_scoped(cheese, &panel, CHEESE_ROLE_NONE, "dash-card",
-                              null);
-  cheese_style_prop_set_color(cheese, &panel, cheese->core_props.border_color,
-                              pal->outline);
-  cheese_style_prop_set_f32(cheese, &panel, cheese->core_props.border_width,
-                            1.0f);
-  cheese_draw_bg(cheese, &panel, x, y, w, h, panel.bg_color, 0, 1.0f);
-  cheese_draw_border(cheese, &panel, x, y, w, h);
+  cheese_draw_bg(cheese, &d->styles.detail_panel, x, y, w, h,
+                 d->styles.detail_panel.bg_color, 0, 1.0f);
+  cheese_draw_border(cheese, &d->styles.detail_panel, x, y, w, h);
 
   i32 index = cheese_state_get_i32(d->detail) - 1;
   if (index < 0 || index >= DASHBOARD_GAUGES)
     index = 0;
 
-  cheese_style_t title = {.text_color = pal->on_surface, .font_size = 20};
-  dash_text(cheese, &title, d->font, x + 20.0f, y + 16.0f, w - 40.0f,
+  dash_text(cheese, &d->styles.size20, d->font, x + 20.0f, y + 16.0f, w - 40.0f,
             dash_gauge_names[index], pal->on_surface, CHEESE_ALIGN_START);
 
   char buf[32];
   snprintf(buf, sizeof buf, "%u%%",
            (u32)(dash_gauge_value(d, index) * 100.0f + 0.5f));
-  cheese_style_t num = {.text_color = d->accent_anim.current, .font_size = 40};
-  dash_text(cheese, &num, d->font, x + 20.0f, y + 50.0f, w - 40.0f, buf,
-            d->accent_anim.current, CHEESE_ALIGN_START);
-  cheese_style_t body = {
-      .text_color = pal->on_surface_variant,
-      .font_size = 13,
-  };
+  dash_text(cheese, &d->styles.size40, d->font, x + 20.0f, y + 50.0f, w - 40.0f,
+            buf, d->accent_anim.current, CHEESE_ALIGN_START);
 
-  dash_text(cheese, &body, d->font, x + 20.0f, y + 112.0f, w - 40.0f,
-            "Fed by the simulated stream.", pal->on_surface_variant,
+  dash_text(cheese, &d->styles.size13, d->font, x + 20.0f, y + 112.0f,
+            w - 40.0f, "Fed by the simulated stream.", pal->on_surface_variant,
             CHEESE_ALIGN_START);
-  dash_text(cheese, &body, d->font, x + 20.0f, y + h - 34.0f, w - 40.0f,
-            "Click outside or press Escape.", pal->on_surface_variant,
-            CHEESE_ALIGN_START);
+  dash_text(cheese, &d->styles.size13, d->font, x + 20.0f, y + h - 34.0f,
+            w - 40.0f, "Click outside or press Escape.",
+            pal->on_surface_variant, CHEESE_ALIGN_START);
 
   cheese_popup_dismissed(cheese, &d->detail_popup, d->panel);
 }
@@ -844,17 +846,8 @@ void dashboard_init(example_dashboard_t *s, cheese_state_store_t *store,
   s->detail = cheese_state_i32(store, "dashboard/detail", 0);
   s->debug = cheese_state_b32(store, "dashboard/debug", false);
 
-  s->accent_anim.from = dash_accents[0];
-  s->accent_anim.to = dash_accents[0];
-  s->accent_anim.current = dash_accents[0];
-  s->accent_anim.progress.current = 1.0f;
-  s->accent_anim.progress.target = 1.0f;
-  s->accent_anim.progress.duration = 0.25f;
-  s->accent_anim.progress.ease = CHEESE_EASE_OUT_CUBIC;
-
-  s->live_anim.current = 64.0f;
-  s->live_anim.target = 64.0f;
-  s->live_anim.speed = 9.0f;
+  cheese_anim_color_init(&s->accent_anim, dash_accents[0], 0.0f);
+  cheese_anim_f32_init(&s->live_anim, 64.0f, 9.0f);
 
   s->live_sub = cheese_state_subscribe(s->live, dash_live_changed, s);
 }
@@ -906,64 +899,29 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   b32 debug = cheese_state_bind_b32(s->debug);
   i32 range = cheese_state_bind_i32(s->range);
   const dash_range_data_t *rd = dash_range(range);
+  dashboard_styles_update(cheese, s, pal);
 
-  cheese_style_t page_style = {
-      .bg_color = pal->background,
-      .padding = cheese_style_edges_uniform(DASH_PAD),
-  };
-  cheese_style_class_register(cheese, "dash-page", page_style);
-
-  cheese_style_t card_style = {
-      .bg_color = pal->surface,
-      .corner_radius = cheese_style_radii_uniform(pal->radius_lg),
-      .padding = cheese_style_edges(16.0f, 16.0f, 12.0f, 16.0f),
-  };
-
-  cheese_style_class_register(cheese, "dash-card", card_style);
-  cheese_style_t tight_style = {
-      .bg_color = pal->surface,
-      .corner_radius = cheese_style_radii_uniform(pal->radius_lg),
-      .padding = cheese_style_edges_uniform(12.0f),
-  };
-
-  cheese_style_class_register(cheese, "dash-tight", tight_style);
-  cheese_style_t scrim = {.bg_color = 0x99000000};
-  cheese_style_class_register(cheese, "dash-scrim", scrim);
-  cheese_style_t toast = {
-      .bg_color = pal->surface,
-      .text_color = pal->on_surface,
-      .corner_radius = cheese_style_radii_uniform(pal->radius_md),
-  };
-
-  cheese_style_prop_set_color(cheese, &toast, cheese->core_props.border_color,
-                              pal->outline);
-  cheese_style_prop_set_f32(cheese, &toast, cheese->core_props.border_width,
-                            1.0f);
-  cheese_style_class_register(cheese, "dash-toast", toast);
   cheese_begin_container_auto(cheese, "dash-page",
                               (cheese_semantics_t){.name = "Dashboard"},
                               cheese_pct(1.0f), cheese_pct(1.0f));
   cheese_layout_set_horizontal(cheese_current_layout(cheese), false);
   cheese_layout_set_spacing(cheese_current_layout(cheese), DASH_GAP);
 
-  cheese_layout_t row = *cheese_current_layout(cheese);
-  cheese_layout_set_horizontal(&row, true);
-  cheese_layout_set_spacing(&row, 12.0f);
-  cheese_layout_set_cross(&row, CHEESE_SIZE_FIT, 0.0f);
+  cheese_layout_t row =
+      cheese_layout_row_from(cheese_current_layout(cheese), 12.0f);
   cheese_layout_set_align_y(&row, CHEESE_ALIGN_CENTER);
   row.height = DASH_HEADER_H;
   cheese_push_layout(cheese, row);
 
-  cheese_style_t title = {.text_color = pal->on_surface, .font_size = 26};
   string_slice title_s = HTILS_STR_SLICE("Operations");
-  f32 tw = cheese_text_measure(cheese, &title, s->font, &title_s);
-  f32 th = cheese_text_line_height(cheese, &title, s->font);
+  f32 tw = cheese_text_measure(cheese, &s->styles.size26, s->font, &title_s);
+  f32 th = cheese_text_line_height(cheese, &s->styles.size26, s->font);
   f32 ww = cheese_size_resolve(cheese_fit(), row.width, tw);
   f32 wh = cheese_size_resolve(cheese_px(th), row.height, th);
   f32 wx, wy;
   cheese_layout_place(cheese, &ww, &wh, &wx, &wy);
-  cheese_draw_text_box(cheese, &title, wx, wy, ww, wh, &title_s, s->font,
-                       pal->on_surface, CHEESE_ALIGN_START,
+  cheese_draw_text_box(cheese, &s->styles.size26, wx, wy, ww, wh, &title_s,
+                       s->font, pal->on_surface, CHEESE_ALIGN_START,
                        CHEESE_ALIGN_CENTER);
 
   for (i32 i = 0; i < 3; i++)
@@ -997,10 +955,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   cheese_layout_t *page = cheese_current_layout(cheese);
   f32 body_h = page->origin_y + page->height - page->y;
 
-  cheese_layout_t body = *page;
-  cheese_layout_set_horizontal(&body, true);
-  cheese_layout_set_spacing(&body, 12.0f);
-  cheese_layout_set_cross(&body, CHEESE_SIZE_FIT, 0.0f);
+  cheese_layout_t body = cheese_layout_row_from(page, 12.0f);
   cheese_push_layout(cheese, body);
 
   f32 sw = DASH_SIDE_W, sh = body_h;
@@ -1013,7 +968,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   f32 mx, my;
   cheese_layout_place(cheese, &mw, &mh, &mx, &my);
 
-  cheese_layout_t main = cheese_layout_default();
+  cheese_layout_t main = cheese_layout_column(DASH_GAP);
   main.x = mx;
   main.y = my;
   main.width = mw;
@@ -1022,13 +977,9 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   main.origin_y = my;
   main.container_w = mw;
   main.container_h = mh;
-  cheese_layout_set_horizontal(&main, false);
-  cheese_layout_set_spacing(&main, DASH_GAP);
   cheese_push_layout(cheese, main);
 
-  row = *cheese_current_layout(cheese);
-  cheese_layout_set_horizontal(&row, true);
-  cheese_layout_set_spacing(&row, 12.0f);
+  row = cheese_layout_row_from(cheese_current_layout(cheese), 12.0f);
   cheese_layout_set_columns(&row, 4);
   cheese_push_layout(cheese, row);
 
@@ -1049,6 +1000,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
       dash_stat_card(cheese, s, pal, "REQUESTS", value, load, cx, cy, cw, ch);
       break;
     }
+
     case 1: {
       f64 sp = range == 0 ? spend : (f64)rd->spend;
       snprintf(value, sizeof value, "%.2f", (double)sp);
@@ -1056,11 +1008,13 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
                      (f32)(sp / (f64)rd->spend_cap), cx, cy, cw, ch);
       break;
     }
+
     case 2:
       snprintf(value, sizeof value, "%.2f%%", (double)(rd->uptime * 100.0f));
       dash_stat_card(cheese, s, pal, "UPTIME", value, rd->uptime, cx, cy, cw,
                      ch);
       break;
+
     default:
       snprintf(value, sizeof value, "%u", rd->alerts);
       dash_stat_card(cheese, s, pal, "ALERTS", value, 0.0f, cx, cy, cw, ch);
@@ -1071,9 +1025,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   cheese_pop_layout(cheese);
   cheese_advance_cursor(cheese, 0.0f, DASH_CARD_H);
 
-  row = *cheese_current_layout(cheese);
-  cheese_layout_set_horizontal(&row, true);
-  cheese_layout_set_spacing(&row, 12.0f);
+  row = cheese_layout_row_from(cheese_current_layout(cheese), 12.0f);
   cheese_layout_set_columns(&row, DASHBOARD_GAUGES);
   cheese_push_layout(cheese, row);
   for (i32 i = 0; i < DASHBOARD_GAUGES; i++) {
@@ -1082,6 +1034,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
     cheese_layout_place(cheese, &cw, &ch, &cx, &cy);
     dash_gauge(cheese, s, pal, i, cx, cy, cw, ch);
   }
+
   cheese_pop_layout(cheese);
   cheese_advance_cursor(cheese, 0.0f, DASH_GAUGE_H);
 

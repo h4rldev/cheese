@@ -100,7 +100,9 @@ static cheese_anim_channel_t *cheese_anim_state_find(cheese_anim_state_t *state,
 
 static cheese_anim_channel_t *
 cheese_anim_state_channel(cheese_anim_state_t *state, const cstr *name,
-                          cheese_anim_channel_kind_t kind) {
+                          cheese_anim_channel_kind_t kind, b32 *created) {
+  if (created)
+    *created = false;
   if (!state || !state->arena || !name || !*name)
     return null;
 
@@ -130,9 +132,13 @@ cheese_anim_state_channel(cheese_anim_state_t *state, const cstr *name,
 
   cheese_anim_channel_t *channel = &state->channels[state->count++];
   *channel = (cheese_anim_channel_t){0};
+
   channel->name = string_from_cstr(state->arena, name);
   channel->epoch = state->epoch;
   channel->kind = kind;
+  if (created)
+    *created = true;
+
   return channel;
 }
 
@@ -166,6 +172,14 @@ f32 cheese_ease_apply(cheese_ease_t ease, f32 t) {
   default:
     return t;
   }
+}
+
+void cheese_anim_f32_init(cheese_anim_f32_t *anim, f32 current, f32 speed) {
+  if (!anim)
+    return;
+
+  *anim = (cheese_anim_f32_t){
+      .current = current, .target = current, .from = current, .speed = speed};
 }
 
 void cheese_anim_f32_to(cheese_anim_f32_t *anim, f32 target) {
@@ -240,6 +254,22 @@ b32 cheese_anim_f32_tick(cheese_t *cheese, cheese_anim_f32_t *anim, f32 dt) {
   return moving;
 }
 
+void cheese_anim_color_init(cheese_anim_color_t *anim, cheese_color_t current,
+                            f32 speed) {
+  if (!anim)
+    return;
+
+  *anim = (cheese_anim_color_t){
+      .from = current,
+      .to = current,
+      .current = current,
+      .progress = {.current = 1.0f,
+                   .target = 1.0f,
+                   .from = 1.0f,
+                   .speed = speed},
+  };
+}
+
 void cheese_anim_color_to(cheese_anim_color_t *anim, cheese_color_t target) {
   if (!anim || anim->to == target)
     return;
@@ -285,6 +315,22 @@ b32 cheese_anim_color_tick(cheese_t *cheese, cheese_anim_color_t *anim,
     cheese_request_frame(cheese);
 
   return moving;
+}
+
+void cheese_anim_transform_init(cheese_anim_transform_t *anim,
+                                cheese_transform_t current, f32 speed) {
+  if (!anim)
+    return;
+
+  *anim = (cheese_anim_transform_t){
+      .from = current,
+      .to = current,
+      .current = current,
+      .progress = {.current = 1.0f,
+                   .target = 1.0f,
+                   .from = 1.0f,
+                   .speed = speed},
+  };
 }
 
 void cheese_anim_transform_to(cheese_anim_transform_t *anim,
@@ -369,6 +415,7 @@ cheese_anim_state_t *cheese_anim_state_new(arena_t *arena) {
 
   cheese_anim_state_t *state =
       arena_alloc_zeroed(arena, cheese_anim_state_t, 1);
+
   cheese_anim_state_init(state, arena);
   return state;
 }
@@ -393,22 +440,69 @@ void cheese_anim_state_begin(cheese_anim_state_t *state) {
 cheese_anim_f32_t *cheese_anim_state_f32(cheese_anim_state_t *state,
                                          const cstr *name) {
   cheese_anim_channel_t *channel =
-      cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_F32);
+      cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_F32, null);
+
   return channel ? &channel->f32 : null;
+}
+
+cheese_anim_f32_t *cheese_anim_state_f32_init(cheese_anim_state_t *state,
+                                              const cstr *name, f32 current,
+                                              f32 speed) {
+  b32 created = false;
+  cheese_anim_channel_t *channel =
+      cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_F32, &created);
+
+  if (!channel)
+    return null;
+  if (created)
+    cheese_anim_f32_init(&channel->f32, current, speed);
+
+  return &channel->f32;
 }
 
 cheese_anim_color_t *cheese_anim_state_color(cheese_anim_state_t *state,
                                              const cstr *name) {
   cheese_anim_channel_t *channel =
-      cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_COLOR);
+      cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_COLOR, null);
+
   return channel ? &channel->color : null;
+}
+
+cheese_anim_color_t *cheese_anim_state_color_init(cheese_anim_state_t *state,
+                                                  const cstr *name,
+                                                  cheese_color_t current,
+                                                  f32 speed) {
+  b32 created = false;
+  cheese_anim_channel_t *channel = cheese_anim_state_channel(
+      state, name, CHEESE_ANIM_CHANNEL_COLOR, &created);
+
+  if (!channel)
+    return null;
+  if (created)
+    cheese_anim_color_init(&channel->color, current, speed);
+
+  return &channel->color;
 }
 
 cheese_anim_transform_t *cheese_anim_state_transform(cheese_anim_state_t *state,
                                                      const cstr *name) {
-  cheese_anim_channel_t *channel =
-      cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_TRANSFORM);
+  cheese_anim_channel_t *channel = cheese_anim_state_channel(
+      state, name, CHEESE_ANIM_CHANNEL_TRANSFORM, null);
+
   return channel ? &channel->transform : null;
+}
+
+cheese_anim_transform_t *
+cheese_anim_state_transform_init(cheese_anim_state_t *state, const cstr *name,
+                                 cheese_transform_t current, f32 speed) {
+  b32 created = false;
+  cheese_anim_channel_t *channel = cheese_anim_state_channel(
+      state, name, CHEESE_ANIM_CHANNEL_TRANSFORM, &created);
+  if (!channel)
+    return null;
+  if (created)
+    cheese_anim_transform_init(&channel->transform, current, speed);
+  return &channel->transform;
 }
 
 void *cheese_anim_state_custom(cheese_anim_state_t *state, const cstr *name,
@@ -427,8 +521,8 @@ void *cheese_anim_state_custom(cheese_anim_state_t *state, const cstr *name,
     if (size == 0 || !update)
       return null;
 
-    channel =
-        cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_CUSTOM);
+    channel = cheese_anim_state_channel(state, name, CHEESE_ANIM_CHANNEL_CUSTOM,
+                                        null);
     if (!channel)
       return null;
   }

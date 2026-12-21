@@ -68,8 +68,8 @@ static b32 clicker_click_paint(cheese_t *cheese, const cheese_paint_ctx_t *ctx,
   cheese_color_t color =
       cheese_color_lerp(ctx->flat, tint, 0.22f * clicker_press(c)->current);
 
-  cheese_draw_rect(cheese, ctx->radius, ctx->x, ctx->y, ctx->w, ctx->h,
-                   cheese_gradient_solid(color));
+  cheese_draw_rect_solid(cheese, ctx->radius, ctx->x, ctx->y, ctx->w, ctx->h,
+                         color);
   return true;
 }
 
@@ -97,6 +97,32 @@ static void clicker_score_glyph(cheese_t *cheese, cheese_glyph_quad_t *quad,
 
   f32 arc = sinf(3.14159265f * (f32)(index + 1) / (f32)(count + 1));
   quad->y -= arc * clicker_press(c)->current * 10.0f * cheese->content_scale;
+}
+
+//
+//
+//
+
+/**
+ * @brief Build the clicker's style table and register its button class.
+ * @details Runs after the palette is resolved. The score style carries a
+ * `text/glyph` callback, which allocates from the current frame arena, so the
+ * table is refreshed each frame before drawing.
+ *
+ * @param cheese The active frame.
+ * @param c The clicker whose table is filled.
+ * @param pal The resolved palette.
+ */
+static void clicker_styles_update(cheese_t *cheese, example_clicker_t *c,
+                                  const cheese_theme_t *pal) {
+  c->styles.page = (cheese_style_t){.bg_color = pal->background};
+  c->styles.heading = (cheese_style_t){.font_size = 26};
+  c->styles.score = (cheese_style_t){.font_size = 44};
+  cheese_style_set_text_glyph(cheese, &c->styles.score, clicker_score_glyph, c);
+  c->styles.small = (cheese_style_t){.font_size = 14};
+  c->styles.muted = (cheese_style_t){.bg_color = pal->surface_variant,
+                                     .text_color = pal->on_surface_variant};
+  cheese_style_class_register(cheese, CLICKER_CLASS_MUTED, c->styles.muted);
 }
 
 //
@@ -165,22 +191,16 @@ static b32 clicker_click_button(cheese_t *cheese, example_clicker_t *c, f32 x,
     cheese_request_frame(cheese);
   }
 
-  u32 state = scope.state;
-  if (scope.pressed || scope.active)
-    state |= CHEESE_STATE_PRESSED;
-
-  cheese_style_t style = cheese_style_new();
-  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_BUTTON, null, null);
-  cheese_style_apply_state(cheese, &style, state);
+  cheese_style_t style;
+  u32 state =
+      cheese_widget_style(cheese, &scope, CHEESE_ROLE_BUTTON, null, 0, &style);
   cheese_style_set_paint(cheese, &style,
                          cheese_paint_custom(clicker_click_paint, c));
 
-  if (scope.hovered)
-    cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
+  cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
 
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
-  cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, state, alpha);
-  cheese_draw_border(cheese, &style, x, y, w, h);
+  cheese_widget_draw_bg(cheese, &scope, &style, style.bg_color, state);
+  cheese_widget_draw_border(cheese, &scope, &style);
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_BUTTON, "Click", null, 0,
                      &scope);
 
@@ -189,8 +209,7 @@ static b32 clicker_click_button(cheese_t *cheese, example_clicker_t *c, f32 x,
                        style.text_color, CHEESE_ALIGN_CENTER,
                        CHEESE_ALIGN_CENTER);
 
-  if (scope.focused)
-    cheese_draw_focus_ring(cheese, &style, x, y, w, h);
+  cheese_widget_draw_focus_ring(cheese, &scope, &style);
 
   return activated;
 }
@@ -227,6 +246,7 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   }
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
+  clicker_styles_update(cheese, c, pal);
   f32 win_w = cheese->layout_stack[0].width;
   f32 win_h = cheese->layout_stack[0].height;
   f32 col_w = f32_clamp(win_w - 48.0f, 120.0f, 340.0f);
@@ -234,35 +254,28 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   f32 x = (win_w - col_w) * 0.5f;
   f32 y = htils_max(24.0f, (win_h - 320.0f) * 0.5f);
 
-  cheese_style_t page = {.bg_color = pal->background};
-  cheese_style_set_bg_color(&page, pal->background);
-  cheese_draw_bg(cheese, &page, 0.0f, 0.0f, win_w, win_h, pal->background, 0,
-                 1.0f);
+  cheese_draw_bg(cheese, &c->styles.page, 0.0f, 0.0f, win_w, win_h,
+                 pal->background, 0, 1.0f);
 
   f32 score = cheese_state_bind_f32(c->score);
   u32 clicks = cheese_state_bind_u32(c->clicks);
   i32 autos = cheese_state_bind_i32(c->autos);
 
   cstr buf[96];
-  cheese_style_t heading = {.font_size = 26};
-  clicker_center_text(cheese, c, &heading, x, y, col_w, pal->on_surface,
-                      "Clicker");
-  y += cheese_text_line_height(cheese, &heading, c->font) + 10.0f;
+  clicker_center_text(cheese, c, &c->styles.heading, x, y, col_w,
+                      pal->on_surface, "Clicker");
+  y += cheese_text_line_height(cheese, &c->styles.heading, c->font) + 10.0f;
 
-  cheese_style_t big = {.font_size = 44};
-  cheese_style_set_text_glyph(cheese, &big, clicker_score_glyph, c);
   snprintf(buf, sizeof(buf), "%d", (i32)score);
+  clicker_center_text(cheese, c, &c->styles.score, x, y, col_w, pal->on_surface,
+                      buf);
+  y += cheese_text_line_height(cheese, &c->styles.score, c->font) + 2.0f;
 
-  clicker_center_text(cheese, c, &big, x, y, col_w, pal->on_surface, buf);
-  y += cheese_text_line_height(cheese, &big, c->font) + 2.0f;
-
-  cheese_style_t small = {.font_size = 14};
   snprintf(buf, sizeof(buf), "%u clicks   %.2f / s", clicks,
            (f32)autos * CLICKER_AUTO_RATE);
-
-  clicker_center_text(cheese, c, &small, x, y, col_w, pal->on_surface_variant,
-                      buf);
-  y += cheese_text_line_height(cheese, &small, c->font) + 22.0f;
+  clicker_center_text(cheese, c, &c->styles.small, x, y, col_w,
+                      pal->on_surface_variant, buf);
+  y += cheese_text_line_height(cheese, &c->styles.small, c->font) + 22.0f;
 
   f32 bw = col_w, bh = 64.0f;
   f32 scale = 1.0f - 0.06f * clicker_press(c)->current;
@@ -281,20 +294,18 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   f32 cost = clicker_cost(autos);
   b32 afford = score >= cost;
   snprintf(buf, sizeof(buf), "Autoclicker  (%.0f)", cost);
-  if (cheese_button(cheese, null,
+  if (cheese_button(cheese, afford ? null : CLICKER_CLASS_MUTED,
                     (cheese_semantics_t){.name = "buy autoclicker"}, x, y,
-                    col_w, 44.0f, cheese_val_str(buf), c->font,
-                    afford ? 0 : pal->surface_variant, 0,
-                    afford ? 0 : pal->on_surface_variant) &&
+                    col_w, 44.0f, cheese_val_str(buf), c->font, 0, 0, 0) &&
       afford) {
     cheese_state_set_f32(c->score, score - cost);
     cheese_state_set_i32(c->autos, autos + 1);
   }
 
   y += 44.0f + 10.0f;
-  if (cheese_button(cheese, null, (cheese_semantics_t){.name = "reset"}, x, y,
-                    col_w, 36.0f, cheese_val_str("Reset"), c->font,
-                    pal->surface_variant, 0, pal->on_surface_variant)) {
+  if (cheese_button(cheese, CLICKER_CLASS_MUTED,
+                    (cheese_semantics_t){.name = "reset"}, x, y, col_w, 36.0f,
+                    cheese_val_str("Reset"), c->font, 0, 0, 0)) {
     cheese_state_set_u32(c->clicks, 0);
     cheese_state_set_f32(c->score, 0.0f);
     cheese_state_set_i32(c->autos, 0);

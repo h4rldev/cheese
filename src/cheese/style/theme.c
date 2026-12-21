@@ -320,36 +320,28 @@ static void cheese_theme_build_rule(cheese_t *cheese, cheese_style_t *style,
   if (rule->state_layer)
     cheese_style_set_state_layer_color(
         style, cheese_theme_color(theme, rule->state_layer));
+  if (rule->border_color)
+    cheese_style_set_border_color(
+        cheese, style, cheese_theme_color(theme, rule->border_color));
+  if (rule->focus_ring_color)
+    cheese_style_set_focus_ring_color(
+        cheese, style, cheese_theme_color(theme, rule->focus_ring_color));
 
   if (rule->radius)
     cheese_style_set_corner_radius_uniform(
         style, cheese_theme_metric(theme, rule->radius));
-
   if (rule->pad_left || rule->pad_bottom || rule->pad_top || rule->pad_right)
     cheese_style_set_padding(style, cheese_theme_metric(theme, rule->pad_left),
                              cheese_theme_metric(theme, rule->pad_bottom),
                              cheese_theme_metric(theme, rule->pad_top),
                              cheese_theme_metric(theme, rule->pad_right));
 
-  if (rule->border_color)
-    cheese_style_prop_set_color(cheese, style, cheese->core_props.border_color,
-                                cheese_theme_color(theme, rule->border_color));
-  if (rule->focus_ring_color)
-    cheese_style_prop_set_color(
-        cheese, style, cheese->core_props.focus_ring_color,
-        cheese_theme_color(theme, rule->focus_ring_color));
-
   if (rule->flags & THEME_RULE_BORDER_WIDTH)
-    cheese_style_prop_set_f32(cheese, style, cheese->core_props.border_width,
-                              rule->border_width);
+    cheese_style_set_border_width(cheese, style, rule->border_width);
   if (rule->flags & THEME_RULE_FOCUS_RING_WIDTH)
-    cheese_style_prop_set_f32(cheese, style,
-                              cheese->core_props.focus_ring_width,
-                              rule->focus_ring_width);
+    cheese_style_set_focus_ring_width(cheese, style, rule->focus_ring_width);
   if (rule->flags & THEME_RULE_FOCUS_RING_OFFSET)
-    cheese_style_prop_set_f32(cheese, style,
-                              cheese->core_props.focus_ring_offset,
-                              rule->focus_ring_offset);
+    cheese_style_set_focus_ring_offset(cheese, style, rule->focus_ring_offset);
   if (rule->flags & THEME_RULE_TEXT_ALIGN)
     cheese_style_prop_set_i32(cheese, style, cheese->core_props.text_align,
                               rule->text_align);

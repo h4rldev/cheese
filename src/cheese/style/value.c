@@ -741,6 +741,69 @@ void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style) {
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_y);
 }
 
+void cheese_style_set_border_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_color(cheese, style, cheese->core_props.border_color,
+                              color);
+}
+
+void cheese_style_set_border_width(cheese_t *cheese, cheese_style_t *style,
+                                   f32 width) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.border_width,
+                            width);
+}
+
+void cheese_style_set_border_inherit(cheese_t *cheese, cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(cheese, style, cheese->core_props.border_color);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.border_width);
+}
+
+void cheese_style_set_focus_ring_color(cheese_t *cheese, cheese_style_t *style,
+                                       cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_color(cheese, style,
+                              cheese->core_props.focus_ring_color, color);
+}
+
+void cheese_style_set_focus_ring_width(cheese_t *cheese, cheese_style_t *style,
+                                       f32 width) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.focus_ring_width,
+                            width);
+}
+
+void cheese_style_set_focus_ring_offset(cheese_t *cheese, cheese_style_t *style,
+                                        f32 offset) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_f32(cheese, style, cheese->core_props.focus_ring_offset,
+                            offset);
+}
+
+void cheese_style_set_focus_ring_inherit(cheese_t *cheese,
+                                         cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(cheese, style, cheese->core_props.focus_ring_color);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.focus_ring_width);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.focus_ring_offset);
+}
+
 cheese_paint_t cheese_paint_solid(cheese_color_t color) {
   return (cheese_paint_t){.kind = CHEESE_PAINT_SOLID, .solid = color};
 }

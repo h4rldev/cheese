@@ -16,6 +16,37 @@
 //
 //
 
+/** @brief Named styles for the player app, refreshed once per frame. */
+typedef struct {
+  cheese_style_t page;             /**< Window background. */
+  cheese_style_t surface;          /**< Right-hand panel surface. */
+  cheese_style_t dialog;           /**< Now-playing detail panel surface. */
+  cheese_style_t header;           /**< Queue header measurement style. */
+  cheese_style_t small;            /**< 13 px metadata text. */
+  cheese_style_t value;            /**< 15 px values and controls. */
+  cheese_style_t value_rtl;        /**< 15 px value in RTL reading order. */
+  cheese_style_t lyric;            /**< 20 px lyric line. */
+  cheese_style_t lyric_rtl;        /**< 20 px lyric line in RTL order. */
+  cheese_style_t detail_title;     /**< 22 px detail title. */
+  cheese_style_t detail_title_rtl; /**< 22 px detail title in RTL order. */
+  cheese_style_t title;            /**< 24 px main title. */
+  cheese_style_t title_rtl;        /**< 24 px main title in RTL order. */
+  cheese_style_t body;             /**< 16 px lyrics placeholder. */
+  cheese_style_t detail_body;      /**< 14 px detail body. */
+  cheese_style_t detail_body_rtl;  /**< 14 px detail body in RTL order. */
+  cheese_style_t underline; /**< Underline decoration for the current lyric. */
+  cheese_style_t progress;  /**< Seek bar skin. */
+  cheese_style_t scrollbar; /**< Queue scrollbar skin. */
+  cheese_style_t queue_current; /**< Playing queue row fill. */
+  cheese_style_t queue_hover;   /**< Hovered queue row fill. */
+  cheese_style_t tip;           /**< Tooltip surface class. */
+  cheese_style_t scrim;         /**< Detail modal scrim class. */
+} example_player_styles_t;
+
+//
+//
+//
+
 /**
  * @brief Caller-owned state of the player example app.
  * @details Playback is simulated: the position advances while `playing` is set
@@ -53,6 +84,7 @@ typedef struct {
   cheese_tooltip_t tip;  /**< The transport tooltip. */
   cheese_popup_t detail; /**< The now-playing detail popup. */
   u64 sub_track;         /**< The `player/track` subscription. */
+  example_player_styles_t styles; /**< App-local style table. */
 } example_player_t;
 
 //

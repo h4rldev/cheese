@@ -645,9 +645,8 @@ static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
     radius.bottom_left += pad;
     radius.bottom_right += pad;
 
-    cheese_draw_rect(cheese, radius, x + off_x - pad, y + off_y - pad,
-                     w + pad * 2.0f, h + pad * 2.0f,
-                     cheese_gradient_solid(layer_color));
+    cheese_draw_rect_solid(cheese, radius, x + off_x - pad, y + off_y - pad,
+                           w + pad * 2.0f, h + pad * 2.0f, layer_color);
   }
 }
 
@@ -908,6 +907,11 @@ void cheese_draw_rect(cheese_t *cheese, cheese_corners_t radius, f32 x, f32 y,
                                 primitive.rect.x * s, primitive.rect.y * s,
                                 primitive.rect.w * s, primitive.rect.h * s,
                                 c.top_left);
+}
+
+void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
+                            f32 y, f32 w, f32 h, cheese_color_t color) {
+  cheese_draw_rect(cheese, radius, x, y, w, h, cheese_gradient_solid(color));
 }
 
 void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,

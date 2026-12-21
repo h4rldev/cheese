@@ -818,6 +818,122 @@ void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style);
 //
 
 /**
+ * @brief Set the style's shared border color.
+ * @details Stored as the inherited core property `"border/color"`.
+ * @ref cheese_draw_border uses it for every side unless a per-side color
+ * property overrides it. A zero color is still present and draws no border.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param color The border color.
+ */
+void cheese_style_set_border_color(cheese_t *cheese, cheese_style_t *style,
+                                   cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's shared border width.
+ * @details Stored as the inherited core property `"border/width"` in logical
+ * pixels. @ref cheese_draw_border uses it for every side unless a per-side
+ * width property overrides it. An explicit `0` is present and disables the
+ * border; absent inherits an outer scope's width.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param width The border width in logical pixels.
+ */
+void cheese_style_set_border_width(cheese_t *cheese, cheese_style_t *style,
+                                   f32 width);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's shared border color and width.
+ * @details Removes the `"border/color"` and `"border/width"` core properties
+ * so an outer scope supplies them again. Per-side widths and colors, dashes,
+ * and a border painter stay untouched.
+ *
+ * @param cheese The cheese context (for the core ids).
+ * @param style The style to write.
+ */
+void cheese_style_set_border_inherit(cheese_t *cheese, cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's focus-ring color.
+ * @details Stored as the inherited core property `"focus_ring/color"`.
+ * @ref cheese_draw_focus_ring uses it together with `"focus_ring/width"`; a
+ * zero color is still present but draws nothing.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param color The focus-ring color.
+ */
+void cheese_style_set_focus_ring_color(cheese_t *cheese, cheese_style_t *style,
+                                       cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's focus-ring width.
+ * @details Stored as the inherited core property `"focus_ring/width"` in
+ * logical pixels. @ref cheese_draw_focus_ring draws nothing when this width is
+ * absent, zero, or negative; an explicit `0` is still a present value.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param width The ring stroke width in logical pixels.
+ */
+void cheese_style_set_focus_ring_width(cheese_t *cheese, cheese_style_t *style,
+                                       f32 width);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's focus-ring offset.
+ * @details Stored as the inherited core property `"focus_ring/offset"` in
+ * logical pixels. @ref cheese_draw_focus_ring inflates the rect and its corner
+ * radii by this distance; a negative value reads as zero.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param offset The outward offset in logical pixels.
+ */
+void cheese_style_set_focus_ring_offset(cheese_t *cheese, cheese_style_t *style,
+                                        f32 offset);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's focus ring.
+ * @details Removes the `"focus_ring/color"`, `"focus_ring/width"`, and
+ * `"focus_ring/offset"` core properties, so an outer scope shows through again.
+ *
+ * @param cheese The cheese context (for the core ids).
+ * @param style The style to write.
+ */
+void cheese_style_set_focus_ring_inherit(cheese_t *cheese,
+                                         cheese_style_t *style);
+
+//
+//
+//
+
+/**
  * @brief A solid-color fill recipe.
  * @details Replaces the widget's flat/gradient fill with @p color, scaled by
  * the fill opacity and the widget's resolved alpha.

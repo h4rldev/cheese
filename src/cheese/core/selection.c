@@ -608,8 +608,8 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
           b = swap;
         }
 
-        cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, lx + a, ly,
-                         b - a, bottom - top, cheese_gradient_solid(color));
+        cheese_draw_rect_solid(cheese, (cheese_corners_t){0, 0, 0, 0}, lx + a,
+                               ly, b - a, bottom - top, color);
       }
     }
 
@@ -619,8 +619,8 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
   f32 sx = x + cheese_text_prefix_w(font, (const cstr *)text->base, start);
   f32 ex = x + cheese_text_prefix_w(font, (const cstr *)text->base, end);
 
-  cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, sx, top, ex - sx,
-                   bottom - top, cheese_gradient_solid(color));
+  cheese_draw_rect_solid(cheese, (cheese_corners_t){0, 0, 0, 0}, sx, top,
+                         ex - sx, bottom - top, color);
 }
 
 void cheese_selection_update(cheese_t *cheese) {
@@ -957,7 +957,7 @@ void cheese_text_select_draw(cheese_t *cheese, const cheese_text_model_t *model,
     f32 x0 = (f32)(a.x < b.x ? a.x : b.x);
     f32 x1 = (f32)(a.x < b.x ? b.x : a.x);
 
-    cheese_draw_rect(cheese, (cheese_corners_t){0, 0, 0, 0}, x0, (f32)a.y,
-                     x1 - x0, (f32)a.h, cheese_gradient_solid(color));
+    cheese_draw_rect_solid(cheese, (cheese_corners_t){0, 0, 0, 0}, x0, (f32)a.y,
+                           x1 - x0, (f32)a.h, color);
   }
 }

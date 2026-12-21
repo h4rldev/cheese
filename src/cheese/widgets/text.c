@@ -1096,14 +1096,13 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
     cell_w = draw->line_height * 0.5f;
 
   if (caret_shape == CHEESE_TEXT_CARET_BLOCK)
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cell_x, cy,
-                     cell_w, draw->line_height,
-                     cheese_gradient_solid(caret_color));
+    cheese_draw_rect_solid(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cell_x,
+                           cy, cell_w, draw->line_height, caret_color);
 
   else if (caret_shape == CHEESE_TEXT_CARET_UNDERLINE)
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cell_x,
-                     cy + draw->line_height - caret_w, cell_w, caret_w,
-                     cheese_gradient_solid(caret_color));
+    cheese_draw_rect_solid(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cell_x,
+                           cy + draw->line_height - caret_w, cell_w, caret_w,
+                           caret_color);
 
   else {
     f32 inset = CHEESE_TEXT_CARET_INSET;
@@ -1113,9 +1112,8 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
       bar_h = draw->line_height;
     }
 
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, cx + gap,
-                     cy + inset, caret_w, bar_h,
-                     cheese_gradient_solid(caret_color));
+    cheese_draw_rect_solid(draw->cheese, (cheese_corners_t){0, 0, 0, 0},
+                           cx + gap, cy + inset, caret_w, bar_h, caret_color);
   }
 }
 
@@ -1171,8 +1169,8 @@ static void cheese_text_underline(const cheese_text_draw_t *draw, u32 line,
   if (!draw->layout) {
     f32 sx = cheese_text_byte_x(draw, line, from);
     f32 ex = cheese_text_byte_x(draw, line, to);
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, sx, y,
-                     ex - sx, h, cheese_gradient_solid(color));
+    cheese_draw_rect_solid(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, sx, y,
+                           ex - sx, h, color);
     return;
   }
 
@@ -1193,8 +1191,8 @@ static void cheese_text_underline(const cheese_text_draw_t *draw, u32 line,
       b = t;
     }
 
-    cheese_draw_rect(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, a, y, b - a,
-                     h, cheese_gradient_solid(color));
+    cheese_draw_rect_solid(draw->cheese, (cheese_corners_t){0, 0, 0, 0}, a, y,
+                           b - a, h, color);
   }
 }
 
@@ -1662,11 +1660,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   const cstr *cur = cheese_value_str(text);
   u32 len = (u32)strlen(cur);
 
-  if (scope.hovered) {
-    i32 cursor = cheese_style_get_cursor(cheese, &style);
-    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
-                                              : CHEESE_CURSOR_TEXT);
-  }
+  cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_TEXT);
 
   f32 pad_left = cheese_style_get_pad_left(&style);
   f32 pad_right = cheese_style_get_pad_right(&style);
@@ -1863,12 +1857,9 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   cheese_color_t sel_color = cheese_style_prop_get_color(
       &style, text_prop_selection_color, sel_fallback);
 
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
-  cheese_draw_bg(cheese, &style, x, y, w, h, bg, 0, alpha);
-  cheese_draw_border(cheese, &style, x, y, w, h);
-
-  if (focused)
-    cheese_draw_focus_ring(cheese, &style, x, y, w, h);
+  cheese_widget_draw_bg(cheese, &scope, &style, bg, 0);
+  cheese_widget_draw_border(cheese, &scope, &style);
+  cheese_widget_draw_focus_ring(cheese, &scope, &style);
 
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_TEXT_INPUT, null, cur, 0,
                      &scope);
@@ -2018,7 +2009,6 @@ b32 cheese_text_input_auto(cheese_t *cheese, const cstr *classes,
                            cheese_text_input_t *state, cheese_value_t scroll,
                            cheese_text_input_variant_t variant,
                            cheese_font_t *font) {
-
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_TEXT_INPUT, classes,
                               null);

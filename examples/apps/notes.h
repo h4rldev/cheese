@@ -24,6 +24,10 @@
 #define NOTES_SIDEBAR_MIN 120.0f
 /** @brief Widest the sidebar may be dragged. */
 #define NOTES_SIDEBAR_MAX 320.0f
+/** @brief Style class of the note text fields. */
+#define NOTES_CLASS_FIELD "note-field"
+/** @brief Style class of the body scrollbars. */
+#define NOTES_CLASS_BAR "note-bar"
 
 //
 //
@@ -37,6 +41,24 @@ typedef struct {
   cheese_text_input_t title_state; /**< Caret/selection state of the title. */
   cheese_text_input_t body_state;  /**< Caret/selection state of the body. */
 } example_note_t;
+
+//
+//
+//
+
+/** @brief Named styles for the notes app, refreshed once per frame. */
+typedef struct {
+  cheese_style_t page;     /**< Window background. */
+  cheese_style_t side;     /**< Sidebar surface. */
+  cheese_style_t row_text; /**< Note row title. */
+  cheese_style_t heading;  /**< Sidebar heading. */
+  cheese_style_t caption;  /**< Note count caption. */
+  cheese_style_t rule;     /**< Heading underline rule. */
+  cheese_style_t field;    /**< Note text field metrics. */
+  cheese_style_t quiet;    /**< Note field class. */
+  cheese_style_t bar;      /**< Scrollbar class. */
+  cheese_style_t small;    /**< Word and character count. */
+} example_notes_styles_t;
 
 //
 //
@@ -58,6 +80,7 @@ typedef struct {
   cheese_popup_t size_state;      /**< Dropdown popup state. */
   cheese_tooltip_t clear_tooltip; /**< Clear button tooltip. */
   cheese_tooltip_t new_tooltip;   /**< New note button tooltip. */
+  example_notes_styles_t styles;  /**< App-local style table. */
 } example_notes_t;
 
 //
@@ -86,7 +109,8 @@ void notes_init(example_notes_t *n, cheese_state_store_t *store,
  * @brief Draw one notes frame.
  * @details Must run between `cheese_begin` and `cheese_end`. Applies the dark
  * palette when the backend applied none, then draws the sidebar (heading, New
- * note button, note list), the splitter, and the editor for the selected note.
+ * note button, note list), the splitter, and the editor for the selected
+ * note.
  *
  * @param cheese The frame's cheese context.
  * @param n The notes state to draw.
@@ -134,8 +158,8 @@ void notes_app_draw(cheese_t *cheese, void *state);
 
 /**
  * @brief App-seam wrapper: release a note editor's resources.
- * @details Frees the shared undo arena. Call once, before the persistent arena
- * the app was allocated from is released.
+ * @details Frees the shared undo arena. Call once, before the persistent
+ * arena the app was allocated from is released.
  *
  * @param cheese The frame's cheese context.
  * @param state The notes state returned by @ref notes_app_init.

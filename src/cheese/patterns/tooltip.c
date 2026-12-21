@@ -76,9 +76,12 @@ static void cheese_tooltip_overlay(cheese_t *cheese, void *userdata) {
   cheese_tooltip_ctx_t *ctx = userdata;
   cheese_style_t style = ctx->style;
 
-  cheese_push_style(cheese, style);
-
   cheese_color_t bg = style.bg_color ? style.bg_color : 0xFF1E1E1E;
+  cheese_color_t text = style.text_color ? style.text_color : 0xFFFFFFFF;
+  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
+      &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
+
+  cheese_push_style(cheese, style);
   cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, ctx->h, bg, 0, 1.0f);
   cheese_draw_border(cheese, &style, ctx->x, ctx->y, ctx->w, ctx->h);
 
@@ -90,14 +93,9 @@ static void cheese_tooltip_overlay(cheese_t *cheese, void *userdata) {
   if (ctx->font && ctx->text && ctx->text[0] != '\0') {
     cheese_font_set_size(ctx->font, ctx->size);
 
-    cheese_color_t text = style.text_color ? style.text_color : 0xFFFFFFFF;
     string_slice label_view = HTILS_STR_SLICE(ctx->text);
     f32 text_w = cheese_text_measure(cheese, &style, ctx->font, &label_view);
     f32 text_h = cheese_text_line_height(cheese, &style, ctx->font);
-
-    cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
-        &style, cheese->core_props.text_align, CHEESE_ALIGN_START);
-
     f32 tx = cheese_text_align_x_dir(
         align,
         cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO),
@@ -145,6 +143,14 @@ void cheese_tooltip(cheese_t *cheese, const cstr *classes,
     return;
   }
 
+  cheese_style_t style;
+  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_NONE, classes, null);
+  cheese_tooltip_props(cheese);
+
+  f32 delay = cheese_style_prop_get_f32(&style, tooltip_prop_delay, 0.45f);
+  if (delay < 0.0f)
+    delay = 0.0f;
+
   b32 same = state->armed && state->anchor.x == anchor.x &&
              state->anchor.y == anchor.y && state->anchor.w == anchor.w &&
              state->anchor.h == anchor.h;
@@ -155,19 +161,12 @@ void cheese_tooltip(cheese_t *cheese, const cstr *classes,
     state->shown = false;
   }
 
-  cheese_style_t style;
-  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_NONE, classes, null);
-  cheese_tooltip_props(cheese);
-
-  f32 delay = cheese_style_prop_get_f32(&style, tooltip_prop_delay, 0.45f);
-  if (delay < 0.0f)
-    delay = 0.0f;
-
   if (!state->shown) {
     if (cheese->time - state->start < delay) {
       cheese_request_frame(cheese);
       return;
     }
+
     state->shown = true;
   }
 

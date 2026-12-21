@@ -65,18 +65,13 @@ void cheese_splitter(cheese_t *cheese, const cstr *classes,
     }
   }
 
-  u32 draw_state = scope.state;
-  if (state->dragging)
-    draw_state |= CHEESE_STATE_PRESSED;
-
   cheese_style_t style;
-  cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_NONE, classes, null);
-  cheese_style_apply_state(cheese, &style, draw_state);
+  u32 draw_state =
+      cheese_widget_style(cheese, &scope, CHEESE_ROLE_NONE, classes,
+                          state->dragging ? CHEESE_STATE_PRESSED : 0, &style);
 
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
-  cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, draw_state, alpha);
-  cheese_draw_border(cheese, &style, x, y, w, h);
-
+  cheese_widget_draw_bg(cheese, &scope, &style, style.bg_color, draw_state);
+  cheese_widget_draw_border(cheese, &scope, &style);
   cheese_widget_emit(cheese, semantics, CHEESE_ROLE_NONE, null, null,
                      draw_state, &scope);
 }

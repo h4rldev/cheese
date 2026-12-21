@@ -22,6 +22,108 @@ cheese_layout_t cheese_layout_default(void);
 //
 
 /**
+ * @brief Build a horizontal flow layout.
+ * @details Starts from @ref cheese_layout_default and sets @p spacing, with
+ * horizontal flow and @ref CHEESE_SIZE_FIT on the cross axis, so a child keeps
+ * its own height unless the caller configures it further.
+ *
+ * @param spacing The gap between children in logical pixels.
+ *
+ * @return A new horizontal layout value.
+ */
+cheese_layout_t cheese_layout_row(f32 spacing);
+
+//
+//
+//
+
+/**
+ * @brief Build a vertical flow layout.
+ * @details Starts from @ref cheese_layout_default and sets @p spacing, with
+ * vertical flow and @ref CHEESE_SIZE_FIT on the cross axis, so a child keeps
+ * its own width unless the caller configures it further.
+ *
+ * @param spacing The gap between children in logical pixels.
+ *
+ * @return A new vertical layout value.
+ */
+cheese_layout_t cheese_layout_column(f32 spacing);
+
+//
+//
+//
+
+/**
+ * @brief Build a horizontal flow layout whose children fill the cross axis.
+ * @details Like @ref cheese_layout_row, with the cross-axis size mode set to
+ * @ref CHEESE_SIZE_FILL, so each child's height spans the layout's height.
+ *
+ * @param spacing The gap between children in logical pixels.
+ *
+ * @return A new horizontal layout value with a filled cross axis.
+ */
+cheese_layout_t cheese_layout_row_fill(f32 spacing);
+
+//
+//
+//
+
+/**
+ * @brief Build a vertical flow layout whose children fill the cross axis.
+ * @details Like @ref cheese_layout_column, with the cross-axis size mode set
+ * to @ref CHEESE_SIZE_FILL, so each child's width spans the layout's width.
+ *
+ * @param spacing The gap between children in logical pixels.
+ *
+ * @return A new vertical layout value with a filled cross axis.
+ */
+cheese_layout_t cheese_layout_column_fill(f32 spacing);
+
+//
+//
+//
+
+/**
+ * @brief Reconfigure a layout value as a horizontal flow.
+ * @details Copies @p base, preserving its box, origin, container extents,
+ * alignments, wrap, columns, and anchor, then sets horizontal flow with
+ * @p spacing and @ref CHEESE_SIZE_FIT on the cross axis. A null @p base starts
+ * from @ref cheese_layout_default. Every field remains directly readable and
+ * writable after the call.
+ *
+ * @param base The layout to derive from, or null for the default layout.
+ * @param spacing The gap between children in logical pixels.
+ *
+ * @return The derived horizontal layout.
+ */
+cheese_layout_t cheese_layout_row_from(const cheese_layout_t *base,
+                                       f32 spacing);
+
+//
+//
+//
+
+/**
+ * @brief Reconfigure a layout value as a vertical flow.
+ * @details Copies @p base, preserving its box, origin, container extents,
+ * alignments, wrap, columns, and anchor, then sets vertical flow with
+ * @p spacing and @ref CHEESE_SIZE_FIT on the cross axis. A null @p base starts
+ * from @ref cheese_layout_default. Every field remains directly readable and
+ * writable after the call.
+ *
+ * @param base The layout to derive from, or null for the default layout.
+ * @param spacing The gap between children in logical pixels.
+ *
+ * @return The derived vertical layout.
+ */
+cheese_layout_t cheese_layout_column_from(const cheese_layout_t *base,
+                                          f32 spacing);
+
+//
+//
+//
+
+/**
  * @brief The layout currently at the top of the stack.
  * @details Widgets place into this layout via @ref cheese_layout_place.
  *

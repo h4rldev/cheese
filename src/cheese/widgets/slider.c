@@ -116,44 +116,6 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_SLIDER, classes,
                               null);
-
-  if (scope.hovered) {
-    i32 cursor = cheese_style_get_cursor(cheese, &style);
-    cheese_cursor_request(cheese, cursor >= 0 ? (cheese_cursor_t)cursor
-                                              : CHEESE_CURSOR_POINTER);
-  }
-
-  b32 editing = cheese->edit_id && cheese->edit_id == scope.id;
-  u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
-
-  if (scope.hovered && (clicked & CHEESE_MOUSE_LEFT)) {
-    cheese->focus_id = scope.id;
-    cheese->edit_id = scope.id;
-    editing = true;
-  }
-
-  if (scope.focused && !editing && cheese_widget_activated(cheese, &scope)) {
-    cheese->edit_id = scope.id;
-    editing = true;
-  }
-
-  if (editing && cheese_key_pressed(cheese, CHEESE_KEY_ESCAPE)) {
-    cheese->edit_id = 0;
-    editing = false;
-  }
-
-  f32 v = cheese_slider_begin(cheese, &scope, value, 0.05f, editing);
-
-  u32 extra = 0;
-  if (cheese_captured(cheese, scope.id))
-    extra |= CHEESE_STATE_ACTIVE | CHEESE_STATE_PRESSED;
-
-  const cstr *value_str =
-      cheese_semantics_format(cheese, "%d%%", (i32)(v * 100.0f + 0.5f));
-
-  cheese_widget_emit(cheese, semantics, CHEESE_ROLE_SLIDER, null, value_str,
-                     extra, &scope);
-
   cheese_slider_props(cheese);
 
   cheese_color_t track = cheese_style_prop_get_color(
@@ -181,21 +143,51 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
   if (radius >= 0.0f)
     thumb_radius = (cheese_corners_t){radius, radius, radius, radius};
 
+  f32 knob =
+      cheese_style_prop_get_f32(&style, slider_prop_thumb_size, h * 1.6f);
+  if (knob < 0.0f)
+    knob = 0.0f;
+
+  cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
+
+  b32 editing = cheese->edit_id && cheese->edit_id == scope.id;
+  u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
+
+  if (scope.hovered && (clicked & CHEESE_MOUSE_LEFT)) {
+    cheese->focus_id = scope.id;
+    cheese->edit_id = scope.id;
+    editing = true;
+  }
+
+  if (scope.focused && !editing && cheese_widget_activated(cheese, &scope)) {
+    cheese->edit_id = scope.id;
+    editing = true;
+  }
+
+  if (editing && cheese_key_pressed(cheese, CHEESE_KEY_ESCAPE)) {
+    cheese->edit_id = 0;
+    editing = false;
+  }
+
+  f32 v = cheese_slider_begin(cheese, &scope, value, 0.05f, editing);
+  u32 extra = 0;
+  if (cheese_captured(cheese, scope.id))
+    extra |= CHEESE_STATE_ACTIVE;
+
+  const cstr *value_str =
+      cheese_semantics_format(cheese, "%d%%", (i32)(v * 100.0f + 0.5f));
+
+  cheese_widget_emit(cheese, semantics, CHEESE_ROLE_SLIDER, null, value_str,
+                     extra, &scope);
+
   cheese_draw_bg(cheese, &style, x, y, w, h, track, 0, track_alpha);
 
   if (v > 0.0f)
     cheese_draw_fill(cheese, &style, x, y, w * v, h, fill,
                      slider_prop_fill_gradient, 0, fill_alpha);
 
-  f32 knob =
-      cheese_style_prop_get_f32(&style, slider_prop_thumb_size, h * 1.6f);
-  if (knob < 0.0f)
-    knob = 0.0f;
-
-  cheese_draw_rect(cheese, thumb_radius, x + w * v - knob * 0.5f,
-                   y + (h - knob) * 0.5f, knob, knob,
-                   cheese_gradient_solid(thumb));
-
+  cheese_draw_rect_solid(cheese, thumb_radius, x + w * v - knob * 0.5f,
+                         y + (h - knob) * 0.5f, knob, knob, thumb);
   return v;
 }
 

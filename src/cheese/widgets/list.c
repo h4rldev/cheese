@@ -96,6 +96,7 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
 
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_LIST, classes, null);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
 
   f32 content_h = offsets ? offsets[count] : (f32)count * row_height;
   f32 max_scroll = htils_max(0.0f, content_h - h);
@@ -121,7 +122,6 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
   cheese_semantics_begin_node(cheese, semantics, CHEESE_ROLE_CONTAINER, null,
                               (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
 
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);
 

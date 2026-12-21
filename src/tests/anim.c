@@ -21,9 +21,56 @@ static b32 near(f32 a, f32 b) { return fabsf(a - b) < 0.0001f; }
 //
 //
 
-int main(void) {
-  cheese_anim_f32_t a = {.current = 0.0f, .target = 1.0f, .speed = 10.0f};
+static b32 same_transform(cheese_transform_t a, cheese_transform_t b) {
+  return a.a == b.a && a.b == b.b && a.c == b.c && a.d == b.d && a.e == b.e &&
+         a.f == b.f;
+}
 
+//
+//
+//
+
+int main(void) {
+  cheese_anim_f32_t seeded = {0};
+  cheese_anim_f32_init(&seeded, 3.0f, 10.0f);
+  assert(seeded.current == 3.0f && seeded.target == 3.0f &&
+         seeded.from == 3.0f && seeded.speed == 10.0f &&
+         seeded.duration == 0.0f && seeded.elapsed == 0.0f &&
+         "init sets the exponential rest state");
+  cheese_anim_f32_to(&seeded, 7.0f);
+  assert(cheese_anim_f32_update(&seeded, 0.016f) && seeded.current > 3.0f &&
+         seeded.current < 7.0f && "a seeded animation retargets");
+
+  cheese_anim_color_t seeded_color = {0};
+  cheese_anim_color_init(&seeded_color, 0xFF112233u, 12.0f);
+  assert(seeded_color.from == 0xFF112233u && seeded_color.to == 0xFF112233u &&
+         seeded_color.current == 0xFF112233u &&
+         seeded_color.progress.current == 1.0f &&
+         seeded_color.progress.target == 1.0f &&
+         seeded_color.progress.from == 1.0f &&
+         seeded_color.progress.speed == 12.0f &&
+         "color init sets the initial color and settled clock");
+  cheese_anim_color_to(&seeded_color, 0xFFFFFFFFu);
+  assert(cheese_anim_color_update(&seeded_color, 0.016f) &&
+         seeded_color.current != 0xFF112233u &&
+         "a seeded color animation retargets");
+
+  cheese_transform_t seed_identity = cheese_transform_identity();
+  cheese_anim_transform_t seeded_move = {0};
+  cheese_anim_transform_init(&seeded_move, seed_identity, 12.0f);
+  assert(same_transform(seeded_move.from, seed_identity) &&
+         same_transform(seeded_move.to, seed_identity) &&
+         same_transform(seeded_move.current, seed_identity) &&
+         seeded_move.progress.current == 1.0f &&
+         seeded_move.progress.speed == 12.0f &&
+         "transform init sets the initial transform and settled clock");
+  cheese_anim_transform_to(&seeded_move,
+                           cheese_transform_translate(4.0f, 6.0f));
+  assert(cheese_anim_transform_update(&seeded_move, 0.016f) &&
+         seeded_move.current.e > 0.0f &&
+         "a seeded transform animation retargets");
+
+  cheese_anim_f32_t a = {.current = 0.0f, .target = 1.0f, .speed = 10.0f};
   assert(cheese_anim_f32_update(&a, 0.016f) && "should be moving");
   assert(a.current > 0.0f && a.current < 1.0f && "eases, does not jump");
 
@@ -121,6 +168,9 @@ int main(void) {
   cheese_anim_transform_to(null, identity);
 
   assert(!cheese_anim_f32_update(null, 0.016f) && "a null animation is safe");
+  cheese_anim_f32_init(null, 0.0f, 1.0f);
+  cheese_anim_color_init(null, 0, 1.0f);
+  cheese_anim_transform_init(null, identity, 1.0f);
   cheese_anim_f32_to(null, 1.0f);
 
   arena_t *arena = arena_new(MiB(16), MiB(1));

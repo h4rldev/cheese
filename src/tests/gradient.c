@@ -18,19 +18,24 @@
 static i32 g_rect_calls;
 static i32 g_gradient_calls;
 
+static cheese_corners_t g_rect_radius;
+static f32 g_rect_x;
+static f32 g_rect_y;
+static f32 g_rect_w;
+static f32 g_rect_h;
 static cheese_color_t g_rect_color;
 static cheese_gradient_t g_gradient;
 
 static void rect_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
                       f32 w, f32 h, cheese_color_t color) {
   (void)userdata;
-  (void)radius;
-  (void)x;
-  (void)y;
-  (void)w;
-  (void)h;
 
   g_rect_calls++;
+  g_rect_radius = radius;
+  g_rect_x = x;
+  g_rect_y = y;
+  g_rect_w = w;
+  g_rect_h = h;
   g_rect_color = color;
 }
 
@@ -85,6 +90,11 @@ static cheese_renderer_t g_gradient_renderer = {
 static void reset_counts(void) {
   g_rect_calls = 0;
   g_gradient_calls = 0;
+  g_rect_radius = (cheese_corners_t){0};
+  g_rect_x = 0.0f;
+  g_rect_y = 0.0f;
+  g_rect_w = 0.0f;
+  g_rect_h = 0.0f;
   g_rect_color = 0;
   g_gradient = (cheese_gradient_t){0};
 }
@@ -140,6 +150,20 @@ int main(void) {
   cheese_draw_rect(&cheese, (cheese_corners_t){0}, 0, 0, 10, 10, g);
   assert(g_gradient_calls == 0 && g_rect_calls == 1);
   assert(g_rect_color == g.top_left && "fallback uses the top-left color");
+
+  reset_counts();
+  cheese_color_t solid_color = cheese_color_rgb(10, 20, 30);
+  cheese_corners_t solid_radius = {1.0f, 2.0f, 3.0f, 4.0f};
+  cheese_draw_rect_solid(&cheese, solid_radius, 5.0f, 6.0f, 11.0f, 12.0f,
+                         solid_color);
+  assert(g_rect_calls == 1 && g_gradient_calls == 0 &&
+         "the solid helper takes the renderer's solid path");
+  assert(g_rect_radius.top_left == 1.0f && g_rect_radius.top_right == 2.0f &&
+         g_rect_radius.bottom_left == 3.0f &&
+         g_rect_radius.bottom_right == 4.0f && g_rect_x == 5.0f &&
+         g_rect_y == 6.0f && g_rect_w == 11.0f && g_rect_h == 12.0f &&
+         "the solid helper forwards the rect unchanged");
+  assert(g_rect_color == solid_color && "the solid helper forwards the color");
 
   reset_counts();
   cheese_begin(&cheese, frame, null, &g_gradient_renderer, input, 0.016f);

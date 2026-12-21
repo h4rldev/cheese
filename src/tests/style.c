@@ -470,6 +470,57 @@ int main(void) {
   assert(g_paint_calls == 1 &&
          "a callback prop survives merge and still fires");
 
+  cheese_style_t decoration = {0};
+  cheese_style_set_border_color(&cheese, &decoration,
+                                cheese_color_rgb(10, 20, 30));
+  cheese_style_set_border_width(&cheese, &decoration, 2.0f);
+  cheese_style_set_focus_ring_color(&cheese, &decoration,
+                                    cheese_color_rgb(40, 50, 60));
+  cheese_style_set_focus_ring_width(&cheese, &decoration, 3.0f);
+  cheese_style_set_focus_ring_offset(&cheese, &decoration, 1.5f);
+  assert(cheese_style_prop_get_color(&decoration,
+                                     cheese.core_props.border_color,
+                                     0) == cheese_color_rgb(10, 20, 30) &&
+         "the border color setter writes the core property");
+  assert(cheese_style_prop_get_f32(&decoration, cheese.core_props.border_width,
+                                   -1.0f) == 2.0f &&
+         "the border width setter writes the f32 property");
+  assert(cheese_style_prop_get_color(&decoration,
+                                     cheese.core_props.focus_ring_color,
+                                     0) == cheese_color_rgb(40, 50, 60) &&
+         "the focus-ring color setter writes the core property");
+  assert(cheese_style_prop_get_f32(
+             &decoration, cheese.core_props.focus_ring_width, -1.0f) == 3.0f &&
+         "the focus-ring width setter writes the f32 property");
+  assert(cheese_style_prop_get_f32(
+             &decoration, cheese.core_props.focus_ring_offset, -1.0f) == 1.5f &&
+         "the focus-ring offset setter writes the f32 property");
+
+  cheese_style_set_border_width(&cheese, &decoration, 0.0f);
+  assert(cheese_style_prop_get_f32(&decoration, cheese.core_props.border_width,
+                                   -1.0f) == 0.0f &&
+         "an explicit zero border width stays present");
+  cheese_style_set_border_inherit(&cheese, &decoration);
+  cheese_prop_t border_prop;
+  assert(!cheese_style_prop_get(&decoration, cheese.core_props.border_color,
+                                &border_prop) &&
+         !cheese_style_prop_get(&decoration, cheese.core_props.border_width,
+                                &border_prop) &&
+         "border inherit removes border color and width");
+  assert(cheese_style_prop_get_color(&decoration,
+                                     cheese.core_props.focus_ring_color,
+                                     0) == cheese_color_rgb(40, 50, 60) &&
+         "border inherit leaves the focus ring intact");
+
+  cheese_style_set_focus_ring_inherit(&cheese, &decoration);
+  assert(!cheese_style_prop_get(&decoration, cheese.core_props.focus_ring_color,
+                                &border_prop) &&
+         !cheese_style_prop_get(&decoration, cheese.core_props.focus_ring_width,
+                                &border_prop) &&
+         !cheese_style_prop_get(
+             &decoration, cheese.core_props.focus_ring_offset, &border_prop) &&
+         "focus-ring inherit removes every focus-ring property");
+
   cheese_end(&cheese);
   arena_free(frame);
   return 0;

@@ -22,6 +22,53 @@ cheese_layout_t cheese_layout_default(void) {
       .container_h = 0.0f,
   };
 }
+
+cheese_layout_t cheese_layout_row(f32 spacing) {
+  cheese_layout_t layout = cheese_layout_default();
+  layout.horizontal = true;
+  layout.spacing = spacing;
+  return layout;
+}
+
+cheese_layout_t cheese_layout_column(f32 spacing) {
+  cheese_layout_t layout = cheese_layout_default();
+  layout.horizontal = false;
+  layout.spacing = spacing;
+  return layout;
+}
+
+cheese_layout_t cheese_layout_row_fill(f32 spacing) {
+  cheese_layout_t layout = cheese_layout_row(spacing);
+  layout.cross_mode = CHEESE_SIZE_FILL;
+  return layout;
+}
+
+cheese_layout_t cheese_layout_column_fill(f32 spacing) {
+  cheese_layout_t layout = cheese_layout_column(spacing);
+  layout.cross_mode = CHEESE_SIZE_FILL;
+  return layout;
+}
+
+cheese_layout_t cheese_layout_row_from(const cheese_layout_t *base,
+                                       f32 spacing) {
+  cheese_layout_t layout = base ? *base : cheese_layout_default();
+  layout.horizontal = true;
+  layout.spacing = spacing;
+  layout.cross_mode = CHEESE_SIZE_FIT;
+  layout.cross_size = 0.0f;
+  return layout;
+}
+
+cheese_layout_t cheese_layout_column_from(const cheese_layout_t *base,
+                                          f32 spacing) {
+  cheese_layout_t layout = base ? *base : cheese_layout_default();
+  layout.horizontal = false;
+  layout.spacing = spacing;
+  layout.cross_mode = CHEESE_SIZE_FIT;
+  layout.cross_size = 0.0f;
+  return layout;
+}
+
 cheese_layout_t *cheese_current_layout(cheese_t *cheese) {
   if (cheese->layout_stack_depth == 0)
     return &cheese->layout_stack[0];

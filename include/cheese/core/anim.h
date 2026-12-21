@@ -26,6 +26,23 @@ f32 cheese_ease_apply(cheese_ease_t ease, f32 t);
 //
 
 /**
+ * @brief Initialise a scalar animation in exponential mode.
+ * @details Sets @c current, @c target, and @c from to @p current and stores
+ * @p speed. The timed fields are cleared. Use @ref cheese_anim_f32_to to move
+ * toward another target, or @ref cheese_anim_f32_transition to switch to a
+ * timed transition.
+ *
+ * @param anim The animation to initialise.
+ * @param current The initial value; also the initial target.
+ * @param speed Exponential approach rate in 1/s; <= 0 disables motion.
+ */
+void cheese_anim_f32_init(cheese_anim_f32_t *anim, f32 current, f32 speed);
+
+//
+//
+//
+
+/**
  * @brief Point an f32 animation at a new target.
  * @details A call with the existing target is a no-op. With @c duration > 0 a
  * target change restarts the timed transition from @c current; otherwise it
@@ -97,6 +114,24 @@ b32 cheese_anim_f32_tick(cheese_t *cheese, cheese_anim_f32_t *anim, f32 dt);
 //
 
 /**
+ * @brief Initialise a color animation in exponential mode.
+ * @details Sets @c from, @c to, and @c current to @p current and starts the
+ * progress clock settled at 1 with @p speed. Use @ref cheese_anim_color_to to
+ * move toward another color, or @ref cheese_anim_color_transition to switch to
+ * a timed transition.
+ *
+ * @param anim The animation to initialise.
+ * @param current The initial color; also the initial target.
+ * @param speed Exponential approach rate in 1/s; <= 0 disables motion.
+ */
+void cheese_anim_color_init(cheese_anim_color_t *anim, cheese_color_t current,
+                            f32 speed);
+
+//
+//
+//
+
+/**
  * @brief Point a color animation at a new target.
  * @details A call with the existing target is a no-op. The transition uses the
  * @c progress clock's configured duration/ease (or its exponential speed when
@@ -154,6 +189,24 @@ b32 cheese_anim_color_update(cheese_anim_color_t *anim, f32 dt);
  * @return True while still moving, False once settled.
  */
 b32 cheese_anim_color_tick(cheese_t *cheese, cheese_anim_color_t *anim, f32 dt);
+
+//
+//
+//
+
+/**
+ * @brief Initialise a transform animation in exponential mode.
+ * @details Sets @c from, @c to, and @c current to @p current and starts the
+ * progress clock settled at 1 with @p speed. Use @ref cheese_anim_transform_to
+ * to move toward another transform, or @ref cheese_anim_transform_transition
+ * to switch to a timed transition.
+ *
+ * @param anim The animation to initialise.
+ * @param current The initial transform; also the initial target.
+ * @param speed Exponential approach rate in 1/s; <= 0 disables motion.
+ */
+void cheese_anim_transform_init(cheese_anim_transform_t *anim,
+                                cheese_transform_t current, f32 speed);
 
 //
 //
@@ -309,6 +362,29 @@ cheese_anim_f32_t *cheese_anim_state_f32(cheese_anim_state_t *state,
 //
 
 /**
+ * @brief Get or create a configured scalar animation channel.
+ * @details On first creation the channel is initialised with
+ * @ref cheese_anim_f32_init at @p current and @p speed. An existing channel is
+ * returned unchanged, so this is safe to call every frame. Names are namespaced
+ * (`"button/hover"`); requesting an existing channel with a different kind
+ * logs an error and returns null.
+ *
+ * @param state The animation state.
+ * @param name The namespaced channel name.
+ * @param current The initial value; also the initial target.
+ * @param speed Exponential approach rate in 1/s; <= 0 disables motion.
+ *
+ * @return The channel animator, or null on invalid input or kind mismatch.
+ */
+cheese_anim_f32_t *cheese_anim_state_f32_init(cheese_anim_state_t *state,
+                                              const cstr *name, f32 current,
+                                              f32 speed);
+
+//
+//
+//
+
+/**
  * @brief Get or create a color animation channel.
  *
  * @param state The animation state.
@@ -324,6 +400,29 @@ cheese_anim_color_t *cheese_anim_state_color(cheese_anim_state_t *state,
 //
 
 /**
+ * @brief Get or create a configured color animation channel.
+ * @details On first creation the channel is initialised with
+ * @ref cheese_anim_color_init at @p current and @p speed. An existing channel
+ * is returned unchanged, so this is safe to call every frame. Names are
+ * namespaced and kind mismatches log an error and return null.
+ *
+ * @param state The animation state.
+ * @param name The namespaced channel name.
+ * @param current The initial color; also the initial target.
+ * @param speed Exponential approach rate in 1/s; <= 0 disables motion.
+ *
+ * @return The channel animator, or null on invalid input or kind mismatch.
+ */
+cheese_anim_color_t *cheese_anim_state_color_init(cheese_anim_state_t *state,
+                                                  const cstr *name,
+                                                  cheese_color_t current,
+                                                  f32 speed);
+
+//
+//
+//
+
+/**
  * @brief Get or create a transform animation channel.
  *
  * @param state The animation state.
@@ -333,6 +432,28 @@ cheese_anim_color_t *cheese_anim_state_color(cheese_anim_state_t *state,
  */
 cheese_anim_transform_t *cheese_anim_state_transform(cheese_anim_state_t *state,
                                                      const cstr *name);
+
+//
+//
+//
+
+/**
+ * @brief Get or create a configured transform animation channel.
+ * @details On first creation the channel is initialised with
+ * @ref cheese_anim_transform_init at @p current and @p speed. An existing
+ * channel is returned unchanged, so this is safe to call every frame. Names
+ * are namespaced and kind mismatches log an error and return null.
+ *
+ * @param state The animation state.
+ * @param name The namespaced channel name.
+ * @param current The initial transform; also the initial target.
+ * @param speed Exponential approach rate in 1/s; <= 0 disables motion.
+ *
+ * @return The channel animator, or null on invalid input or kind mismatch.
+ */
+cheese_anim_transform_t *
+cheese_anim_state_transform_init(cheese_anim_state_t *state, const cstr *name,
+                                 cheese_transform_t current, f32 speed);
 
 //
 //

@@ -129,6 +129,10 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
   cheese_style_t style = ctx->style;
 
   cheese_color_t bg = style.bg_color ? style.bg_color : 0xFF1E1E1E;
+  cheese_color_t text = style.text_color ? style.text_color : 0xFFFFFFFF;
+  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
+      &style, cheese->core_props.text_align, CHEESE_ALIGN_CENTER);
+
   cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, ctx->h, bg, 0,
                  ctx->alpha);
 
@@ -158,13 +162,9 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
   u32 size = style.font_size ? style.font_size : ctx->font->default_size;
   cheese_font_set_size(ctx->font, size);
 
-  cheese_color_t text = style.text_color ? style.text_color : 0xFFFFFFFF;
   string_slice label_view = HTILS_STR_SLICE(ctx->text);
   f32 text_w = cheese_text_measure(cheese, &style, ctx->font, &label_view);
   f32 text_h = cheese_text_line_height(cheese, &style, ctx->font);
-
-  cheese_alignment_t align = (cheese_alignment_t)cheese_style_prop_get_i32(
-      &style, cheese->core_props.text_align, CHEESE_ALIGN_CENTER);
   f32 tx = cheese_text_align_x_dir(
       align, cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO),
       ctx->x + ctx->pad_x, ctx->w - ctx->pad_x * 2.0f, text_w);
@@ -379,17 +379,6 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
     shadow_pad = shadow_blur + 2.0f + (ox > oy ? ox : oy);
   }
 
-  u32 prev_size = 0;
-  if (font) {
-    prev_size =
-        font->sdf
-            ? (font->logical_size ? font->logical_size : font->default_size)
-            : (font->active_variant ? font->active_variant->font_size
-                                    : font->default_size);
-    cheese_font_set_size(font, style.font_size ? style.font_size
-                                               : font->default_size);
-  }
-
   f32 win_w = cheese->layout_stack[0].width;
   f32 margin = cheese_style_prop_get_f32(&style, toast_prop_margin, 16.0f);
   f32 gap = cheese_style_prop_get_f32(&style, toast_prop_gap, 8.0f);
@@ -434,6 +423,17 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
   f32 stack_gap = place.gap >= 0.0f ? place.gap : gap;
   if (stack_gap < 0.0f)
     stack_gap = 0.0f;
+
+  u32 prev_size = 0;
+  if (font) {
+    prev_size =
+        font->sdf
+            ? (font->logical_size ? font->logical_size : font->default_size)
+            : (font->active_variant ? font->active_variant->font_size
+                                    : font->default_size);
+    cheese_font_set_size(font, style.font_size ? style.font_size
+                                               : font->default_size);
+  }
 
   u32 n = stack->count;
   f32 *widths = arena_alloc(cheese->frame_arena, f32, n);

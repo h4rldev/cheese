@@ -28,6 +28,30 @@
 //
 //
 
+/** @brief Named styles for the dashboard app, refreshed once per frame. */
+typedef struct {
+  cheese_style_t page;         /**< Page surface and padding. */
+  cheese_style_t card;         /**< Standard card surface. */
+  cheese_style_t tight;        /**< Tight-padding card surface. */
+  cheese_style_t detail_panel; /**< Bordered detail modal surface. */
+  cheese_style_t gauge_card;   /**< Focusable gauge card class. */
+  cheese_style_t toast;        /**< Toast surface class. */
+  cheese_style_t scrim;        /**< Modal scrim class. */
+  cheese_style_t swatch;       /**< Accent swatch base style. */
+  cheese_style_t small;        /**< 12 px muted labels. */
+  cheese_style_t size13;       /**< 13 px service names and detail body. */
+  cheese_style_t size20;       /**< 20 px gauge labels and sidebar title. */
+  cheese_style_t size24;       /**< 24 px gauge value. */
+  cheese_style_t size26;       /**< 26 px page title and main values. */
+  cheese_style_t size40;       /**< 40 px detail value. */
+  cheese_style_t refresh;      /**< Refresh button colors. */
+  cheese_style_t export;       /**< Export button colors. */
+} example_dashboard_styles_t;
+
+//
+//
+//
+
 /** @brief Persistent dashboard state (caller-owned, one per example). */
 typedef struct {
   cheese_font_t *font;         /**< The font the app draws with. */
@@ -50,6 +74,7 @@ typedef struct {
   u32 events;                      /**< Subscription callbacks observed. */
   u32 ticks;                       /**< Simulated stream steps emitted. */
   f32 clock; /**< Seconds accumulated toward the next step. */
+  example_dashboard_styles_t styles; /**< App-local style table. */
 } example_dashboard_t;
 
 //

@@ -98,6 +98,12 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_CONTAINER, classes,
                               null);
 
+  f32 pad_left = cheese_style_get_pad_left(&style);
+  f32 pad_bottom = cheese_style_get_pad_bottom(&style);
+  f32 pad_top = cheese_style_get_pad_top(&style);
+  f32 pad_right = cheese_style_get_pad_right(&style);
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
+
   cheese_layout_t *parent = cheese_current_layout(cheese);
   f32 rw = cheese_size_resolve(w, parent ? parent->width : 0.0f, 0.0f);
   f32 rh = cheese_size_resolve(h, parent ? parent->height : 0.0f, 0.0f);
@@ -112,12 +118,6 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
 
   cheese_push_scope(cheese, cheese_style_new(), classes);
 
-  f32 pad_left = cheese_style_get_pad_left(&style);
-  f32 pad_bottom = cheese_style_get_pad_bottom(&style);
-  f32 pad_top = cheese_style_get_pad_top(&style);
-  f32 pad_right = cheese_style_get_pad_right(&style);
-
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, rw, rh, style.bg_color, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, rw, rh);
 
@@ -183,6 +183,8 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_SCROLL, classes,
                               null);
 
+  f32 alpha = cheese_style_get_opacity(cheese, &style);
+
   cheese_layout_t *parent = cheese_current_layout(cheese);
   f32 rw = cheese_size_resolve(w, parent ? parent->width : 0.0f, 0.0f);
   f32 rh = cheese_size_resolve(h, parent ? parent->height : 0.0f, 0.0f);
@@ -205,7 +207,6 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
       (cheese_rect_t){(i32)x, (i32)y, (u32)rw, (u32)rh});
 
   cheese_push_scope(cheese, cheese_style_new(), classes);
-  f32 alpha = cheese_style_get_opacity(cheese, &style);
   cheese_draw_bg(cheese, &style, x, y, rw, rh, style.bg_color, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, rw, rh);
 
