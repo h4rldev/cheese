@@ -116,10 +116,52 @@ static cheese_color_t cheese_toast_with_alpha(cheese_color_t color, f32 alpha) {
 //
 
 /**
+ * @brief Fade a style's border colors by a factor.
+ * @details Copies only the present border color properties into a scaled
+ * value so the border fades with the panel; the caller's style is untouched.
+ *
+ * @param cheese The cheese context (for the core property ids and arena).
+ * @param style Border style to scale in place.
+ * @param alpha The fade factor in `0.0f..1.0f`.
+ */
+static void cheese_toast_fade_border(cheese_t *cheese, cheese_style_t *style,
+                                     f32 alpha) {
+  if (!cheese || !style || alpha >= 1.0f)
+    return;
+
+  cheese_color_t color =
+      cheese_style_prop_get_color(style, cheese->core_props.border_color, 0);
+  if (color)
+    cheese_style_prop_set_color(cheese, style, cheese->core_props.border_color,
+                                cheese_toast_with_alpha(color, alpha));
+
+  for (u32 i = 0; i < 4; i++) {
+    color = cheese_style_prop_get_color(
+        style, cheese->core_props.border_side_color[i], 0);
+    if (color)
+      cheese_style_prop_set_color(cheese, style,
+                                  cheese->core_props.border_side_color[i],
+                                  cheese_toast_with_alpha(color, alpha));
+
+    color = cheese_style_prop_get_color(
+        style, cheese->core_props.border_corner_color[i], 0);
+    if (color)
+      cheese_style_prop_set_color(cheese, style,
+                                  cheese->core_props.border_corner_color[i],
+                                  cheese_toast_with_alpha(color, alpha));
+  }
+}
+
+//
+//
+//
+
+/**
  * @brief Draw one toast panel, its content, and optional default text.
- * @details The panel background is drawn in the pattern's style. When a
- * content hook is present it owns the inside of the panel; the pattern
- * otherwise emits a label and draws centred text.
+ * @details The panel background and border are drawn in the pattern's style,
+ * with the border faded by the panel alpha. When a content hook is present it
+ * owns the inside of the panel; the pattern otherwise emits a label and draws
+ * centred text.
  *
  * @param cheese The cheese context.
  * @param userdata The @ref cheese_toast_ctx_t.
@@ -135,6 +177,9 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
 
   cheese_draw_bg(cheese, &style, ctx->x, ctx->y, ctx->w, ctx->h, bg, 0,
                  ctx->alpha);
+  cheese_style_t border_style = style;
+  cheese_toast_fade_border(cheese, &border_style, ctx->alpha);
+  cheese_draw_border(cheese, &border_style, ctx->x, ctx->y, ctx->w, ctx->h);
 
   if (ctx->content) {
     f32 base = cheese_style_get_opacity(cheese, &style);
@@ -159,19 +204,11 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
   if (!ctx->font || !ctx->text || ctx->text[0] == '\0')
     return;
 
-  u32 size = style.font_size ? style.font_size : ctx->font->default_size;
-  cheese_font_set_size(ctx->font, size);
-
   string_slice label_view = HTILS_STR_SLICE(ctx->text);
-  f32 text_w = cheese_text_measure(cheese, &style, ctx->font, &label_view);
-  f32 text_h = cheese_text_line_height(cheese, &style, ctx->font);
-  f32 tx = cheese_text_align_x_dir(
-      align, cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO),
-      ctx->x + ctx->pad_x, ctx->w - ctx->pad_x * 2.0f, text_w);
-  f32 ty = ctx->y + (ctx->h - text_h) * 0.5f + text_h * 0.75f;
-
-  cheese_draw_text(cheese, tx, ty, &label_view, ctx->font,
-                   cheese_toast_with_alpha(text, ctx->alpha), 1.0f);
+  cheese_draw_text_box(cheese, &style, ctx->x + ctx->pad_x, ctx->y,
+                       ctx->w - ctx->pad_x * 2.0f, ctx->h, &label_view,
+                       ctx->font, cheese_toast_with_alpha(text, ctx->alpha),
+                       align, CHEESE_ALIGN_CENTER);
 }
 
 //
@@ -424,17 +461,6 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
   if (stack_gap < 0.0f)
     stack_gap = 0.0f;
 
-  u32 prev_size = 0;
-  if (font) {
-    prev_size =
-        font->sdf
-            ? (font->logical_size ? font->logical_size : font->default_size)
-            : (font->active_variant ? font->active_variant->font_size
-                                    : font->default_size);
-    cheese_font_set_size(font, style.font_size ? style.font_size
-                                               : font->default_size);
-  }
-
   u32 n = stack->count;
   f32 *widths = arena_alloc(cheese->frame_arena, f32, n);
   f32 *heights = arena_alloc(cheese->frame_arena, f32, n);
@@ -530,9 +556,6 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
                    cheese_toast_overlay, ctx);
     cheese_pop_transform(cheese);
   }
-
-  if (font)
-    cheese_font_set_size(font, prev_size);
 }
 
 void cheese_toast_set_margin(cheese_t *cheese, cheese_style_t *style,

@@ -37,9 +37,10 @@ void cheese_widget_begin(cheese_t *cheese, cheese_semantics_t semantics,
  * @ref cheese_style_apply_state. Equivalent to
  * @ref cheese_style_resolve_scoped followed by @ref cheese_style_apply_state,
  * with the effective state returned so callers pass the same bits to
- * @ref cheese_widget_draw_bg, semantics and hooks. Leaf-only bits such as
- * @ref CHEESE_STATE_DISABLED or @ref CHEESE_STATE_CHECKED can be supplied in
- * @p extra_state without changing the raw scope fields.
+ * @ref cheese_widget_draw_bg, semantics and hooks. When the resolved style sets
+ * the core `"disabled"` property, @ref CHEESE_STATE_DISABLED is ORed into the
+ * effective state; leaf-only bits such as @ref CHEESE_STATE_CHECKED can be
+ * supplied in @p extra_state without changing the raw scope fields.
  *
  * @param cheese The cheese context.
  * @param w The scope from @ref cheese_widget_begin.

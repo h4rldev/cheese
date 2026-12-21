@@ -96,20 +96,21 @@ static void notes_add(example_notes_t *n, const cstr *title, const cstr *body) {
  * @brief Draw one sidebar row: the note's title, highlighted when selected.
  *
  * @param cheese The frame's cheese context.
- * @param index The row's note index.
- * @param row The row's screen rect.
- * @param hovered True while the pointer is over the row.
+ * @param row The list row context.
  * @param userdata The example_notes_t.
  */
-static void notes_row(cheese_t *cheese, i32 index, cheese_rect_t row,
-                      b32 hovered, void *userdata) {
+static void notes_row(cheese_t *cheese, cheese_list_row_t *row,
+                      void *userdata) {
   example_notes_t *n = (example_notes_t *)userdata;
+  i32 index = row->index;
   if (index < 0 || (u32)index >= n->count)
     return;
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   example_note_t *note = &n->notes[index];
   b32 selected = index == cheese_state_get_i32(n->selected);
+  b32 hovered = row->widget->hovered;
+  cheese_rect_t rect = row->rect;
 
   if (selected || hovered) {
     cheese_color_t bg =
@@ -117,23 +118,25 @@ static void notes_row(cheese_t *cheese, i32 index, cheese_rect_t row,
             ? cheese_color_lerp(pal->surface, pal->primary_container, 0.55f)
             : cheese_color_lerp(pal->surface, pal->on_surface, 0.06f);
     cheese_corners_t round = {4.0f, 4.0f, 4.0f, 4.0f};
-    cheese_draw_rect_solid(cheese, round, (f32)row.x + 4.0f, (f32)row.y + 2.0f,
-                           (f32)row.w - 8.0f, (f32)row.h - 4.0f, bg);
+    cheese_draw_rect_solid(cheese, round, (f32)rect.x + 4.0f,
+                           (f32)rect.y + 2.0f, (f32)rect.w - 8.0f,
+                           (f32)rect.h - 4.0f, bg);
     if (selected)
-      cheese_draw_rect_solid(cheese, round, (f32)row.x + 4.0f,
-                             (f32)row.y + 2.0f, 2.0f, (f32)row.h - 4.0f,
+      cheese_draw_rect_solid(cheese, round, (f32)rect.x + 4.0f,
+                             (f32)rect.y + 2.0f, 2.0f, (f32)rect.h - 4.0f,
                              pal->primary);
   }
 
   const cstr *title = cheese_state_get_str(note->title);
   if (!title || !*title)
     title = "Untitled";
+  row->name = title;
 
   string_slice title_view = HTILS_STR_SLICE(title);
-  cheese_push_clip(cheese, (f32)row.x, (f32)row.y, (f32)row.w, (f32)row.h);
-  cheese_draw_text_box(cheese, &n->styles.row_text, (f32)row.x + 10.0f,
-                       (f32)row.y, (f32)row.w - 10.0f, (f32)row.h, &title_view,
-                       n->font,
+  cheese_push_clip(cheese, (f32)rect.x, (f32)rect.y, (f32)rect.w, (f32)rect.h);
+  cheese_draw_text_box(cheese, &n->styles.row_text, (f32)rect.x + 10.0f,
+                       (f32)rect.y, (f32)rect.w - 10.0f, (f32)rect.h,
+                       &title_view, n->font,
                        selected ? pal->on_primary_container : pal->on_surface,
                        CHEESE_ALIGN_START, CHEESE_ALIGN_CENTER);
   cheese_pop_clip(cheese);
@@ -345,9 +348,8 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
                     ex + 144.0f, 27.0f, cheese_val_state(n->wrap),
                     cheese_val_str("Soft wrap"), n->font);
     b32 wrap = cheese_state_get_b32(n->wrap);
-
-    f32 line_h = cheese_text_line_height(cheese, &n->styles.field, n->font);
-    f32 title_h = line_h + 16.0f;
+    f32 title_h =
+        cheese_text_line_height(cheese, &n->styles.field, n->font) + 16.0f;
     y = 20.0f + 34.0f + 10.0f;
 
     cheese_push_style(cheese, n->styles.field);

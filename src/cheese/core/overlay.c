@@ -137,8 +137,11 @@ void cheese_popup_open(cheese_t *cheese, cheese_popup_t *popup) {
   if (!cheese || !popup)
     return;
 
-  if (!popup->open)
+  if (!popup->open) {
     popup->opened_frame = cheese->frame_count;
+    popup->scroll = 0.0f;
+  }
+
   popup->open = true;
 }
 

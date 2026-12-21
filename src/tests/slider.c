@@ -42,16 +42,18 @@ static u64 find_id(cheese_t *cheese, const cstr *key) {
 
 static cheese_color_t g_last_rect_color;
 static cheese_corners_t g_last_rect_radius;
+static f32 g_last_rect_w;
+static f32 g_last_rect_h;
 
 static void stub_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
                       f32 w, f32 h, cheese_color_t color) {
   (void)userdata;
   (void)x;
   (void)y;
-  (void)w;
-  (void)h;
   g_last_rect_color = color;
   g_last_rect_radius = radius;
+  g_last_rect_w = w;
+  g_last_rect_h = h;
 }
 
 //
@@ -176,6 +178,49 @@ int main(void) {
          "the thumb property colors the nipple");
   assert(g_last_rect_radius.top_left == 7.0f &&
          "the thumb property sets the nipple radius");
+
+  cheese_begin(&cheese, frame, null, &g_renderer, away, 0.016f);
+  {
+    cheese_style_t shape_style = {0};
+    cheese_slider_set_thumb_width(&cheese, &shape_style, 30.0f);
+    cheese_slider_set_thumb_height(&cheese, &shape_style, 8.0f);
+    cheese_slider_set_thumb_radius(&cheese, &shape_style, 7.0f);
+    cheese_style_class_register(&cheese, "test-shape", shape_style);
+
+    cheese_style_t part_style = {0};
+    cheese_style_set_paint(&cheese, &part_style,
+                           cheese_paint_solid(cheese_color_rgb(9, 8, 7)));
+    cheese_style_class_register(&cheese, CHEESE_CLASS_SLIDER_THUMB, part_style);
+
+    cheese_slider(&cheese, "test-shape", (cheese_semantics_t){.key = "s"}, 0.0f,
+                  0.0f, 100.0f, 10.0f, cheese_val_state(value));
+  }
+  cheese_end(&cheese);
+
+  assert(g_last_rect_w == 30.0f && g_last_rect_h == 8.0f &&
+         "the per-axis thumb properties shape the handle");
+  assert(g_last_rect_radius.top_left == 4.0f &&
+         "the thumb radius clamps to half the shorter edge");
+  assert(g_last_rect_color == cheese_color_rgb(9, 8, 7) &&
+         "the slider/thumb class paint reaches only the thumb");
+
+  cheese_state_set_f32(value, 0.5f);
+  cheese_input_t step_left = {.mouse_x = 500.0f, .mouse_y = 500.0f};
+  step_left.key_event_count = 1;
+  step_left.key_events[0] = (cheese_key_event_t){.key = CHEESE_KEY_LEFT};
+
+  cheese_begin(&cheese, frame, null, &g_renderer, step_left, 0.016f);
+  {
+    cheese_style_t step_style = {0};
+    cheese_slider_set_step(&cheese, &step_style, 0.25f);
+    cheese_style_class_register(&cheese, "test-step", step_style);
+
+    v = cheese_slider(&cheese, "test-step", (cheese_semantics_t){.key = "s"},
+                      0.0f, 0.0f, 100.0f, 10.0f, cheese_val_state(value));
+  }
+  cheese_end(&cheese);
+
+  assert(v == 0.25f && "slider/step sets the arrow-key increment");
 
   arena_free(frame);
   return 0;

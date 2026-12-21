@@ -26,7 +26,8 @@
  * @param scroll_y Bound vertical scroll offset in pixels.
  * @param count Number of items.
  * @param row_height The fixed row height in pixels.
- * @param draw_item Draws one visible row, or null to skip drawing.
+ * @param draw_item Draws one visible row (its widget scope, rect, and
+ * semantics name), or null to skip drawing.
  * @param userdata Passed through to @c draw_item.
  *
  * @return The clicked row index, or -1.
@@ -64,8 +65,8 @@ i32 cheese_list(cheese_t *cheese, const cstr *classes,
  * @param count Number of items; must be greater than zero.
  * @param offsets Row prefix offsets, `count + 1` non-decreasing entries with
  * `offsets[0] == 0`.
- * @param draw_item Draws one visible row, or null to skip drawing.
- * @param userdata Passed through to @c draw_item.
+ * @param draw_item Draws one visible row (its widget scope, rect, and
+ * semantics name), or null to skip drawing.
  *
  * @return The clicked row index, or -1 (also when @p offsets is null or
  * @p count is zero).
@@ -92,7 +93,8 @@ i32 cheese_list_variable(cheese_t *cheese, const cstr *classes,
  * @param scroll_y Bound vertical scroll offset in pixels.
  * @param count Number of items.
  * @param row_height The fixed row height in pixels.
- * @param draw_item Draws one visible row, or null to skip drawing.
+ * @param draw_item Draws one visible row (its widget scope, rect, and
+ * semantics name), or null to skip drawing.
  * @param userdata Passed through to @c draw_item.
  *
  * @return The clicked row index, or -1.
@@ -119,8 +121,8 @@ i32 cheese_list_auto(cheese_t *cheese, const cstr *classes,
  * @param count Number of items; must be greater than zero.
  * @param offsets Row prefix offsets, `count + 1` non-decreasing entries with
  * `offsets[0] == 0`.
- * @param draw_item Draws one visible row, or null to skip drawing.
- * @param userdata Passed through to @c draw_item.
+ * @param draw_item Draws one visible row (its widget scope, rect, and
+ * semantics name), or null to skip drawing.
  *
  * @return The clicked row index, or -1 (also when @p offsets is null or
  * @p count is zero).
@@ -130,5 +132,23 @@ i32 cheese_list_variable_auto(cheese_t *cheese, const cstr *classes,
                               cheese_value_t scroll_y, u32 count,
                               const f32 *offsets, cheese_list_item_fn draw_item,
                               void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief Set the wheel scroll step for a list.
+ * @details Writes the widget-owned `"list/wheel_step"` property on @p style,
+ * in logical pixels per wheel notch. When absent, a uniform list uses
+ * `max(row_height * 3, h * 0.25)` and a variable list uses `h * 0.25`.
+ * Negative values clamp to zero.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param step The scroll step in pixels.
+ */
+void cheese_list_set_wheel_step(cheese_t *cheese, cheese_style_t *style,
+                                f32 step);
 
 #endif // !CHEESE_WIDGETS_LIST_H

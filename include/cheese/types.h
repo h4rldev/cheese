@@ -636,6 +636,7 @@ typedef enum {
   CHEESE_ROLE_DROPDOWN,
   CHEESE_ROLE_LIST,
   CHEESE_ROLE_LIST_ITEM,
+  CHEESE_ROLE_MENU_ITEM,
   CHEESE_ROLE_SCROLL,
   CHEESE_ROLE_MAX,
 } cheese_role_t;
@@ -1355,6 +1356,61 @@ typedef struct {
 //
 
 /**
+ * @brief Everything a mark painter callback may inspect.
+ * @details @c color is the resolved ink color the built-in mark would use;
+ * @c style is the state-applied style and @c state includes
+ * @c CHEESE_STATE_CHECKED when the mark is active. Coordinates are logical
+ * (unscaled); the built-in helpers apply @c cheese->content_scale.
+ */
+typedef struct {
+  f32 x, y, w, h;              /**< The mark's rect. */
+  cheese_color_t color;        /**< The resolved ink color. */
+  const cheese_style_t *style; /**< The resolved style. */
+  u32 state;                   /**< Effective CHEESE_STATE_* bits. */
+  b32 active;                  /**< True when checked, selected, or open. */
+} cheese_mark_ctx_t;
+
+//
+//
+//
+
+/**
+ * @brief A custom mark painter callback.
+ * @details Called by a widget that draws a fixed indicator mark (a checkbox
+ * check, a radio dot, a dropdown chevron) when its mark property carries a
+ * callback. Return True when the callback drew the mark; return False to keep
+ * the widget's built-in mark. A time-driven mark must call
+ * @ref cheese_request_frame itself while it is moving.
+ *
+ * @param cheese The active frame.
+ * @param ctx The mark's rect, ink color, style, state, and active flag.
+ * @param userdata The value supplied alongside the callback.
+ *
+ * @return True when the mark was drawn, False to use the built-in mark.
+ */
+typedef b32 (*cheese_mark_fn)(cheese_t *cheese, const cheese_mark_ctx_t *ctx,
+                              void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief A custom mark painter and its userdata.
+ * @details Stored as a widget-owned PTR property such as `"checkbox/check"`
+ * or `"radio/dot"` (copied into the frame arena by
+ * @ref cheese_style_prop_set_mark). A null @c draw keeps the built-in mark.
+ */
+typedef struct {
+  cheese_mark_fn draw; /**< The painter callback, or null. */
+  void *userdata;      /**< Passed to @ref draw unchanged. */
+} cheese_mark_painter_t;
+
+//
+//
+//
+
+/**
  * @brief Which non-text draw primitive a filter receives.
  * @details A tagged descriptor; @c kind selects the live union member of
  * @ref cheese_primitive_t. All coordinates are logical (unscaled); the draw
@@ -1518,6 +1574,7 @@ typedef struct {
 
   u32 cursor;     /**< `"cursor"` - `cheese_cursor_t` as i32. */
   u32 selectable; /**< `"selectable"` - 1 = selectable, absent = inherit. */
+  u32 disabled;   /**< `"disabled"` - 1 = widget ignores input, absent = off. */
 
   u32 state_hover_alpha;   /**< `"state/hover_alpha"` - hover overlay alpha;
                               absent = 0.08. */
@@ -1801,16 +1858,20 @@ typedef struct {
  * @ref cheese_toggle_emit and @ref cheese_toggle_label.
  */
 typedef struct {
-  f32 x, y;      // indicator top-left
-  f32 indicator; // indicator size
-  f32 total_w;
-  f32 line_height;
-  f32 gap; // indicator/label gap
+  f32 x, y;             /**< Widget top-left. */
+  f32 total_w, total_h; /**< Widget hit box size. */
+  f32 indicator;        /**< Indicator edge length. */
+  f32 indicator_y;      /**< Indicator top edge, centered in the hit box. */
+  f32 line_height;      /**< Label line height. */
+  f32 baseline_offset;  /**< Label baseline from its line box top. */
+  f32 label_w;          /**< Measured label width. */
+  f32 gap;              /**< Indicator/label gap. */
   b32 hovered, focused;
-  b32 activated;     // click / Enter / Space on this widget
-  u32 state;         // CHEESE_STATE_* mask
-  const cstr *label; // label text
-  string *label_str; // label wrapped for the font
+  b32 activated;        /**< Click / Enter / Space on this widget. */
+  u32 state;            /**< Effective CHEESE_STATE_* mask. */
+  cheese_style_t style; /**< Resolved, state-applied style. */
+  const cstr *label;    /**< Label text. */
+  string label_str;     /**< Borrowed label view valid for the frame. */
 } cheese_toggle_t;
 
 //
@@ -2036,7 +2097,8 @@ typedef struct {
   const cstr
       *placeholder; /** < hint drawn while the field is empty (null = none). */
   b32 readonly;     /**< Selectable and copyable, but not editable; no IME. */
-  b32 masked; /**< Draw one '*' per codepoint (password fields); no IME. */
+  b32 masked; /**< Draw one mask character per codepoint (password fields); no
+                 IME. */
   b32 ime_disabled; /**< Never request the IME and ignore IME preedit/commit/
                          delete input (e.g. passwords). Zero keeps the IME
                          enabled; masked fields are treated as disabled too. */
@@ -2134,11 +2196,115 @@ typedef struct {
 //
 //
 
+/** @brief One dropdown item descriptor (label, flags, and optional row draw).
+ */
+typedef struct cheese_dropdown_item cheese_dropdown_item_t;
+
+/**
+ * @brief Custom dropdown row content callback.
+ * @details Receives the row's inner content rect (the box the default label
+ * would use) and the row's effective state. Return True when the callback drew
+ * the row content; return False to keep the default label (unless the row is a
+ * separator).
+ *
+ * @param cheese The active frame.
+ * @param item The row descriptor being drawn.
+ * @param row The row's inner content rect in logical pixels.
+ * @param state The effective CHEESE_STATE_* bits for the row.
+ * @param userdata Copied from @c item->userdata.
+ *
+ * @return True when the callback drew the row content.
+ */
+typedef b32 (*cheese_dropdown_item_fn)(cheese_t *cheese,
+                                       const cheese_dropdown_item_t *item,
+                                       cheese_rect_t row, u32 state,
+                                       void *userdata);
+
+struct cheese_dropdown_item {
+  const cstr *label; /**< Display label and semantics name; null acts as "". */
+  cheese_dropdown_item_fn draw; /**< Optional custom row content painter. */
+  void *userdata;               /**< Passed to @ref draw unchanged. */
+  b32 disabled;                 /**< The row is shown but cannot be chosen. */
+  b32 separator; /**< The row draws as a divider and cannot be chosen. */
+};
+
+//
+//
+//
+
+/** @brief One tab descriptor (label and optional custom content painter). */
+typedef struct cheese_tab_item cheese_tab_item_t;
+
+/**
+ * @brief Custom tab content callback.
+ * @details Receives the tab's inner content rect (the box the default label
+ * would use, inset by the resolved left and right padding) and the tab's
+ * effective state. Return True when the callback drew the content; return
+ * False to keep the default label.
+ *
+ * @param cheese The active frame.
+ * @param item The tab descriptor being drawn.
+ * @param content The tab's inner content rect in logical pixels.
+ * @param state The effective CHEESE_STATE_* bits for the tab.
+ * @param userdata Copied from @c item->userdata.
+ *
+ * @return True when the callback drew the content.
+ */
+typedef b32 (*cheese_tab_item_fn)(cheese_t *cheese,
+                                  const cheese_tab_item_t *item,
+                                  cheese_rect_t content, u32 state,
+                                  void *userdata);
+
+struct cheese_tab_item {
+  const cstr *label; /**< Display label and semantics name; null acts as "". */
+  cheese_tab_item_fn draw; /**< Optional custom content painter. */
+  void *userdata;          /**< Passed to @ref draw unchanged. */
+};
+
+//
+//
+//
+
 /** @brief Persistent open/close state shared by popovers (caller-owned). */
 typedef struct {
   b32 open;
   u64 opened_frame; /**< internal: the frame the popup opened on. */
+  f32 scroll;       /**< Vertical body scroll offset for scrolling popups. */
 } cheese_popup_t;
+
+//
+//
+//
+
+/** @brief One context-menu item descriptor (label, flags, custom content). */
+typedef struct cheese_context_menu_item_t cheese_context_menu_item_t;
+
+/**
+ * @brief Custom context-menu row content callback.
+ * @details Receives the row's inner content rect (the box the default label
+ * would use, inset by the panel padding) and the row's effective state. Return
+ * True when the callback drew the content; return False to keep the default
+ * label.
+ *
+ * @param cheese The active frame.
+ * @param item The row descriptor being drawn.
+ * @param content The row's inner content rect in logical pixels.
+ * @param state The effective CHEESE_STATE_* bits for the row.
+ * @param userdata Copied from @c item->userdata.
+ *
+ * @return True when the callback drew the row content.
+ */
+typedef b32 (*cheese_context_menu_item_fn)(
+    cheese_t *cheese, const cheese_context_menu_item_t *item,
+    cheese_rect_t content, u32 state, void *userdata);
+
+struct cheese_context_menu_item_t {
+  const cstr *label; /**< Display label and semantics name; null acts as "". */
+  cheese_context_menu_item_fn draw; /**< Optional custom row content painter. */
+  void *userdata;                   /**< Passed to @ref draw unchanged. */
+  b32 disabled;  /**< The row is shown but cannot be chosen. */
+  b32 separator; /**< The row draws as a divider and cannot be chosen. */
+};
 
 //
 //
@@ -2157,8 +2323,9 @@ typedef struct {
 typedef struct {
   cheese_popup_t popup; /**< Open/close state and the frame it opened on. */
   u32 picked; /**< Chosen item index plus one, so zero means "nothing". */
-  f32 x;      /**< Click point x, in the caller's space. */
-  f32 y;      /**< Click point y, in the caller's space. */
+  f32 x;      /**< Open point x, in the caller's space. */
+  f32 y;      /**< Open point y, in the caller's space. */
+  i32 active; /**< Keyboard-active row index, or -1 when none. */
 } cheese_context_menu_t;
 
 //
@@ -2207,7 +2374,9 @@ typedef struct {
   i32 count;      /**< Row count seen this frame. */
   i32 base_index; /**< First row index seen this frame. */
   f32 base_y; /**< Top of the first row seen this frame, for the gap maths. */
-  u64 frame;  /**< Frame the base row was recorded on. */
+  const f32 *offsets; /**< Optional content-space row offsets (count + 1). */
+  i32 offsets_count; /**< Row count matching @c offsets, or zero for uniform. */
+  u64 frame;         /**< Frame the base row was recorded on. */
 } cheese_drag_reorder_t;
 
 //
@@ -2239,6 +2408,33 @@ typedef struct {
 //
 
 /**
+ * @brief Custom header cell content callback.
+ * @details Called instead of the default header label drawing for a column
+ * whose @ref cheese_table_col_t::content is set. The rect is the column's
+ * inner cell rect (already inset by `"table/pad_x"`), and @p state carries the
+ * cell's effective interaction state (including @ref CHEESE_STATE_DISABLED)
+ * for a pressable column, or 0 for an inert one. The hook owns whatever it
+ * draws in the rect; the header still emits the column semantics and handles
+ * activation, resizing and focus.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved cell style.
+ * @param label The column label, or null.
+ * @param x,y,w,h The inner cell rect.
+ * @param state The effective cell state bits, or 0.
+ * @param userdata The column's @c userdata pointer.
+ */
+typedef void (*cheese_table_header_cell_fn)(cheese_t *cheese,
+                                            const cheese_style_t *style,
+                                            const cstr *label, f32 x, f32 y,
+                                            f32 w, f32 h, u32 state,
+                                            void *userdata);
+
+//
+//
+//
+
+/**
  * @brief Caller-owned description of one table column.
  * @details One array entry per column, in the same order as the `col_x`
  * offsets. The entry carries what the header needs to draw and hit-test a
@@ -2258,6 +2454,9 @@ typedef struct {
   cheese_alignment_t align_x; /**< The column's horizontal alignment; zero
                                (START) follows the header's `"text/align"`. */
   b32 pressable;              /**< Whether the cell behaves as a button. */
+  cheese_table_header_cell_fn content; /**< Custom header cell draw, or null
+                                             for the default label. */
+  void *userdata;                      /**< Passed to @c content. */
 } cheese_table_col_t;
 
 //
@@ -2398,6 +2597,54 @@ typedef cheese_transform_t (*cheese_toast_transform_fn)(
 //
 
 /**
+ * @brief Where a tooltip panel is placed relative to its anchor.
+ * @details `AUTO` places the panel below the anchor and flips it above when it
+ * would leave the window; `BELOW` and `ABOVE` force the side, then clamp the
+ * panel inside the window margin.
+ */
+typedef enum {
+  CHEESE_TOOLTIP_AUTO,  /**< Below, flipping above when it would not fit. */
+  CHEESE_TOOLTIP_BELOW, /**< Always below the anchor, clamped to the window. */
+  CHEESE_TOOLTIP_ABOVE, /**< Always above the anchor, clamped to the window. */
+} cheese_tooltip_placement_t;
+
+/**
+ * @brief Consumer content hook for one tooltip panel.
+ * @details Runs inside the tooltip overlay, clipped to the panel, with the
+ * tooltip style pushed. The hook replaces the default text drawing and owns
+ * its semantics. The text pointer is a frame-arena copy valid for this call
+ * only.
+ *
+ * @param cheese The cheese context.
+ * @param text Copied label text.
+ * @param x Panel left edge in logical pixels.
+ * @param y Panel top edge in logical pixels.
+ * @param w Panel width in logical pixels.
+ * @param h Panel height in logical pixels.
+ * @param style Resolved tooltip style.
+ * @param userdata The descriptor's userdata.
+ */
+typedef void (*cheese_tooltip_content_fn)(cheese_t *cheese, const cstr *text,
+                                          f32 x, f32 y, f32 w, f32 h,
+                                          const cheese_style_t *style,
+                                          void *userdata);
+
+/**
+ * @brief Description of one tooltip call.
+ * @details @c width/@c height of 0 auto-size from the measured text plus
+ * padding. @c content null uses the built-in label; otherwise the hook draws
+ * the panel content. @c userdata is caller-owned and never freed.
+ */
+typedef struct {
+  const cstr *text;                  /**< Label; empty disarms the tooltip. */
+  cheese_font_t *font;               /**< Font, or null for panel only. */
+  f32 width;                         /**< Requested width; 0 = auto. */
+  f32 height;                        /**< Requested height; 0 = auto. */
+  cheese_tooltip_content_fn content; /**< Content hook, or null for text. */
+  void *userdata;                    /**< Passed to @c content. */
+} cheese_tooltip_desc_t;
+
+/**
  * @brief Caller-owned hover state for one tooltip.
  * @details Zero-initialise one struct per tooltip target (a button, an icon, a
  * row) and call @ref cheese_tooltip for it every frame while the target is
@@ -2511,16 +2758,32 @@ typedef f32 (*cheese_scroll_physics_fn)(cheese_t *cheese, cheese_value_t offset,
 //
 
 /**
+ * @brief One visible list row handed to a list draw callback.
+ * @details Carries the row's index and screen rect, the row's widget scope
+ * (hover/focus/press/active/state/id), and the row's semantics name. The list
+ * initializes @c name to its own semantics name; the callback may replace it
+ * so each row emits a distinct accessible name. Geometry and widget pointers
+ * are owned by the list for the duration of the callback only.
+ */
+typedef struct {
+  i32 index;                     /**< Row index. */
+  cheese_rect_t rect;            /**< Row screen rect. */
+  const cstr *name;              /**< Row semantics name; may be replaced. */
+  const cheese_widget_t *widget; /**< Row widget scope. */
+} cheese_list_row_t;
+
+//
+//
+//
+
+/**
  * @brief Draws one visible row of a virtualized list.
  *
  * @param cheese The cheese context.
- * @param index The item's index.
- * @param row The row's screen rect.
- * @param hovered Whether the pointer is over this row.
+ * @param row The row context (index, rect, semantics name, widget scope).
  * @param userdata The userdata passed to @ref cheese_list.
  */
-typedef void (*cheese_list_item_fn)(cheese_t *cheese, i32 index,
-                                    cheese_rect_t row, b32 hovered,
+typedef void (*cheese_list_item_fn)(cheese_t *cheese, cheese_list_row_t *row,
                                     void *userdata);
 
 //

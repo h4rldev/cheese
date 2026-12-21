@@ -62,21 +62,48 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
                               null);
   cheese_progress_props(cheese);
 
-  cheese_color_t track_color = cheese_style_prop_get_color(
-      &style, progress_prop_track_color, style.bg_color);
+  cheese_style_t track_style = style;
+  track_style.bg_color = 0;
+  cheese_style_apply_class(cheese, &track_style, CHEESE_CLASS_PROGRESS_TRACK);
+
+  cheese_style_t fill_style = style;
+  fill_style.bg_color = 0;
+  if (cheese->core_props.bg_gradient)
+    cheese_style_prop_remove(cheese, &fill_style,
+                             cheese->core_props.bg_gradient);
+  cheese_style_apply_class(cheese, &fill_style, CHEESE_CLASS_PROGRESS_FILL);
+
+  cheese_color_t track_color =
+      cheese_style_prop_get_color(&track_style, progress_prop_track_color, 0);
+  if (track_color == 0)
+    track_color = track_style.bg_color ? track_style.bg_color : style.bg_color;
   if (track_color == 0)
     track_color = cheese_color_rgba(40, 40, 40, 255);
 
-  cheese_color_t fill_color = cheese_style_prop_get_color(
-      &style, progress_prop_fill_color, style.text_color);
+  cheese_color_t fill_color =
+      cheese_style_prop_get_color(&fill_style, progress_prop_fill_color, 0);
+  if (fill_color == 0)
+    fill_color = fill_style.bg_color
+                     ? fill_style.bg_color
+                     : (fill_style.text_color ? fill_style.text_color
+                                              : style.text_color);
   if (fill_color == 0)
     fill_color = cheese_color_rgba(255, 255, 255, 255);
 
-  f32 whole = cheese_style_get_opacity(cheese, &style);
-  f32 track_alpha =
-      cheese_style_prop_get_f32(&style, progress_prop_track_opacity, whole);
-  f32 fill_alpha =
-      cheese_style_prop_get_f32(&style, progress_prop_fill_opacity, whole);
+  f32 track_whole = cheese_style_get_opacity(cheese, &track_style);
+  f32 track_alpha = cheese_style_prop_get_f32(
+      &track_style, progress_prop_track_opacity, track_whole);
+  f32 fill_whole = cheese_style_get_opacity(cheese, &fill_style);
+  f32 fill_alpha = cheese_style_prop_get_f32(
+      &fill_style, progress_prop_fill_opacity, fill_whole);
+
+  cheese_gradient_t fill_gradient = cheese_style_prop_get_gradient(
+      &fill_style, progress_prop_fill_gradient, (cheese_gradient_t){0});
+  if (cheese->core_props.bg_gradient &&
+      (fill_gradient.top_left || fill_gradient.top_right ||
+       fill_gradient.bottom_right || fill_gradient.bottom_left))
+    cheese_style_prop_set_gradient(
+        cheese, &fill_style, cheese->core_props.bg_gradient, fill_gradient);
 
   f32 progress = cheese_value_f32(value);
   progress = htils_min(1.0f, htils_max(0.0f, progress));
@@ -88,11 +115,11 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
                         value_str, 0,
                         (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
 
-  cheese_draw_bg(cheese, &style, x, y, w, h, track_color, 0, track_alpha);
+  cheese_draw_bg(cheese, &track_style, x, y, w, h, track_color, 0, track_alpha);
 
   if (progress > 0.0f)
-    cheese_draw_fill(cheese, &style, x, y, w * progress, h, fill_color,
-                     progress_prop_fill_gradient, 0, fill_alpha);
+    cheese_draw_bg(cheese, &fill_style, x, y, w * progress, h, fill_color, 0,
+                   fill_alpha);
 
   cheese_draw_border(cheese, &style, x, y, w, h);
 }
@@ -137,4 +164,23 @@ void cheese_progress_set_fill_color(cheese_t *cheese, cheese_style_t *style,
 
   cheese_progress_props(cheese);
   cheese_style_prop_set_color(cheese, style, progress_prop_fill_color, color);
+}
+
+void cheese_progress_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                       f32 opacity) {
+  if (!cheese || !style)
+    return;
+
+  cheese_progress_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, progress_prop_track_opacity,
+                            opacity);
+}
+
+void cheese_progress_set_fill_opacity(cheese_t *cheese, cheese_style_t *style,
+                                      f32 opacity) {
+  if (!cheese || !style)
+    return;
+
+  cheese_progress_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, progress_prop_fill_opacity, opacity);
 }

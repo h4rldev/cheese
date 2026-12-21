@@ -13,6 +13,9 @@
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
 
+#include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
+
 #include <cheese/widgets/text.h>
 
 /***********************************/
@@ -78,6 +81,24 @@ static b32 edit(cheese_t *cheese, arena_t *frame, cheese_state_t *text,
                 cheese_text_input_t *st, cheese_text_input_variant_t variant,
                 cheese_input_t input) {
   return edit_key(cheese, frame, text, st, variant, input, "t");
+}
+
+//
+//
+//
+
+static b32 edit_styled(cheese_t *cheese, arena_t *frame, cheese_state_t *text,
+                       cheese_text_input_t *st, cheese_style_t style,
+                       cheese_input_t input) {
+  cheese_begin(cheese, frame, null, &g_renderer, input, 0.016f);
+  cheese_push_style(cheese, style);
+  b32 changed =
+      cheese_text_input(cheese, null, (cheese_semantics_t){.key = "t"}, 0.0f,
+                        0.0f, 200.0f, 24.0f, cheese_val_state(text), st,
+                        cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, null);
+  cheese_pop_style(cheese);
+  cheese_end(cheese);
+  return changed;
 }
 
 //
@@ -276,6 +297,23 @@ int main(void) {
          "ctrl+shift+z redoes it");
 
   arena_free(undo_arena);
+
+  cheese_state_t *uctext = cheese_state_str(cheese.store, "uctext", "");
+  cheese_text_input_t ucst = {0};
+  arena_t *uc_arena = arena_new(MiB(1), KiB(64));
+  ucst.undo_arena = uc_arena;
+  cheese_style_t uc_style = cheese_style_new();
+  cheese_text_set_undo_coalesce(&cheese, &uc_style, 0.0f);
+  edit_styled(&cheese, frame, uctext, &ucst, uc_style, click);
+  edit_styled(&cheese, frame, uctext, &ucst, uc_style,
+              key_event(CHEESE_KEY_UNKNOWN, 'a', 0));
+  edit_styled(&cheese, frame, uctext, &ucst, uc_style,
+              key_event(CHEESE_KEY_UNKNOWN, 'b', 0));
+  edit_styled(&cheese, frame, uctext, &ucst, uc_style,
+              key_event(CHEESE_KEY_Z, 'z', CHEESE_MOD_CTRL));
+  assert(strcmp(cheese_state_get_str(uctext), "a") == 0 &&
+         "a zero undo coalesce window makes each edit its own undo step");
+  arena_free(uc_arena);
 
   cheese_state_t *rtext = cheese_state_str(cheese.store, "rtext", "abc");
   cheese_text_input_t rst = {0};

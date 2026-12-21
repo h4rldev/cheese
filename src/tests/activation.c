@@ -10,6 +10,9 @@
 #include <cheese/core/init.h>
 #include <cheese/core/input.h>
 
+#include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
+
 #include <cheese/widgets/button.h>
 
 /***********************************/
@@ -60,7 +63,7 @@ static cheese_renderer_t g_renderer = {
 int main(void) {
   arena_t *frame = arena_new(MiB(16), MiB(1));
 
-  cheese_t cheese = {0};
+  cheese_t cheese = cheese_default(frame);
   cheese_input_t tab = {0};
   tab.key_event_count = 1;
   tab.key_events[0].key = CHEESE_KEY_TAB;
@@ -85,6 +88,18 @@ int main(void) {
   clicked = cheese_button(&cheese, null, (cheese_semantics_t){.key = "b"}, 100,
                           100, 10, 10, cheese_val_str("B"), null, 0, 0, 0);
   assert(!clicked && "an unfocused button is not activated by Enter");
+  cheese_end(&cheese);
+
+  cheese_input_t press = {
+      .mouse_x = 105.0f, .mouse_y = 105.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  cheese_begin(&cheese, frame, null, &g_renderer, press, 0.016f);
+  cheese_style_t disabled = cheese_style_new();
+  cheese_style_set_disabled(&cheese, &disabled, true);
+  cheese_push_style(&cheese, disabled);
+  clicked = cheese_button(&cheese, null, (cheese_semantics_t){.key = "d"}, 100,
+                          100, 10, 10, cheese_val_str("D"), null, 0, 0, 0);
+  cheese_pop_style(&cheese);
+  assert(!clicked && "a disabled button ignores a left click");
   cheese_end(&cheese);
 
   arena_free(frame);

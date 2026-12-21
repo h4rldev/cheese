@@ -22,6 +22,26 @@
 
 /***********************************/
 
+static u32 image_prop_fit;
+
+/**
+ * @brief Register the image's widget-owned properties once.
+ *
+ * @param cheese The cheese context.
+ */
+
+static void cheese_image_props(cheese_t *cheese) {
+  if (image_prop_fit)
+    return;
+
+  image_prop_fit =
+      cheese_style_prop_register(cheese, "image/fit", CHEESE_PROP_I32);
+}
+
+//
+//
+//
+
 void cheese_image(cheese_t *cheese, const cstr *classes,
                   cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
                   cheese_texture_t texture, cheese_fit_t fit,
@@ -32,15 +52,39 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_IMAGE, classes, null);
 
+  cheese_image_props(cheese);
+
+  i32 fit_prop = cheese_style_prop_get_i32(&style, image_prop_fit, -1);
+  if (fit_prop >= CHEESE_FIT_STRETCH && fit_prop <= CHEESE_FIT_COVER)
+    fit = (cheese_fit_t)fit_prop;
+
+  cheese_corners_t radius = cheese_style_get_corner_radii(&style);
+  b32 rounded = radius.top_left > 0.0f || radius.top_right > 0.0f ||
+                radius.bottom_left > 0.0f || radius.bottom_right > 0.0f;
+
   cheese_semantics_emit(cheese, semantics, CHEESE_ROLE_IMAGE, semantics.name,
                         null, 0,
                         (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
 
   if (!texture.id || texture.width == 0 || texture.height == 0) {
+    b32 clip = rounded && (cheese->renderer->push_clip != null ||
+                           cheese->renderer->push_clip_rounded != null);
+    if (clip) {
+      if (cheese->renderer->push_clip_rounded)
+        cheese_push_clip_rounded(cheese, x, y, w, h, radius);
+      else
+        cheese_push_clip(cheese, x, y, w, h);
+    }
+
     if (style.bg_color) {
       f32 alpha = cheese_style_get_opacity(cheese, &style);
       cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, 0, alpha);
     }
+
+    if (clip)
+      cheese_pop_clip(cheese);
+
+    cheese_draw_border(cheese, &style, x, y, w, h);
     return;
   }
 
@@ -64,15 +108,22 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
     crop = true;
   }
 
-  b32 clip = crop && cheese->renderer->push_clip != null;
-  if (clip)
-    cheese_push_clip(cheese, x, y, w, h);
+  b32 clip = (crop || rounded) && (cheese->renderer->push_clip != null ||
+                                   cheese->renderer->push_clip_rounded != null);
+  if (clip) {
+    if (rounded && cheese->renderer->push_clip_rounded)
+      cheese_push_clip_rounded(cheese, x, y, w, h, radius);
+    else
+      cheese_push_clip(cheese, x, y, w, h);
+  }
 
   cheese_draw_texture(cheese, dx, dy, dw, dh, texture.id,
                       tint ? tint : 0xFFFFFFFF);
 
   if (clip)
     cheese_pop_clip(cheese);
+
+  cheese_draw_border(cheese, &style, x, y, w, h);
 }
 
 void cheese_image_auto(cheese_t *cheese, const cstr *classes,
@@ -90,4 +141,18 @@ void cheese_image_auto(cheese_t *cheese, const cstr *classes,
   cheese_layout_place(cheese, &w, &h, &x, &y);
 
   cheese_image(cheese, classes, semantics, x, y, w, h, texture, fit, tint);
+}
+
+void cheese_image_set_fit(cheese_t *cheese, cheese_style_t *style,
+                          cheese_fit_t fit) {
+  if (!cheese || !style)
+    return;
+
+  if (fit < CHEESE_FIT_STRETCH || fit > CHEESE_FIT_COVER) {
+    cheese_log_warning("cheese_image_set_fit: Invalid fit");
+    return;
+  }
+
+  cheese_image_props(cheese);
+  cheese_style_prop_set_i32(cheese, style, image_prop_fit, (i32)fit);
 }

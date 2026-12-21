@@ -9,6 +9,9 @@
 
 #include <cheese/core/init.h>
 
+#include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
+
 #include <cheese/render/draw.h>
 
 #include <cheese/widgets/image.h>
@@ -180,6 +183,35 @@ int main(void) {
   assert(approx(g_dw, 200.0f) && approx(g_dh, 100.0f) && approx(g_dx, -75.0f) &&
          approx(g_dy, 0.0f) && "cover scales to fill");
   assert(g_clips == 1 && "cover clips to the box");
+  cheese_end(&cheese);
+
+  begin(&cheese, arena);
+  g_draws = 0;
+  g_clips = 0;
+  cheese_style_t fit_style = cheese_style_new();
+  cheese_image_set_fit(&cheese, &fit_style, CHEESE_FIT_COVER);
+  cheese_push_style(&cheese, fit_style);
+  cheese_image(&cheese, null, (cheese_semantics_t){.key = "img"}, 0.0f, 0.0f,
+               50.0f, 100.0f, texture, CHEESE_FIT_STRETCH, 0);
+  cheese_pop_style(&cheese);
+  assert(approx(g_dw, 200.0f) && approx(g_dh, 100.0f) &&
+         "the image/fit property overrides the argument");
+  assert(g_clips == 1 && "the cover property clips to the box");
+  cheese_end(&cheese);
+
+  begin(&cheese, arena);
+  g_draws = 0;
+  g_clips = 0;
+  cheese_style_t rounded = cheese_style_new();
+  cheese_style_set_corner_radius_uniform(&rounded, 6.0f);
+  cheese_push_style(&cheese, rounded);
+  cheese_image(&cheese, null, (cheese_semantics_t){.key = "img"}, 0.0f, 0.0f,
+               100.0f, 80.0f, texture, CHEESE_FIT_STRETCH, 0);
+  cheese_pop_style(&cheese);
+  assert(g_draws == 1 && g_clips == 1 &&
+         "corner radius clips the image through the rounded clip seam");
+  assert(approx(g_dw, 100.0f) && approx(g_dh, 80.0f) &&
+         "rounded clipping keeps stretch geometry");
   cheese_end(&cheese);
 
   begin(&cheese, arena);

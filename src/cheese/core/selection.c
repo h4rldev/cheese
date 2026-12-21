@@ -511,7 +511,8 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
 
   f32 line_height =
       cheese_text_line_height(cheese, cheese_current_style(cheese), font);
-  f32 top = baseline - line_height * 0.75f;
+  f32 top = baseline - cheese_text_baseline_offset(
+                           cheese, cheese_current_style(cheese), font);
   f32 bottom = top + line_height;
 
   u32 index = cheese->text_run_count;

@@ -92,4 +92,36 @@ void cheese_progress_set_track_color(cheese_t *cheese, cheese_style_t *style,
 void cheese_progress_set_fill_color(cheese_t *cheese, cheese_style_t *style,
                                     cheese_color_t color);
 
+//
+//
+//
+
+/**
+ * @brief Set the progress track's opacity multiplier.
+ * @details Sets the widget-owned `"progress/track/opacity"` property on
+ * @p style; absent, it falls back to the style's core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_progress_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                       f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Set the progress fill's opacity multiplier.
+ * @details Sets the widget-owned `"progress/fill/opacity"` property on
+ * @p style; absent, it falls back to the style's core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_progress_set_fill_opacity(cheese_t *cheese, cheese_style_t *style,
+                                      f32 opacity);
+
 #endif // !CHEESE_WIDGETS_PROGRESS_H

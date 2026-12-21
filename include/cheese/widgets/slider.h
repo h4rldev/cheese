@@ -107,6 +107,22 @@ void cheese_slider_set_track_color(cheese_t *cheese, cheese_style_t *style,
 //
 
 /**
+ * @brief Set the slider track's opacity multiplier.
+ * @details Sets the widget-owned `"slider/track/opacity"` property on @p style;
+ * absent, it falls back to the core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_slider_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
+                                     f32 opacity);
+
+//
+//
+//
+
+/**
  * @brief Set the slider fill's color.
  * @details Sets the widget-owned `"slider/fill/color"` property on @p style.
  *
@@ -116,6 +132,22 @@ void cheese_slider_set_track_color(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_slider_set_fill_color(cheese_t *cheese, cheese_style_t *style,
                                   cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider fill's opacity multiplier.
+ * @details Sets the widget-owned `"slider/fill/opacity"` property on @p style;
+ * absent, it falls back to the core `"opacity"`.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param opacity The multiplier in `0.0f..1.0f`.
+ */
+void cheese_slider_set_fill_opacity(cheese_t *cheese, cheese_style_t *style,
+                                    f32 opacity);
 
 //
 //
@@ -148,14 +180,11 @@ void cheese_slider_set_thumb_color(cheese_t *cheese, cheese_style_t *style,
 void cheese_slider_set_thumb_radius(cheese_t *cheese, cheese_style_t *style,
                                     f32 radius);
 
-//
-//
-//
-
 /**
  * @brief Set the slider thumb's square size.
  * @details Sets the widget-owned `"slider/thumb/size"` property on @p style;
- * absent, the thumb is `h * 1.6f`.
+ * absent, the thumb is `h * 1.6f`. It is the fallback for the thumb width and
+ * height when those are not set.
  *
  * @param cheese The cheese context.
  * @param style The style to write.
@@ -169,31 +198,48 @@ void cheese_slider_set_thumb_size(cheese_t *cheese, cheese_style_t *style,
 //
 
 /**
- * @brief Set the slider track's opacity multiplier.
- * @details Sets the widget-owned `"slider/track/opacity"` property on @p style;
- * absent, it falls back to the core `"opacity"`.
+ * @brief Set the slider thumb's width.
+ * @details Sets the widget-owned `"slider/thumb/width"` property on @p style;
+ * absent, it falls back to `slider/thumb/size`. The thumb radius is clamped
+ * to half the shorter edge.
  *
  * @param cheese The cheese context.
  * @param style The style to write.
- * @param opacity The multiplier in `0.0f..1.0f`.
+ * @param width The thumb width in logical pixels.
  */
-void cheese_slider_set_track_opacity(cheese_t *cheese, cheese_style_t *style,
-                                     f32 opacity);
+void cheese_slider_set_thumb_width(cheese_t *cheese, cheese_style_t *style,
+                                   f32 width);
 
 //
 //
 //
 
 /**
- * @brief Set the slider fill's opacity multiplier.
- * @details Sets the widget-owned `"slider/fill/opacity"` property on @p style;
- * absent, it falls back to the core `"opacity"`.
+ * @brief Set the slider thumb's height.
+ * @details Sets the widget-owned `"slider/thumb/height"` property on @p style;
+ * absent, it falls back to `slider/thumb/size`. The thumb radius is clamped
+ * to half the shorter edge.
  *
  * @param cheese The cheese context.
  * @param style The style to write.
- * @param opacity The multiplier in `0.0f..1.0f`.
+ * @param height The thumb height in logical pixels.
  */
-void cheese_slider_set_fill_opacity(cheese_t *cheese, cheese_style_t *style,
-                                    f32 opacity);
+void cheese_slider_set_thumb_height(cheese_t *cheese, cheese_style_t *style,
+                                    f32 height);
+
+//
+//
+//
+
+/**
+ * @brief Set the slider's arrow-key step.
+ * @details Sets the widget-owned `"slider/step"` property on @p style; absent,
+ * it is `0.05f` of the value range.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param step How far one Left/Right press moves the value.
+ */
+void cheese_slider_set_step(cheese_t *cheese, cheese_style_t *style, f32 step);
 
 #endif // !CHEESE_WIDGETS_SLIDER_H

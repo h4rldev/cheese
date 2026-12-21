@@ -222,9 +222,9 @@ static void dash_text(cheese_t *cheese, const cheese_style_t *style,
     return;
   }
 
-  f32 th = cheese_text_line_height(cheese, style, font);
-  cheese_draw_text_box(cheese, style, x, y, w, th, &text_view, font, color,
-                       align, CHEESE_ALIGN_START);
+  cheese_draw_text_box(cheese, style, x, y, w,
+                       cheese_text_line_height(cheese, style, font), &text_view,
+                       font, color, align, CHEESE_ALIGN_START);
 }
 
 //
@@ -464,13 +464,10 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
   char buf[16];
   snprintf(buf, sizeof buf, "%u%%", (u32)(value * 100.0f + 0.5f));
   string_slice buf_view = HTILS_STR_SLICE(buf);
-  f32 tw = cheese_text_measure(cheese, &d->styles.size24, d->font, &buf_view);
-  f32 th = cheese_text_line_height(cheese, &d->styles.size24, d->font);
 
-  cheese_push_scope(cheese, d->styles.size24, null);
-  cheese_draw_text(cheese, cx - tw * 0.5f, cy + th * 0.25f, &buf_view, d->font,
-                   pal->on_surface, 1.0f);
-  cheese_pop_scope(cheese);
+  cheese_draw_text_box(cheese, &d->styles.size24, box.x, box.y, box.width,
+                       box.height, &buf_view, d->font, pal->on_surface,
+                       CHEESE_ALIGN_CENTER, CHEESE_ALIGN_CENTER);
 
   if (cheese_widget_activated(cheese, &scope)) {
     cheese_state_set_i32(d->detail, index + 1);

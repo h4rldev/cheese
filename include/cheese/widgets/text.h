@@ -23,6 +23,50 @@
  * @ref CHEESE_PROP_F32. */
 #define CHEESE_PROP_CARET_BLINK "text/caret/blink"
 
+/** @brief Vertical inset of the bar caret, in pixels (default 1); a
+ * @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_CARET_INSET "text/caret/inset"
+
+/** @brief Bar caret gap after a preceding glyph, in pixels (default 1); a
+ * @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_CARET_GAP "text/caret/gap"
+
+/** @brief Minimum bar caret height before the inset is dropped, in pixels
+ * (default 1); a @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_CARET_MIN_HEIGHT "text/caret/min_height"
+
+/** @brief Fallback block-caret width in pixels; absent uses half the line
+ * height; a @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_CARET_FALLBACK_WIDTH "text/caret/fallback_width"
+
+/** @brief Masked-field display character as an ASCII codepoint (default `*`);
+ * a @ref CHEESE_PROP_U32. */
+#define CHEESE_PROP_TEXT_MASK_CHAR "text/mask/char"
+
+/** @brief IME preedit underline thickness in pixels; absent derives it from
+ * the line height; a @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_PREEDIT_UNDERLINE "text/preedit/underline"
+
+/** @brief IME preedit active conversion underline thickness multiplied by this
+ * factor (default 1.5); a @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_PREEDIT_ACTIVE_SCALE "text/preedit/active_scale"
+
+/** @brief Text wheel notch step in pixels; absent uses three lines vertically
+ * and a quarter viewport horizontally; a @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_TEXT_SCROLL_STEP "text/scroll/step"
+
+/** @brief Undo coalescing window in seconds (default 0.5); a
+ * @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_TEXT_UNDO_COALESCE "text/undo/coalesce"
+
+/** @brief Line count used by @ref cheese_text_input_auto (default 4); a
+ * @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_TEXT_AUTO_LINES "text/auto/lines"
+
+/** @brief Fallback width used by @ref cheese_text_input_auto when layout has
+ * no width (default 200); a @ref CHEESE_PROP_F32. */
+#define CHEESE_PROP_TEXT_AUTO_MIN_WIDTH "text/auto/min_width"
+
 /**
  * @brief Shared editing core of text widgets.
  * @details Applies this frame's key events to a caller-owned, NUL-terminated
@@ -156,7 +200,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
  * @brief A text field placed by the current layout, filling its width; its
  * editing and IME behaviour is identical to @ref cheese_text_input.
  * @details Places the field with the current layout and draws it like
- * @ref cheese_text_input.
+ * @ref cheese_text_input. Its multiline height and fallback width come from
+ * `text/auto/lines` and `text/auto/min_width`.
  *
  * @param cheese The cheese context.
  * @param classes The style classes to apply.
@@ -273,5 +318,185 @@ void cheese_text_set_selection_color(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_text_set_placeholder_color(cheese_t *cheese, cheese_style_t *style,
                                        cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Set the masked-field display character.
+ * @details Sets the widget-owned `"text/mask/char"` property on @p style, as
+ * an ASCII codepoint in `0x20..0x7E`; other values fall back to `*`. The
+ * masked field draws one character per input codepoint.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param codepoint The mask character codepoint.
+ */
+void cheese_text_set_mask_char(cheese_t *cheese, cheese_style_t *style,
+                               u32 codepoint);
+
+//
+//
+//
+
+/**
+ * @brief Set the bar caret's vertical inset.
+ * @details Sets the widget-owned `"text/caret/inset"` property on @p style, in
+ * pixels; absent, it is 1 px.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param inset The inset in pixels.
+ */
+void cheese_text_set_caret_inset(cheese_t *cheese, cheese_style_t *style,
+                                 f32 inset);
+
+//
+//
+//
+
+/**
+ * @brief Set the bar caret's gap after a preceding glyph.
+ * @details Sets the widget-owned `"text/caret/gap"` property on @p style, in
+ * pixels; absent, it is 1 px.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param gap The gap in pixels.
+ */
+void cheese_text_set_caret_gap(cheese_t *cheese, cheese_style_t *style,
+                               f32 gap);
+
+//
+//
+//
+
+/**
+ * @brief Set the minimum bar caret height before its inset is dropped.
+ * @details Sets the widget-owned `"text/caret/min_height"` property on @p
+ * style, in pixels; absent, it is 1 px.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param height The minimum height in pixels.
+ */
+void cheese_text_set_caret_min_height(cheese_t *cheese, cheese_style_t *style,
+                                      f32 height);
+
+//
+//
+//
+
+/**
+ * @brief Set the fallback block-caret width.
+ * @details Sets the widget-owned `"text/caret/fallback_width"` property on
+ * @p style, in pixels; a negative value restores half the line height.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param width The fallback width in pixels.
+ */
+void cheese_text_set_caret_fallback_width(cheese_t *cheese,
+                                          cheese_style_t *style, f32 width);
+
+//
+//
+//
+
+/**
+ * @brief Set the IME preedit underline thickness.
+ * @details Sets the widget-owned `"text/preedit/underline"` property on
+ * @p style, in pixels; a negative value derives it from the line height.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param thickness The underline thickness in pixels.
+ */
+void cheese_text_set_preedit_underline(cheese_t *cheese, cheese_style_t *style,
+                                       f32 thickness);
+
+//
+//
+//
+
+/**
+ * @brief Set the IME preedit active conversion underline scale.
+ * @details Sets the widget-owned `"text/preedit/active_scale"` property on
+ * @p style, a multiplier for the active underline thickness; absent, it is
+ * 1.5.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param scale The thickness multiplier.
+ */
+void cheese_text_set_preedit_active_scale(cheese_t *cheese,
+                                          cheese_style_t *style, f32 scale);
+
+//
+//
+//
+
+/**
+ * @brief Set the text field's wheel scroll step.
+ * @details Sets the widget-owned `"text/scroll/step"` property on @p style, in
+ * logical pixels per wheel notch; absent, the field uses three lines
+ * vertically and a quarter viewport horizontally.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param step The step in pixels.
+ */
+void cheese_text_set_scroll_step(cheese_t *cheese, cheese_style_t *style,
+                                 f32 step);
+
+//
+//
+//
+
+/**
+ * @brief Set the text field's undo coalescing window.
+ * @details Sets the widget-owned `"text/undo/coalesce"` property on @p style,
+ * in seconds; absent, it is 0.5 s, and 0 makes every edit its own undo step.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param seconds The coalescing window in seconds.
+ */
+void cheese_text_set_undo_coalesce(cheese_t *cheese, cheese_style_t *style,
+                                   f32 seconds);
+
+//
+//
+//
+
+/**
+ * @brief Set the line count used by @ref cheese_text_input_auto.
+ * @details Sets the widget-owned `"text/auto/lines"` property on @p style; it
+ * sizes multiline and wrap fields, while a single-line field stays one line.
+ * Absent, it is 4 lines. Clamped to at least 1.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param lines The line count.
+ */
+void cheese_text_set_auto_lines(cheese_t *cheese, cheese_style_t *style,
+                                f32 lines);
+
+//
+//
+//
+
+/**
+ * @brief Set the fallback width used by @ref cheese_text_input_auto.
+ * @details Sets the widget-owned `"text/auto/min_width"` property on @p style;
+ * used when the current layout has no width. Absent, it is 200 px.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param width The fallback width in pixels.
+ */
+void cheese_text_set_auto_min_width(cheese_t *cheese, cheese_style_t *style,
+                                    f32 width);
 
 #endif // !CHEESE_WIDGETS_TEXT_H

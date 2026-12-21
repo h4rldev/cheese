@@ -120,6 +120,20 @@ void cheese_style_apply_classes(cheese_t *cheese, cheese_style_t *style,
   }
 }
 
+b32 cheese_style_apply_class(cheese_t *cheese, cheese_style_t *style,
+                             const cstr *name) {
+  if (!cheese || !style || !name || !*name || !cheese->class_styles)
+    return false;
+
+  string *key = string_from_cstr(cheese->frame_arena, name);
+  cheese_style_t *cls = sm_get(cheese->class_styles, key);
+  if (!cls)
+    return false;
+
+  cheese_style_override(cheese->frame_arena, style, cls);
+  return true;
+}
+
 void cheese_style_apply_state(cheese_t *cheese, cheese_style_t *style,
                               u32 state) {
   if (!cheese || !style)

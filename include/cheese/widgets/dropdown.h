@@ -41,6 +41,42 @@ i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
 //
 
 /**
+ * @brief An anchored dropdown with descriptor items and optional row/content
+ * customization.
+ * @details Like @ref cheese_dropdown, but each item is a
+ * @ref cheese_dropdown_item_t, so rows can be disabled, be separators, carry
+ * userdata, or supply a @ref cheese_dropdown_item_fn that paints custom row
+ * content. The trigger reserves room for the chevron, which can be replaced
+ * with `"dropdown/chevron"` (see @ref cheese_dropdown_set_chevron). A panel
+ * taller than `"dropdown/panel/max_height"` scrolls with the wheel; an open
+ * panel flips above the trigger when there is more room above than below.
+ *
+ * @param cheese The cheese context.
+ * @param classes The style classes to apply.
+ * @param semantics The semantics to emit.
+ * @param x,y The trigger's top-left position.
+ * @param w,h The trigger's size (also the popover's width).
+ * @param selected The i32 selection binding.
+ * @param items The item descriptors.
+ * @param count Number of item descriptors.
+ * @param state Persistent open/close and scroll state.
+ * @param font The font to render with.
+ *
+ * @return The (possibly changed) selection.
+ *
+ * @see cheese_dropdown
+ */
+i32 cheese_dropdown_ex(cheese_t *cheese, const cstr *classes,
+                       cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
+                       cheese_value_t selected,
+                       const cheese_dropdown_item_t *items, u32 count,
+                       cheese_popup_t *state, cheese_font_t *font);
+
+//
+//
+//
+
+/**
  * @brief A dropdown placed by the current layout, filling its width.
  * @details Places the trigger with the current layout and draws it like
  * @ref cheese_dropdown.
@@ -94,5 +130,41 @@ void cheese_dropdown_set_panel_pad(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_dropdown_set_row_pad(cheese_t *cheese, cheese_style_t *style,
                                  f32 pad);
+
+//
+//
+//
+
+/**
+ * @brief Set the dropdown panel's maximum height.
+ * @details Sets the widget-owned `"dropdown/panel/max_height"` property on
+ * @p style. A value greater than zero caps the panel height and makes its rows
+ * scroll vertically with the wheel; zero or absent leaves the panel unlimited.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param max_height The maximum panel height in logical pixels, or 0 for none.
+ */
+void cheese_dropdown_set_panel_max_height(cheese_t *cheese,
+                                          cheese_style_t *style,
+                                          f32 max_height);
+
+//
+//
+//
+
+/**
+ * @brief Set the dropdown chevron mark painter.
+ * @details Sets the widget-owned `"dropdown/chevron"` property on @p style.
+ * The callback receives the chevron rect, resolved trigger style and ink, and
+ * @c active set to whether the popup is open; returning false keeps the
+ * built-in chevron. A null @p painter.draw clears the property.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param painter The mark callback and its userdata.
+ */
+void cheese_dropdown_set_chevron(cheese_t *cheese, cheese_style_t *style,
+                                 cheese_mark_painter_t painter);
 
 #endif // !CHEESE_WIDGETS_DROPDOWN_H

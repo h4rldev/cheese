@@ -22,6 +22,30 @@ static void stub(void *userdata) { (void)userdata; }
 //
 //
 
+static f32 g_line_y1, g_line_y2, g_line_thickness;
+static u32 g_cell_calls;
+static f32 g_cell_x, g_cell_y, g_cell_w, g_cell_h;
+static u32 g_cell_state;
+
+static void custom_cell(cheese_t *cheese, const cheese_style_t *style,
+                        const cstr *label, f32 x, f32 y, f32 w, f32 h,
+                        u32 state, void *userdata) {
+  (void)cheese;
+  (void)style;
+  (void)label;
+  (void)userdata;
+  g_cell_calls++;
+  g_cell_x = x;
+  g_cell_y = y;
+  g_cell_w = w;
+  g_cell_h = h;
+  g_cell_state = state;
+}
+
+//
+//
+//
+
 static void stub_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
                       f32 w, f32 h, cheese_color_t color) {
   (void)userdata;
@@ -41,11 +65,11 @@ static void stub_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
                       f32 thickness, cheese_color_t color) {
   (void)userdata;
   (void)x1;
-  (void)y1;
   (void)x2;
-  (void)y2;
-  (void)thickness;
   (void)color;
+  g_line_y1 = y1;
+  g_line_y2 = y2;
+  g_line_thickness = thickness;
 }
 
 //
@@ -267,6 +291,25 @@ int main(void) {
   cheese_input_t done = base;
   done.mouse_x = 289.0f;
   (void)step(&cheese, arena, done, &state, 300.0f, widths);
+
+  cheese_style_t custom = cheese_style_new();
+  cheese_table_set_divider_inset(&cheese, &custom, 2.0f);
+  cheese_table_set_divider_width(&cheese, &custom, 3.0f);
+  cheese_table_set_divider_hot_width(&cheese, &custom, 5.0f);
+  cheese_table_set_header_bg(&cheese, &custom, 0xFF112233);
+  g_cols[0].content = custom_cell;
+  g_cell_calls = 0;
+  cheese_begin(&cheese, arena, null, &g_renderer, base, 0.016f);
+  cheese_push_style(&cheese, custom);
+  (void)cheese_table_header(&cheese, null, &state, 100.0f, 50.0f, 300.0f, 0.0f,
+                            g_col_x, 3, g_cols, widths, null);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(g_cell_calls == 1 && g_cell_x == 108.0f && g_cell_y == 50.0f &&
+         g_cell_w == 34.0f && g_cell_h == 8.0f && g_cell_state == 0 &&
+         "the content hook gets the padded inner cell rect");
+  assert(g_line_y1 == 52.0f && g_line_y2 == 56.0f && g_line_thickness == 3.0f &&
+         "the divider props control inset and thickness");
 
   arena_free(arena);
   return 0;

@@ -124,6 +124,25 @@ int main(void) {
                                    cheese_color_rgb(42, 52, 62));
   cheese_style_class_register(&cheese, "test-scrollbar", scrollbar_style);
 
+  cheese_style_t progress_opacity_style = cheese_style_new();
+  cheese_progress_set_track_color(&cheese, &progress_opacity_style,
+                                  cheese_color_rgb(21, 31, 41));
+  cheese_progress_set_fill_color(&cheese, &progress_opacity_style,
+                                 cheese_color_rgb(51, 61, 71));
+  cheese_progress_set_track_opacity(&cheese, &progress_opacity_style, 0.5f);
+  cheese_progress_set_fill_opacity(&cheese, &progress_opacity_style, 0.25f);
+  cheese_style_class_register(&cheese, "test-progress-opacity",
+                              progress_opacity_style);
+
+  cheese_style_t scrollbar_min_style = cheese_style_new();
+  cheese_scrollbar_set_track_color(&cheese, &scrollbar_min_style,
+                                   cheese_color_rgb(22, 32, 42));
+  cheese_scrollbar_set_thumb_color(&cheese, &scrollbar_min_style,
+                                   cheese_color_rgb(52, 62, 72));
+  cheese_scrollbar_set_min_thumb(&cheese, &scrollbar_min_style, 80.0f);
+  cheese_style_class_register(&cheese, "test-scrollbar-min",
+                              scrollbar_min_style);
+
   cheese_style_t toggle_style = cheese_style_new();
   cheese_toggle_set_gap(&cheese, &toggle_style, 4.0f);
   cheese_toggle_set_indicator_scale(&cheese, &toggle_style, 0.5f);
@@ -144,6 +163,17 @@ int main(void) {
                                   cheese_color_rgb(16, 26, 36));
   cheese_text_set_placeholder_color(&cheese, &text_style,
                                     cheese_color_rgb(17, 27, 37));
+  cheese_text_set_caret_inset(&cheese, &text_style, 11.0f);
+  cheese_text_set_caret_gap(&cheese, &text_style, 12.0f);
+  cheese_text_set_caret_min_height(&cheese, &text_style, 13.0f);
+  cheese_text_set_caret_fallback_width(&cheese, &text_style, 14.0f);
+  cheese_text_set_mask_char(&cheese, &text_style, '#');
+  cheese_text_set_preedit_underline(&cheese, &text_style, 15.0f);
+  cheese_text_set_preedit_active_scale(&cheese, &text_style, 16.0f);
+  cheese_text_set_scroll_step(&cheese, &text_style, 17.0f);
+  cheese_text_set_undo_coalesce(&cheese, &text_style, 18.0f);
+  cheese_text_set_auto_lines(&cheese, &text_style, 19.0f);
+  cheese_text_set_auto_min_width(&cheese, &text_style, 20.0f);
 
   cheese_style_t toast_style = cheese_style_new();
   cheese_style_set_bg_color(&toast_style, cheese_color_rgb(14, 24, 34));
@@ -162,6 +192,44 @@ int main(void) {
 
   cheese_scrollbar(&cheese, "test-scrollbar",
                    (cheese_semantics_t){.key = "scrollbar"}, 120.0f, 0.0f,
+                   12.0f, 100.0f, cheese_val_state(scroll_state), 100.0f,
+                   200.0f, CHEESE_SCROLLBAR_VERTICAL);
+
+  cheese_progress_bar(&cheese, "test-progress-opacity",
+                      (cheese_semantics_t){.key = "progress-opacity"}, 0.0f,
+                      45.0f, 100.0f, 10.0f, cheese_val_f32(0.5f));
+
+  cheese_scrollbar(&cheese, "test-scrollbar-min",
+                   (cheese_semantics_t){.key = "scrollbar-min"}, 140.0f, 0.0f,
+                   12.0f, 100.0f, cheese_val_state(scroll_state), 100.0f,
+                   200.0f, CHEESE_SCROLLBAR_VERTICAL);
+
+  cheese_style_t progress_parts = cheese_style_new();
+  cheese_style_set_paint(&cheese, &progress_parts,
+                         cheese_paint_solid(cheese_color_rgb(81, 91, 101)));
+  cheese_style_class_register(&cheese, CHEESE_CLASS_PROGRESS_TRACK,
+                              progress_parts);
+  cheese_style_t progress_fill_part = cheese_style_new();
+  cheese_style_set_paint(&cheese, &progress_fill_part,
+                         cheese_paint_solid(cheese_color_rgb(111, 121, 131)));
+  cheese_style_class_register(&cheese, CHEESE_CLASS_PROGRESS_FILL,
+                              progress_fill_part);
+  cheese_progress_bar(&cheese, null,
+                      (cheese_semantics_t){.key = "progress-parts"}, 0.0f,
+                      60.0f, 100.0f, 10.0f, cheese_val_f32(0.5f));
+
+  cheese_style_t scrollbar_parts = cheese_style_new();
+  cheese_style_set_paint(&cheese, &scrollbar_parts,
+                         cheese_paint_solid(cheese_color_rgb(82, 92, 102)));
+  cheese_style_class_register(&cheese, CHEESE_CLASS_SCROLLBAR_TRACK,
+                              scrollbar_parts);
+  cheese_style_t scrollbar_thumb_part = cheese_style_new();
+  cheese_style_set_paint(&cheese, &scrollbar_thumb_part,
+                         cheese_paint_solid(cheese_color_rgb(112, 122, 132)));
+  cheese_style_class_register(&cheese, CHEESE_CLASS_SCROLLBAR_THUMB,
+                              scrollbar_thumb_part);
+  cheese_scrollbar(&cheese, null,
+                   (cheese_semantics_t){.key = "scrollbar-parts"}, 160.0f, 0.0f,
                    12.0f, 100.0f, cheese_val_state(scroll_state), 100.0f,
                    200.0f, CHEESE_SCROLLBAR_VERTICAL);
 
@@ -199,6 +267,30 @@ int main(void) {
   assert(has_rect(120.0f, 0.0f, 12.0f, 50.0f, cheese_color_rgb(42, 52, 62)) &&
          "the scrollbar thumb uses its color prop");
 
+  assert(
+      has_rect(0.0f, 45.0f, 100.0f, 10.0f,
+               (cheese_color_rgb(21, 31, 41) & 0x00FFFFFFu) | (128u << 24)) &&
+      "the progress track opacity prop scales its alpha");
+  assert(has_rect(0.0f, 45.0f, 50.0f, 10.0f,
+                  (cheese_color_rgb(51, 61, 71) & 0x00FFFFFFu) | (64u << 24)) &&
+         "the progress fill opacity prop scales its alpha");
+
+  assert(has_rect(140.0f, 0.0f, 12.0f, 100.0f, cheese_color_rgb(22, 32, 42)) &&
+         "the scrollbar min-thumb style draws its track");
+  assert(has_rect(140.0f, 0.0f, 12.0f, 80.0f, cheese_color_rgb(52, 62, 72)) &&
+         "scrollbar/min_thumb extends the thumb length");
+
+  assert(has_rect(0.0f, 60.0f, 100.0f, 10.0f, cheese_color_rgb(81, 91, 101)) &&
+         "the progress/track class paints only the track");
+  assert(has_rect(0.0f, 60.0f, 50.0f, 10.0f, cheese_color_rgb(111, 121, 131)) &&
+         "the progress/fill class paints only the fill");
+
+  assert(has_rect(160.0f, 0.0f, 12.0f, 100.0f, cheese_color_rgb(82, 92, 102)) &&
+         "the scrollbar/track class paints only the track");
+  assert(
+      has_rect(160.0f, 0.0f, 12.0f, 50.0f, cheese_color_rgb(112, 122, 132)) &&
+      "the scrollbar/thumb class paints only the thumb");
+
   assert(has_rect(0.0f, 100.0f, 100.0f, 60.0f, cheese_color_rgb(13, 23, 33)) &&
          "the list draws its resolved background");
 
@@ -228,6 +320,40 @@ int main(void) {
          cheese_color_rgb(16, 26, 36));
   assert(cheese_style_prop_get_color(&text_style, placeholder_color, 0) ==
          cheese_color_rgb(17, 27, 37));
+  u32 p;
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_CARET_INSET,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 11.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_CARET_GAP,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 12.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_CARET_MIN_HEIGHT,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 13.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_CARET_FALLBACK_WIDTH,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 14.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_TEXT_MASK_CHAR,
+                                 CHEESE_PROP_U32);
+  assert(cheese_style_prop_get_u32(&text_style, p, 0) == '#');
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_PREEDIT_UNDERLINE,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 15.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_PREEDIT_ACTIVE_SCALE,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 16.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_TEXT_SCROLL_STEP,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 17.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_TEXT_UNDO_COALESCE,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 18.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_TEXT_AUTO_LINES,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 19.0f);
+  p = cheese_style_prop_register(&cheese, CHEESE_PROP_TEXT_AUTO_MIN_WIDTH,
+                                 CHEESE_PROP_F32);
+  assert(cheese_style_prop_get_f32(&text_style, p, 0) == 20.0f);
 
   arena_free(frame);
   return 0;

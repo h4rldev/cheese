@@ -46,6 +46,7 @@
 #define CHEESE_PROP_DRAW_FILTER "draw/filter"
 #define CHEESE_PROP_CURSOR "cursor"
 #define CHEESE_PROP_SELECTABLE "selectable"
+#define CHEESE_PROP_DISABLED "disabled"
 #define CHEESE_PROP_STATE_HOVER_ALPHA "state/hover_alpha"
 #define CHEESE_PROP_STATE_FOCUS_ALPHA "state/focus_alpha"
 #define CHEESE_PROP_STATE_PRESSED_ALPHA "state/pressed_alpha"
@@ -55,6 +56,10 @@
 #define CHEESE_PROP_SHADOW_SPREAD "shadow/spread"
 #define CHEESE_PROP_SHADOW_OFFSET_X "shadow/offset_x"
 #define CHEESE_PROP_SHADOW_OFFSET_Y "shadow/offset_y"
+#define CHEESE_PROP_CHECKBOX_CHECK "checkbox/check"
+#define CHEESE_PROP_RADIO_DOT "radio/dot"
+#define CHEESE_PROP_DROPDOWN_CHEVRON "dropdown/chevron"
+#define CHEESE_PROP_TABS_INDICATOR_PAINTER "tabs/indicator/painter"
 
 //
 //
@@ -271,6 +276,26 @@ void cheese_style_prop_set_border_painter(cheese_t *cheese,
 //
 
 /**
+ * @brief Write a mark painter property by interned id.
+ * @details The @ref cheese_mark_painter_t is copied into the frame arena, so
+ * the caller may pass a stack value; replaces any existing value. Stored as a
+ * @c CHEESE_PROP_PTR payload under a widget-owned mark property such as
+ * `"checkbox/check"`, `"radio/dot"`, `"dropdown/chevron"`, or
+ * `"tabs/indicator/painter"`.
+ *
+ * @param cheese The cheese context (for the arena).
+ * @param style The style to write.
+ * @param prop The interned property id.
+ * @param painter The mark callback and its userdata.
+ */
+void cheese_style_prop_set_mark(cheese_t *cheese, cheese_style_t *style,
+                                u32 prop, cheese_mark_painter_t painter);
+
+//
+//
+//
+
+/**
  * @brief Read a property from a resolved style.
  *
  * @param style The resolved style.
@@ -393,5 +418,22 @@ cheese_gradient_t cheese_style_prop_get_gradient(const cheese_style_t *style,
  */
 cheese_paint_t cheese_style_prop_get_paint(const cheese_style_t *style,
                                            u32 prop, cheese_paint_t fallback);
+
+//
+//
+//
+
+/**
+ * @brief Read a mark painter property, or @c fallback when absent.
+ *
+ * @param style The resolved style.
+ * @param prop The property id.
+ * @param fallback The value to return when @c prop is absent or mistyped.
+ *
+ * @return The mark painter, or @c fallback.
+ */
+cheese_mark_painter_t
+cheese_style_prop_get_mark(const cheese_style_t *style, u32 prop,
+                           cheese_mark_painter_t fallback);
 
 #endif // !CHEESE_STYLE_PROP_H

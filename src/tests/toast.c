@@ -20,6 +20,8 @@
 /***********************************/
 
 static cheese_color_t g_last_color;
+static i32 g_triangles;
+static cheese_color_t g_triangle_color;
 
 static void stub(void *userdata) { (void)userdata; }
 
@@ -69,6 +71,19 @@ static void stub_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
 //
 //
 
+static void stub_triangles(void *userdata, const cheese_vertex_t *vertices,
+                           u32 count) {
+  (void)userdata;
+  if (count) {
+    g_triangles++;
+    g_triangle_color = vertices[0].color;
+  }
+}
+
+//
+//
+//
+
 static void stub_content(cheese_t *cheese, u64 id, const cstr *text, f32 x,
                          f32 y, f32 w, f32 h, const cheese_style_t *style,
                          void *userdata) {
@@ -91,6 +106,7 @@ static cheese_renderer_t g_renderer = {
     .flush_deferred = stub,
     .flush_draws = stub,
     .draw_rect = stub_rect,
+    .draw_triangles = stub_triangles,
     .draw_line = stub_line,
     .push_clip = stub_clip,
     .pop_clip = stub,
@@ -218,6 +234,8 @@ int main(void) {
 
   cheese_style_t scope = cheese_style_new();
   cheese_style_set_bg_color(&scope, 0x112233FF);
+  cheese_style_set_border_color(&cheese, &scope, 0xFF445566);
+  cheese_style_set_border_width(&cheese, &scope, 1.0f);
   cheese_push_scope(&cheese, scope, null);
   cheese_toast_draw(&cheese, null, &stack, null);
   cheese_pop_scope(&cheese);
@@ -226,6 +244,8 @@ int main(void) {
   cheese_end(&cheese);
   assert(g_last_color == 0x112233FF &&
          "the toast captures its style at draw time");
+  assert(g_triangles > 0 && g_triangle_color == 0xFF445566 &&
+         "the toast draws its resolved border");
 
   b32 emitted = false;
   for (u64 i = 0; i < cheese_semantics_count(&cheese); i++) {

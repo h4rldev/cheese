@@ -13,13 +13,17 @@
  * @brief Shared scrollbar behaviour: press to jump, capture, drag, page keys.
  * @details Maps the thumb position along the scope's track to a pixel scroll
  * offset in `[0, content - viewport]` while the scope owns the pointer, and
- * steps by ~10% of the viewport on arrow keys / a full viewport on
- * PageUp/PageDown while focused. The pointer centres the thumb on press (no
- * carried grab offset), so the interaction needs no caller state. Writes the
- * bound value and returns it, so a leaf can supply its own thumb drawing.
+ * steps by the style's `"scrollbar/line_step"` (defaulting to 10% of the
+ * viewport) on arrow keys / a full viewport on PageUp/PageDown while focused.
+ * The minimum thumb size comes from `"scrollbar/min_thumb"` (default 24 px).
+ * The pointer centres the thumb on press (no carried grab offset), so the
+ * interaction needs no caller state. Writes the bound value and returns it, so
+ * a leaf can supply its own thumb drawing.
  *
  * @param cheese The cheese context.
  * @param scope The widget scope whose bounds are the track.
+ * @param style The resolved style carrying the scrollbar geometry props, or
+ * null for defaults.
  * @param scroll The scroll binding, in pixels.
  * @param viewport The visible extent, in pixels.
  * @param content The total scrollable extent, in pixels.
@@ -29,7 +33,8 @@
  * @return The (possibly changed) scroll offset.
  */
 f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
-                           cheese_value_t scroll, f32 viewport, f32 content,
+                           const cheese_style_t *style, cheese_value_t scroll,
+                           f32 viewport, f32 content,
                            cheese_scrollbar_axis_t axis, b32 editing);
 
 //
@@ -167,5 +172,39 @@ void cheese_scrollbar_set_thumb_opacity(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_scrollbar_set_thickness(cheese_t *cheese, cheese_style_t *style,
                                     f32 thickness);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar's minimum thumb length.
+ * @details Sets the widget-owned `"scrollbar/min_thumb"` property on @p style,
+ * in logical pixels; absent, it is 24 px. Clamped to zero and to the track
+ * length.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param min_thumb The minimum thumb length in pixels.
+ */
+void cheese_scrollbar_set_min_thumb(cheese_t *cheese, cheese_style_t *style,
+                                    f32 min_thumb);
+
+//
+//
+//
+
+/**
+ * @brief Set the scrollbar's keyboard line step.
+ * @details Sets the widget-owned `"scrollbar/line_step"` property on @p style,
+ * in logical pixels per arrow key step; absent, it is 10% of the viewport.
+ * Clamped to zero.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param step The arrow-key step in pixels.
+ */
+void cheese_scrollbar_set_line_step(cheese_t *cheese, cheese_style_t *style,
+                                    f32 step);
 
 #endif // !CHEESE_WIDGETS_SCROLLBAR_H

@@ -69,6 +69,9 @@ u32 cheese_widget_style(cheese_t *cheese, const cheese_widget_t *w,
     return state;
 
   cheese_style_resolve_scoped(cheese, out, role, classes, null);
+  if (cheese_style_get_disabled(cheese, out))
+    state |= CHEESE_STATE_DISABLED;
+
   cheese_style_apply_state(cheese, out, state);
   return state;
 }
@@ -77,6 +80,9 @@ void cheese_widget_cursor(cheese_t *cheese, const cheese_widget_t *w,
                           const cheese_style_t *style,
                           cheese_cursor_t fallback) {
   if (!cheese || !w || !w->hovered)
+    return;
+
+  if (style && cheese_style_get_disabled(cheese, style))
     return;
 
   i32 cursor = style ? cheese_style_get_cursor(cheese, style) : -1;
@@ -107,11 +113,17 @@ void cheese_widget_draw_focus_ring(cheese_t *cheese, const cheese_widget_t *w,
   if (!cheese || !w || !style || !w->focused)
     return;
 
+  if (cheese_style_get_disabled(cheese, style))
+    return;
+
   cheese_draw_focus_ring(cheese, style, w->x, w->y, w->w, w->h);
 }
 
 b32 cheese_widget_activated(const cheese_t *cheese, const cheese_widget_t *w) {
   if (!cheese || !w)
+    return false;
+
+  if (w->state & CHEESE_STATE_DISABLED)
     return false;
 
   u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;

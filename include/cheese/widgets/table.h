@@ -113,7 +113,9 @@ void cheese_table_cell(cheese_t *cheese, const cheese_style_t *style,
  * `CHEESE_ROLE_BUTTON` semantics, pointer cursor, focus ring, and Tab plus
  * Enter/Space activation) and its press is reported; a non-pressable column
  * gets its label and a `CHEESE_ROLE_LABEL` semantic only, so the caller can
- * draw its own widget in that rect. Every column's label is clipped to that
+ * draw its own widget in that rect. A column with @ref
+ * cheese_table_col_t::content calls that hook with its padded inner cell rect
+ * instead of drawing the default label. Every column's label is clipped to that
  * column and aligned by the resolved `"text/align"` property. Columns are the
  * same x offsets the caller uses for its cells, so the header cannot drift
  * from the rows.
@@ -245,5 +247,71 @@ void cheese_table_set_resize_grab(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_table_set_min_width(cheese_t *cheese, cheese_style_t *style,
                                 f32 width);
+
+//
+//
+//
+
+/**
+ * @brief Set the vertical inset of a header column divider.
+ * @details Writes `"table/divider/inset"` (F32), the distance each divider
+ * stops from the header top and bottom; absent, 4 px. Negative values clamp
+ * to zero, and an inset past half the header height clamps to the midpoint.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param inset The inset in logical pixels.
+ */
+void cheese_table_set_divider_inset(cheese_t *cheese, cheese_style_t *style,
+                                    f32 inset);
+
+//
+//
+//
+
+/**
+ * @brief Set the thickness of a header column divider.
+ * @details Writes `"table/divider/width"` (F32); absent, 1 px. Zero hides the
+ * divider; negative values clamp to zero.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param width The divider thickness in logical pixels.
+ */
+void cheese_table_set_divider_width(cheese_t *cheese, cheese_style_t *style,
+                                    f32 width);
+
+//
+//
+//
+
+/**
+ * @brief Set the thickness of a hovered or dragged header divider.
+ * @details Writes `"table/divider/hot_width"` (F32); absent, 2 px. Negative
+ * values clamp to zero.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param width The hot divider thickness in logical pixels.
+ */
+void cheese_table_set_divider_hot_width(cheese_t *cheese, cheese_style_t *style,
+                                        f32 width);
+
+//
+//
+//
+
+/**
+ * @brief Set the header background color override.
+ * @details Writes `"table/header/bg"` (COLOR); when present it overrides the
+ * resolved style background, and when absent the style background is used,
+ * falling back to opaque white.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param color The header background color.
+ */
+void cheese_table_set_header_bg(cheese_t *cheese, cheese_style_t *style,
+                                cheese_color_t color);
 
 #endif // !CHEESE_WIDGETS_TABLE_H

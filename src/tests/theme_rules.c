@@ -39,6 +39,18 @@ static void stub_painter(cheese_t *cheese, const cheese_style_t *style,
 //
 //
 
+static b32 stub_mark(cheese_t *cheese, const cheese_mark_ctx_t *ctx,
+                     void *userdata) {
+  (void)cheese;
+  (void)ctx;
+  (void)userdata;
+  return true;
+}
+
+//
+//
+//
+
 static cheese_renderer_t g_renderer = {
     .flush_deferred = stub,
     .flush_draws = stub,
@@ -112,6 +124,54 @@ int main(void) {
   cheese_style_resolve(&cheese, &got, CHEESE_CLASS_CHECKBOX);
   assert(got.bg_color == dark.surface_variant &&
          "a rule carrying a border painter is rejected");
+
+  cheese_style_t mark_style = cheese_style_new();
+  cheese_style_set_bg_color(&mark_style, 0xFF000002);
+  u32 mark_prop = cheese_style_prop_register(
+      &cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_PTR);
+  cheese_style_prop_set_mark(
+      &cheese, &mark_style, mark_prop,
+      (cheese_mark_painter_t){.draw = stub_mark, .userdata = null});
+  cheese_theme_rule_t mark_rows[] = {
+      {.class_name = CHEESE_CLASS_CHECKBOX, .style = mark_style},
+  };
+  cheese_theme_apply_rules(&cheese, mark_rows, 1);
+  cheese_style_resolve(&cheese, &got, CHEESE_CLASS_CHECKBOX);
+  assert(got.bg_color == dark.surface_variant &&
+         !cheese_style_prop_get(&got, mark_prop, null) &&
+         "a rule carrying a widget mark painter is rejected");
+
+  cheese_style_t chevron_style = cheese_style_new();
+  cheese_style_set_bg_color(&chevron_style, 0xFF000003);
+  u32 chevron_prop = cheese_style_prop_register(
+      &cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_PTR);
+  cheese_style_prop_set_mark(
+      &cheese, &chevron_style, chevron_prop,
+      (cheese_mark_painter_t){.draw = stub_mark, .userdata = null});
+  cheese_theme_rule_t chevron_rows[] = {
+      {.class_name = "test-dropdown", .style = chevron_style},
+  };
+  cheese_theme_apply_rules(&cheese, chevron_rows, 1);
+  cheese_style_resolve(&cheese, &got, "test-dropdown");
+  assert(got.bg_color == 0 &&
+         !cheese_style_prop_get(&got, chevron_prop, null) &&
+         "a rule carrying a dropdown chevron painter is rejected");
+
+  cheese_style_t tabs_painter_style = cheese_style_new();
+  cheese_style_set_bg_color(&tabs_painter_style, 0xFF000004);
+  u32 tabs_painter_prop = cheese_style_prop_register(
+      &cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_PTR);
+  cheese_style_prop_set_mark(
+      &cheese, &tabs_painter_style, tabs_painter_prop,
+      (cheese_mark_painter_t){.draw = stub_mark, .userdata = null});
+  cheese_theme_rule_t tabs_painter_rows[] = {
+      {.class_name = "test-tabs", .style = tabs_painter_style},
+  };
+  cheese_theme_apply_rules(&cheese, tabs_painter_rows, 1);
+  cheese_style_resolve(&cheese, &got, "test-tabs");
+  assert(got.bg_color == 0 &&
+         !cheese_style_prop_get(&got, tabs_painter_prop, null) &&
+         "a rule carrying a tabs indicator painter is rejected");
 
   cheese_style_t custom = cheese_style_new();
   cheese_style_prop_set_paint(

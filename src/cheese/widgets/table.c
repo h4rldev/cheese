@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <htils/basictypes.h>
+#include <htils/math.h>
 #include <htils/string.h>
 
 #include <cheese/types.h>
@@ -28,6 +29,10 @@ static u32 table_prop_row_pad_y;
 static u32 table_prop_height;
 static u32 table_prop_resize_grab;
 static u32 table_prop_min_width;
+static u32 table_prop_divider_inset;
+static u32 table_prop_divider_width;
+static u32 table_prop_divider_hot_width;
+static u32 table_prop_header_bg;
 
 /**
  * @brief Register the table's widget-owned properties once.
@@ -49,6 +54,14 @@ static void cheese_table_props(cheese_t *cheese) {
       cheese_style_prop_register(cheese, "table/resize/grab", CHEESE_PROP_F32);
   table_prop_min_width = cheese_style_prop_register(
       cheese, "table/column/min_width", CHEESE_PROP_F32);
+  table_prop_divider_inset = cheese_style_prop_register(
+      cheese, "table/divider/inset", CHEESE_PROP_F32);
+  table_prop_divider_width = cheese_style_prop_register(
+      cheese, "table/divider/width", CHEESE_PROP_F32);
+  table_prop_divider_hot_width = cheese_style_prop_register(
+      cheese, "table/divider/hot_width", CHEESE_PROP_F32);
+  table_prop_header_bg =
+      cheese_style_prop_register(cheese, "table/header/bg", CHEESE_PROP_COLOR);
 }
 
 //
@@ -232,7 +245,10 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
   if (min_width < 0.0f)
     min_width = 0.0f;
 
-  cheese_color_t bg = style.bg_color ? style.bg_color : 0xFFFFFFFF;
+  cheese_color_t bg =
+      cheese_style_prop_get_color(&style, table_prop_header_bg,
+                                  style.bg_color ? style.bg_color : 0xFFFFFFFF);
+  b32 table_disabled = cheese_style_get_disabled(cheese, &style);
 
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
@@ -262,7 +278,11 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     resize_col = table_resize_boundary(col_x, count, x, mx, grab);
 
   b32 resizing_press = clicked && over && resize_col >= 0;
-  if (clicked && over) {
+  if (table_disabled) {
+    state->pressed = -1;
+    state->dragging = false;
+    resize_col = -1;
+  } else if (clicked && over) {
     if (resize_col >= 0) {
       state->pressed = resize_col;
       state->dragging = true;
@@ -276,11 +296,12 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     }
   }
 
-  if (state->dragging && widths && state->pressed >= 0 &&
+  if (!table_disabled && state->dragging && widths && state->pressed >= 0 &&
       state->pressed < (i32)count) {
     f32 width = state->press_w + (mx - state->press_x);
     if (width < min_width)
       width = min_width;
+
     widths[state->pressed] = width;
   }
 
@@ -316,14 +337,16 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
 
       cheese_widget_cursor(cheese, &scope, &cell_style, CHEESE_CURSOR_POINTER);
 
-      cell_state = scope.state;
+      cell_state = scope.state | (table_disabled ? CHEESE_STATE_DISABLED : 0);
       cheese_style_apply_state(cheese, &cell_style, cell_state);
 
-      if (cell_state & (CHEESE_STATE_HOVERED | CHEESE_STATE_PRESSED))
+      if (!table_disabled &&
+          (cell_state & (CHEESE_STATE_HOVERED | CHEESE_STATE_PRESSED)))
         cheese_widget_draw_bg(cheese, &scope, &cell_style, cell_style.bg_color,
                               cell_state);
 
-      if (cheese_widget_activated(cheese, &scope) && !resizing_press)
+      if (!table_disabled && !resizing_press &&
+          cheese_widget_activated(cheese, &scope))
         picked = (i32)i;
 
       if (cheese_style_get_selectable(cheese, &cell_style))
@@ -337,35 +360,63 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
                             (cheese_rect_t){(i32)cx, (i32)y, (u32)cw, (u32)h});
     }
 
-    cheese_font_t *cell_font = col && col->font ? col->font : font;
-    cheese_alignment_t cell_align = col && col->align_x ? col->align_x : align;
-    if (cell_font && label && label[0] != '\0') {
-      string_slice label_view = HTILS_STR_SLICE(label);
-      cheese_table_cell(cheese, &cell_style, col_x, count, i, x, y, h,
-                        &label_view, cell_font, cell_style.text_color,
-                        cell_align, CHEESE_ALIGN_CENTER);
+    if (col && col->content) {
+      f32 content_x, content_w;
+      if (cheese_table_cell_rect(cheese, &style, col_x, count, i, x, &content_x,
+                                 &content_w))
+        col->content(cheese, &cell_style, label, content_x, y, content_w, h,
+                     cell_state, col->userdata);
+    } else {
+      cheese_font_t *cell_font = col && col->font ? col->font : font;
+      cheese_alignment_t cell_align =
+          col && col->align_x ? col->align_x : align;
+      if (cell_font && label && label[0] != '\0') {
+        string_slice label_view = HTILS_STR_SLICE(label);
+        cheese_table_cell(cheese, &cell_style, col_x, count, i, x, y, h,
+                          &label_view, cell_font, cell_style.text_color,
+                          cell_align, CHEESE_ALIGN_CENTER);
+      }
     }
 
     if (pressable)
       cheese_widget_draw_focus_ring(cheese, &scope, &cell_style);
   }
 
+  f32 divider_inset =
+      cheese_style_prop_get_f32(&style, table_prop_divider_inset, 4.0f);
+  f32 divider_width =
+      cheese_style_prop_get_f32(&style, table_prop_divider_width, 1.0f);
+  f32 divider_hot_width =
+      cheese_style_prop_get_f32(&style, table_prop_divider_hot_width, 2.0f);
+  if (divider_inset < 0.0f)
+    divider_inset = 0.0f;
+
+  divider_inset = htils_min(divider_inset, h * 0.5f);
+  if (divider_width < 0.0f)
+    divider_width = 0.0f;
+  if (divider_hot_width < 0.0f)
+    divider_hot_width = 0.0f;
+
   if (widths)
     for (u32 i = 1; i < count; i++) {
       f32 sx = x + col_x[i];
-      b32 hot = over && resize_col == (i32)(i - 1);
+      b32 hot = !table_disabled && over && resize_col == (i32)(i - 1);
       cheese_color_t color =
           hot ? (style.text_color ? style.text_color
                                   : cheese_color_rgba(255, 255, 255, 255))
               : cheese_style_prop_get_color(
                     &style, cheese->core_props.border_color,
                     cheese_color_rgba(255, 255, 255, 0x60));
-      cheese_draw_line(cheese, sx, y + 4.0f, sx, y + h - 4.0f,
-                       hot ? 2.0f : 1.0f, color);
+      f32 line_w = hot ? divider_hot_width : divider_width;
+      if (line_w > 0.0f)
+        cheese_draw_line(cheese, sx, y + divider_inset, sx,
+                         y + h - divider_inset, line_w, color);
     }
 
-  if (state->dragging ||
-      (widths && over && table_resize_boundary(col_x, count, x, mx, grab) >= 0))
+  if (!table_disabled &&
+      (state->dragging ||
+       (widths && over &&
+        table_resize_boundary(col_x, count, x, mx, grab) >= 0)))
     cheese_cursor_request(cheese, CHEESE_CURSOR_RESIZE_EW);
   cheese_pop_clip(cheese);
   cheese_draw_border(cheese, &style, x, y, w, h);
@@ -415,4 +466,40 @@ void cheese_table_set_min_width(cheese_t *cheese, cheese_style_t *style,
 
   cheese_table_props(cheese);
   cheese_style_prop_set_f32(cheese, style, table_prop_min_width, width);
+}
+
+void cheese_table_set_divider_inset(cheese_t *cheese, cheese_style_t *style,
+                                    f32 inset) {
+  if (!cheese || !style)
+    return;
+
+  cheese_table_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, table_prop_divider_inset, inset);
+}
+
+void cheese_table_set_divider_width(cheese_t *cheese, cheese_style_t *style,
+                                    f32 width) {
+  if (!cheese || !style)
+    return;
+
+  cheese_table_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, table_prop_divider_width, width);
+}
+
+void cheese_table_set_divider_hot_width(cheese_t *cheese, cheese_style_t *style,
+                                        f32 width) {
+  if (!cheese || !style)
+    return;
+
+  cheese_table_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, table_prop_divider_hot_width, width);
+}
+
+void cheese_table_set_header_bg(cheese_t *cheese, cheese_style_t *style,
+                                cheese_color_t color) {
+  if (!cheese || !style)
+    return;
+
+  cheese_table_props(cheese);
+  cheese_style_prop_set_color(cheese, style, table_prop_header_bg, color);
 }

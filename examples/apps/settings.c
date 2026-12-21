@@ -212,21 +212,19 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
 
   f32 y = 28.0f;
   string_slice heading_text = HTILS_STR_SLICE("Settings");
-  f32 heading_h = cheese_draw_label(cheese, &s->styles.heading, x, y,
-                                    &heading_text, s->font, pal->on_surface);
-  y += heading_h + 4.0f;
+  y += cheese_draw_label(cheese, &s->styles.heading, x, y, &heading_text,
+                         s->font, pal->on_surface) +
+       4.0f;
 
   string_slice caption_text = HTILS_STR_SLICE("Preferences for this window.");
-  f32 caption_h =
-      cheese_draw_label(cheese, &s->styles.caption, x, y, &caption_text,
-                        s->font, pal->on_surface_variant);
-  y += caption_h + 22.0f;
+  y += cheese_draw_label(cheese, &s->styles.caption, x, y, &caption_text,
+                         s->font, pal->on_surface_variant) +
+       22.0f;
 
   string_slice appear_text = HTILS_STR_SLICE("Appearance");
-  f32 section_h =
-      cheese_draw_label(cheese, &s->styles.section, x, y, &appear_text, s->font,
-                        pal->on_surface_variant);
-  y += section_h + 8.0f;
+  y += cheese_draw_label(cheese, &s->styles.section, x, y, &appear_text,
+                         s->font, pal->on_surface_variant) +
+       8.0f;
 
   f32 row_h = density == 1 ? SETTINGS_ROW_COMPACT : SETTINGS_ROW;
   f32 control_x = x + SETTINGS_LABEL;
@@ -255,8 +253,8 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
                         control_x, y + (row_h - 28.0f) * 0.5f, sw, 28.0f,
                         cheese_val_state(s->text_size));
   cheese_pop_style(cheese);
-  cstr *px_text = arena_alloc(cheese->frame_arena, cstr, 16);
-  snprintf(px_text, 16, "%d px",
+  cstr px_text[16];
+  snprintf(px_text, sizeof(px_text), "%d px",
            (i32)(SETTINGS_TEXT_MIN +
                  v * (SETTINGS_TEXT_MAX - SETTINGS_TEXT_MIN) + 0.5f));
 
@@ -267,9 +265,9 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   y += row_h + 8.0f + 14.0f;
 
   string_slice layout_text = HTILS_STR_SLICE("Layout");
-  cheese_draw_label(cheese, &s->styles.section, x, y, &layout_text, s->font,
-                    pal->on_surface_variant);
-  y += section_h + 8.0f;
+  y += cheese_draw_label(cheese, &s->styles.section, x, y, &layout_text,
+                         s->font, pal->on_surface_variant) +
+       8.0f;
 
   settings_row(cheese, s, pal, x, y, col_w, row_h, "Density");
   cheese_push_style(cheese, s->styles.control);

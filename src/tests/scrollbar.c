@@ -12,6 +12,9 @@
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
 
+#include <cheese/style/resolve.h>
+#include <cheese/style/value.h>
+
 #include <cheese/widgets/scrollbar.h>
 
 /***********************************/
@@ -182,6 +185,24 @@ int main(void) {
                        CHEESE_SCROLLBAR_HORIZONTAL);
   cheese_end(&cheese);
   assert(approx(v, 150.0f) && "the horizontal axis maps x");
+
+  cheese_state_set_f32(scroll, 150.0f);
+  cheese.focus_id = id;
+  cheese.edit_id = id;
+  cheese_input_t line_up = {.mouse_x = 500.0f, .mouse_y = 500.0f};
+  line_up.key_event_count = 1;
+  line_up.key_events[0] = (cheese_key_event_t){.key = CHEESE_KEY_UP};
+
+  cheese_begin(&cheese, frame, null, &g_renderer, line_up, 0.016f);
+  cheese_style_t step_style = cheese_style_new();
+  cheese_scrollbar_set_line_step(&cheese, &step_style, 25.0f);
+  cheese_style_class_register(&cheese, "test-line-step", step_style);
+  v = cheese_scrollbar(&cheese, "test-line-step", sem, 0.0f, 0.0f, 10.0f,
+                       100.0f, cheese_val_state(scroll), 100.0f, 400.0f,
+                       CHEESE_SCROLLBAR_VERTICAL);
+  cheese_end(&cheese);
+  assert(approx(v, 125.0f) &&
+         "scrollbar/line_step sets the arrow-key increment");
 
   arena_free(frame);
   return 0;

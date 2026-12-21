@@ -550,6 +550,23 @@ void cheese_style_set_selectable_inherit(cheese_t *cheese,
   cheese_style_prop_remove(cheese, style, cheese->core_props.selectable);
 }
 
+void cheese_style_set_disabled(cheese_t *cheese, cheese_style_t *style,
+                               b32 disabled) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_u32(cheese, style, cheese->core_props.disabled,
+                            disabled ? 1u : 0u);
+}
+
+void cheese_style_set_disabled_inherit(cheese_t *cheese,
+                                       cheese_style_t *style) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_remove(cheese, style, cheese->core_props.disabled);
+}
+
 void cheese_style_set_text_decoration(cheese_t *cheese, cheese_style_t *style,
                                       cheese_text_decoration_t decoration) {
   if (!cheese || !style)
@@ -848,6 +865,14 @@ b32 cheese_style_get_selectable(const cheese_t *cheese,
 
   return cheese_style_prop_get_u32(style, cheese->core_props.selectable, 0) !=
          0;
+}
+
+b32 cheese_style_get_disabled(const cheese_t *cheese,
+                              const cheese_style_t *style) {
+  if (!cheese || !style)
+    return false;
+
+  return cheese_style_prop_get_u32(style, cheese->core_props.disabled, 0) != 0;
 }
 
 f32 cheese_style_get_opacity(const cheese_t *cheese,

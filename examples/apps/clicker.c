@@ -142,15 +142,18 @@ static void clicker_styles_update(cheese_t *cheese, example_clicker_t *c,
  * @param w The box's width.
  * @param color The text color.
  * @param text The label to draw.
+ *
+ * @return The style's line height, for stacking the next row.
  */
-static void clicker_center_text(cheese_t *cheese, example_clicker_t *c,
-                                const cheese_style_t *style, f32 x, f32 y,
-                                f32 w, cheese_color_t color, const cstr *text) {
+static f32 clicker_center_text(cheese_t *cheese, example_clicker_t *c,
+                               const cheese_style_t *style, f32 x, f32 y, f32 w,
+                               cheese_color_t color, const cstr *text) {
   string_slice text_view = HTILS_STR_SLICE(text);
   f32 line_h = cheese_text_line_height(cheese, style, c->font);
 
   cheese_draw_text_box(cheese, style, x, y, w, line_h, &text_view, c->font,
                        color, CHEESE_ALIGN_CENTER, CHEESE_ALIGN_START);
+  return line_h;
 }
 
 //
@@ -262,20 +265,20 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   i32 autos = cheese_state_bind_i32(c->autos);
 
   cstr buf[96];
-  clicker_center_text(cheese, c, &c->styles.heading, x, y, col_w,
-                      pal->on_surface, "Clicker");
-  y += cheese_text_line_height(cheese, &c->styles.heading, c->font) + 10.0f;
+  y += clicker_center_text(cheese, c, &c->styles.heading, x, y, col_w,
+                           pal->on_surface, "Clicker") +
+       10.0f;
 
   snprintf(buf, sizeof(buf), "%d", (i32)score);
-  clicker_center_text(cheese, c, &c->styles.score, x, y, col_w, pal->on_surface,
-                      buf);
-  y += cheese_text_line_height(cheese, &c->styles.score, c->font) + 2.0f;
+  y += clicker_center_text(cheese, c, &c->styles.score, x, y, col_w,
+                           pal->on_surface, buf) +
+       2.0f;
 
   snprintf(buf, sizeof(buf), "%u clicks   %.2f / s", clicks,
            (f32)autos * CLICKER_AUTO_RATE);
-  clicker_center_text(cheese, c, &c->styles.small, x, y, col_w,
-                      pal->on_surface_variant, buf);
-  y += cheese_text_line_height(cheese, &c->styles.small, c->font) + 22.0f;
+  y += clicker_center_text(cheese, c, &c->styles.small, x, y, col_w,
+                           pal->on_surface_variant, buf) +
+       22.0f;
 
   f32 bw = col_w, bh = 64.0f;
   f32 scale = 1.0f - 0.06f * clicker_press(c)->current;

@@ -86,4 +86,23 @@ b32 cheese_button_auto(cheese_t *cheese, const cstr *classes,
                        cheese_semantics_t semantics, cheese_value_t label,
                        cheese_font_t *font);
 
+//
+//
+//
+
+/**
+ * @brief Set the padding @ref cheese_button_auto adds when the style has none.
+ * @details Stored as the widget-owned inherited properties
+ * `"button/auto/pad_x"` and `"button/auto/pad_y"` (F32, total padding across
+ * both sides). They apply only when the resolve pads are unset; an explicit
+ * style padding still wins. Negative values clamp to zero.
+ *
+ * @param cheese The cheese context (for the arena and prop ids).
+ * @param style The style to write.
+ * @param pad_x Total horizontal padding in logical pixels.
+ * @param pad_y Total vertical padding in logical pixels.
+ */
+void cheese_button_set_auto_padding(cheese_t *cheese, cheese_style_t *style,
+                                    f32 pad_x, f32 pad_y);
+
 #endif // !CHEESE_WIDGETS_BUTTON_H

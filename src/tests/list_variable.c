@@ -41,16 +41,15 @@ static void stub_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
 //
 //
 
-static void item(cheese_t *cheese, i32 index, cheese_rect_t row, b32 hovered,
-                 void *userdata) {
+static void item(cheese_t *cheese, cheese_list_row_t *row, void *userdata) {
   (void)cheese;
-  (void)hovered;
   (void)userdata;
+  i32 index = row->index;
   if (g_calls == 0)
     g_first = index;
   g_last = index;
   if (index >= 0 && index < ROW_MAX)
-    g_h[index] = (f32)row.h;
+    g_h[index] = (f32)row->rect.h;
   g_calls++;
 }
 

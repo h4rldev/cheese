@@ -70,6 +70,20 @@ static b32 release(cheese_t *cheese, arena_t *arena, f32 x, f32 y) {
   return rows(cheese, arena);
 }
 
+static b32 variable_rows(cheese_t *cheese, arena_t *arena,
+                         cheese_drag_reorder_t *state, const f32 *offsets,
+                         i32 first, i32 count, f32 scroll) {
+  cheese_begin(cheese, arena, null, &g_renderer, g_input, 0.016f);
+  cheese_drag_reorder_set_offsets(state, count, offsets);
+  for (i32 i = first; i < count; i++)
+    cheese_drag_reorder_row(cheese, state, i, count, ROW_X,
+                            ROW_Y + offsets[i] - scroll, ROW_W,
+                            offsets[i + 1] - offsets[i]);
+  b32 moved = cheese_drag_reorder_frame(cheese, state, THRESHOLD);
+  cheese_end(cheese);
+  return moved;
+}
+
 int main(void) {
   arena_t *arena = arena_new(MiB(16), MiB(1));
   cheese_t cheese = cheese_default(arena);
@@ -160,6 +174,56 @@ int main(void) {
       (cheese_input_t){.mouse_x = 50.0f, .mouse_y = 130.0f, .mouse_buttons = 0};
   assert(step(&cheese, arena, 2, 3, 60.0f));
   assert(g_drag.move_from == 2 && g_drag.move_to == ROWS - 1);
+
+  cheese_drag_reorder_t var = {0};
+  const f32 offsets[5] = {0.0f, 10.0f, 30.0f, 90.0f, 100.0f};
+  cheese_drag_reorder_set_offsets(null, 4, offsets);
+  g_input = (cheese_input_t){
+      .mouse_x = 50.0f, .mouse_y = 105.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  assert(!variable_rows(&cheese, arena, &var, offsets, 0, 4, 0.0f));
+  assert(var.down && var.source == 0 && var.row_h == 10.0f &&
+         "variable row press records the real row rect");
+  g_input = (cheese_input_t){
+      .mouse_x = 50.0f, .mouse_y = 170.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  assert(!variable_rows(&cheese, arena, &var, offsets, 0, 4, 0.0f));
+  assert(var.dragging && var.ghost_h == 10.0f &&
+         "the variable ghost keeps the source row height");
+  assert(var.target == 3 && var.gap_y == 190.0f &&
+         "uneven rows resolve the nearest insertion gap and gap line");
+  g_input =
+      (cheese_input_t){.mouse_x = 50.0f, .mouse_y = 170.0f, .mouse_buttons = 0};
+  assert(variable_rows(&cheese, arena, &var, offsets, 0, 4, 0.0f));
+  assert(var.move_from == 0 && var.move_to == 2 &&
+         "variable-row drops share the post-removal destination rule");
+
+  g_input = (cheese_input_t){
+      .mouse_x = 50.0f, .mouse_y = 150.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  assert(!variable_rows(&cheese, arena, &var, offsets, 0, 4, 0.0f));
+  assert(var.source == 2 && var.row_h == 60.0f);
+  g_input = (cheese_input_t){
+      .mouse_x = 50.0f, .mouse_y = 0.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  assert(!variable_rows(&cheese, arena, &var, offsets, 0, 4, 0.0f));
+  assert(var.target == 0 && var.gap_y == 100.0f &&
+         "a tall row dragged above the list clamps to gap zero");
+  g_input =
+      (cheese_input_t){.mouse_x = 50.0f, .mouse_y = 0.0f, .mouse_buttons = 0};
+  assert(variable_rows(&cheese, arena, &var, offsets, 0, 4, 0.0f));
+  assert(var.move_from == 2 && var.move_to == 0);
+
+  g_input = (cheese_input_t){
+      .mouse_x = 50.0f, .mouse_y = 125.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  assert(!variable_rows(&cheese, arena, &var, offsets, 2, 4, 70.0f));
+  assert(var.down && var.source == 3 && var.base_index == 2 &&
+         "a scrolled variable list records its first visible row");
+  g_input = (cheese_input_t){
+      .mouse_x = 50.0f, .mouse_y = 10.0f, .mouse_buttons = CHEESE_MOUSE_LEFT};
+  assert(!variable_rows(&cheese, arena, &var, offsets, 2, 4, 70.0f));
+  assert(var.target == 0 && var.gap_y == 30.0f &&
+         "variable gap maths follow the first drawn row's offsets");
+  g_input =
+      (cheese_input_t){.mouse_x = 50.0f, .mouse_y = 10.0f, .mouse_buttons = 0};
+  assert(variable_rows(&cheese, arena, &var, offsets, 2, 4, 70.0f));
+  assert(var.move_from == 3 && var.move_to == 0);
 
   g_input = (cheese_input_t){.mouse_x = 50.0f, .mouse_y = 50.0f};
   cheese_begin(&cheese, arena, null, &g_renderer, g_input, 0.016f);

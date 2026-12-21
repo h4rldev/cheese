@@ -756,13 +756,10 @@ static void player_draw_lyrics(cheese_t *cheese, example_player_t *p,
                                const cheese_theme_t *pal, f32 x, f32 y, f32 w,
                                u32 track, f64 pos) {
   const player_song_t *song = &player_songs[track];
-
-  f32 text_h = cheese_text_line_height(cheese, &p->styles.body, p->font);
   if (!song->lyrics || song->lyric_count == 0) {
     string_slice empty = HTILS_STR_SLICE("No lyrics for this track.");
-    cheese_draw_text_box(cheese, &p->styles.body, x, y, w, text_h, &empty,
-                         p->font, pal->on_surface_variant, CHEESE_ALIGN_START,
-                         CHEESE_ALIGN_START);
+    cheese_draw_label(cheese, &p->styles.body, x, y, &empty, p->font,
+                      pal->on_surface_variant);
     return;
   }
 
@@ -955,24 +952,26 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
  * source row skips its fill so the ghost gap reads as the row's absence.
  *
  * @param cheese The frame's cheese context.
- * @param index The row index in the queue.
- * @param row The row's screen rect.
- * @param hovered True while the pointer is over the row.
+ * @param row The list row context.
  * @param userdata The `example_player_t`.
  */
-static void player_queue_row(cheese_t *cheese, i32 index, cheese_rect_t row,
-                             b32 hovered, void *userdata) {
+static void player_queue_row(cheese_t *cheese, cheese_list_row_t *row,
+                             void *userdata) {
   example_player_t *p = (example_player_t *)userdata;
+  i32 index = row->index;
   if (index < 0 || (u32)index >= p->queue_count)
     return;
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   u32 track = p->queue[index];
   b32 current = cheese_state_bind_u32(p->track) == track;
-  f32 x = (f32)row.x;
-  f32 y = (f32)row.y;
-  f32 w = (f32)row.w;
-  f32 h = (f32)row.h;
+  b32 hovered = row->widget->hovered;
+  cheese_rect_t rect = row->rect;
+  row->name = player_songs[track].title;
+  f32 x = (f32)rect.x;
+  f32 y = (f32)rect.y;
+  f32 w = (f32)rect.w;
+  f32 h = (f32)rect.h;
 
   cheese_drag_reorder_row(cheese, &p->reorder, index, (i32)p->queue_count, x, y,
                           w, h);

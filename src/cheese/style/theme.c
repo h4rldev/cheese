@@ -357,22 +357,32 @@ static void cheese_theme_build_rule(cheese_t *cheese, cheese_style_t *style,
  * @brief Whether a style carries one of the callback properties.
  * @details `bg/paint` only counts as a callback when its kind is
  * @c CHEESE_PAINT_CUSTOM; solid and gradient paints are data and allowed. The
- * other three pointer properties are callbacks by definition.
+ * four core pointer properties and the widget mark painters are callbacks by
+ * definition.
  *
  * @param cheese The cheese context (for the core property ids).
  * @param style The style to inspect.
+ * @param checkbox_check The interned `"checkbox/check"` property id.
+ * @param radio_dot The interned `"radio/dot"` property id.
+ * @param dropdown_chevron The interned `"dropdown/chevron"` property id.
+ * @param tabs_indicator_painter The interned `"tabs/indicator/painter"` id.
  *
  * @return True when a callback property is present.
  */
 static b32 cheese_theme_rule_has_callback(const cheese_t *cheese,
-                                          const cheese_style_t *style) {
+                                          const cheese_style_t *style,
+                                          u32 checkbox_check, u32 radio_dot,
+                                          u32 dropdown_chevron,
+                                          u32 tabs_indicator_painter) {
   for (u32 i = 0; i < style->prop_count; i++) {
     const cheese_prop_t *prop = &style->props[i];
     const u32 id = prop->id;
 
     if (id && (id == cheese->core_props.border_painter ||
                id == cheese->core_props.text_glyph ||
-               id == cheese->core_props.draw_filter))
+               id == cheese->core_props.draw_filter || id == checkbox_check ||
+               id == radio_dot || id == dropdown_chevron ||
+               id == tabs_indicator_painter))
       return true;
 
     if (id && id == cheese->core_props.bg_paint &&
@@ -503,10 +513,21 @@ void cheese_theme_apply_rules(cheese_t *cheese,
     return;
   }
 
+  u32 checkbox_check = cheese_style_prop_register(
+      cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_PTR);
+  u32 radio_dot = cheese_style_prop_register(cheese, CHEESE_PROP_RADIO_DOT,
+                                             CHEESE_PROP_PTR);
+  u32 dropdown_chevron = cheese_style_prop_register(
+      cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_PTR);
+  u32 tabs_indicator_painter = cheese_style_prop_register(
+      cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_PTR);
+
   for (u32 i = 0; i < count; i++) {
     const cheese_theme_rule_t *rule = &rules[i];
 
-    if (cheese_theme_rule_has_callback(cheese, &rule->style)) {
+    if (cheese_theme_rule_has_callback(cheese, &rule->style, checkbox_check,
+                                       radio_dot, dropdown_chevron,
+                                       tabs_indicator_painter)) {
       cheese_log_error("cheese_theme_apply_rules: rule %u sets a callback "
                        "property; a theme carries values, not behaviour",
                        i);

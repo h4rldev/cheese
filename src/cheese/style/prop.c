@@ -109,6 +109,8 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese_style_prop_register(cheese, CHEESE_PROP_CURSOR, CHEESE_PROP_I32);
   cheese->core_props.selectable = cheese_style_prop_register(
       cheese, CHEESE_PROP_SELECTABLE, CHEESE_PROP_U32);
+  cheese->core_props.disabled =
+      cheese_style_prop_register(cheese, CHEESE_PROP_DISABLED, CHEESE_PROP_U32);
 
   cheese->core_props.state_hover_alpha = cheese_style_prop_register(
       cheese, CHEESE_PROP_STATE_HOVER_ALPHA, CHEESE_PROP_F32);
@@ -231,6 +233,19 @@ void cheese_style_prop_set_border_painter(cheese_t *cheese,
                         (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
 }
 
+void cheese_style_prop_set_mark(cheese_t *cheese, cheese_style_t *style,
+                                u32 prop, cheese_mark_painter_t painter) {
+  if (!cheese || !style || prop == 0 || !cheese->frame_arena)
+    return;
+
+  cheese_mark_painter_t *copy =
+      arena_alloc(cheese->frame_arena, cheese_mark_painter_t, 1);
+  *copy = painter;
+
+  cheese_style_prop_set(cheese, style, prop,
+                        (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = copy});
+}
+
 b32 cheese_style_prop_get(const cheese_style_t *style, u32 prop,
                           cheese_prop_t *out) {
   if (!style || prop == 0)
@@ -334,6 +349,17 @@ cheese_paint_t cheese_style_prop_get_paint(const cheese_style_t *style,
   if (cheese_style_prop_get(style, prop, &value) &&
       value.kind == CHEESE_PROP_PTR)
     return *(cheese_paint_t *)value.ptr;
+
+  return fallback;
+}
+
+cheese_mark_painter_t
+cheese_style_prop_get_mark(const cheese_style_t *style, u32 prop,
+                           cheese_mark_painter_t fallback) {
+  cheese_prop_t value;
+  if (cheese_style_prop_get(style, prop, &value) &&
+      value.kind == CHEESE_PROP_PTR)
+    return *(cheese_mark_painter_t *)value.ptr;
 
   return fallback;
 }

@@ -22,9 +22,16 @@
 #define CHEESE_CLASS_CHECKBOX "checkbox"
 #define CHEESE_CLASS_RADIO "radio"
 #define CHEESE_CLASS_SLIDER "slider"
+#define CHEESE_CLASS_SLIDER_THUMB "slider/thumb"
 #define CHEESE_CLASS_SCROLLBAR "scrollbar"
+#define CHEESE_CLASS_SCROLLBAR_TRACK "scrollbar/track"
+#define CHEESE_CLASS_SCROLLBAR_THUMB "scrollbar/thumb"
 #define CHEESE_CLASS_PROGRESS "progress"
+#define CHEESE_CLASS_PROGRESS_TRACK "progress/track"
+#define CHEESE_CLASS_PROGRESS_FILL "progress/fill"
 #define CHEESE_CLASS_TEXT_INPUT "text-input"
+#define CHEESE_CLASS_TEXT_CARET "text/caret"
+#define CHEESE_CLASS_TEXT_PREEDIT "text/preedit"
 #define CHEESE_CLASS_DROPDOWN "dropdown"
 #define CHEESE_CLASS_TABS "tabs"
 #define CHEESE_CLASS_LIST "list"
@@ -472,6 +479,37 @@ void cheese_style_set_selectable(cheese_t *cheese, cheese_style_t *style,
  */
 void cheese_style_set_selectable_inherit(cheese_t *cheese,
                                          cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Mark the style's widget as disabled.
+ * @details Stored as the inherited core property `"disabled"`. Interactive
+ * widgets read it through the widget seam: they ignore clicks, key activation
+ * and pointer capture, skip the pointer cursor and focus ring, and draw with
+ * `CHEESE_STATE_DISABLED`. Pass False to re-enable.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param disabled Whether the widget is disabled.
+ */
+void cheese_style_set_disabled(cheese_t *cheese, cheese_style_t *style,
+                               b32 disabled);
+
+//
+//
+//
+
+/**
+ * @brief Inherit the disabled state from the style stack.
+ * @details Removes the `"disabled"` property from @p style.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ */
+void cheese_style_set_disabled_inherit(cheese_t *cheese, cheese_style_t *style);
 
 //
 //
@@ -1038,6 +1076,21 @@ i32 cheese_style_get_cursor(const cheese_t *cheese,
  */
 b32 cheese_style_get_selectable(const cheese_t *cheese,
                                 const cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Whether the style marks its widget disabled (off by default).
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The resolved style.
+ *
+ * @return True when `"disabled"` is set and non-zero.
+ */
+b32 cheese_style_get_disabled(const cheese_t *cheese,
+                              const cheese_style_t *style);
 
 //
 //

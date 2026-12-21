@@ -31,6 +31,12 @@
 static void stub(void *userdata) { (void)userdata; }
 static b32 g_caret_seen;
 static f32 g_caret_x, g_caret_y, g_caret_w, g_caret_h;
+static b32 g_caret_paint_seen;
+static b32 g_preedit_paint_seen;
+static f32 g_preedit_h[8];
+static u32 g_preedit_n;
+static b32 g_auto_seen;
+static f32 g_auto_w, g_auto_h;
 
 //
 //
@@ -47,6 +53,21 @@ static void stub_rect(void *userdata, cheese_corners_t radius, f32 x, f32 y,
     g_caret_y = y;
     g_caret_w = w;
     g_caret_h = h;
+  }
+
+  if (color == 0xFFABCDEF)
+    g_caret_paint_seen = true;
+
+  if (color == 0xFF123456) {
+    g_preedit_paint_seen = true;
+    if (g_preedit_n < 8)
+      g_preedit_h[g_preedit_n++] = h;
+  }
+
+  if (color == 0xFF778899) {
+    g_auto_seen = true;
+    g_auto_w = w;
+    g_auto_h = h;
   }
 
   (void)x;
@@ -222,6 +243,19 @@ int main(void) {
   cheese_end(&cheese);
   assert(hw.scroll_x > 0.0f && "a horizontal wheel notch scrolls the field");
 
+  cheese_text_input_t step_state = {0};
+  cheese_style_t step_style = cheese_style_new();
+  cheese_text_set_scroll_step(&cheese, &step_style, 5.0f);
+  cheese_begin(&cheese, frame, font, &g_renderer, h_wheel, 0.016f);
+  cheese_push_style(&cheese, step_style);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
+                    cheese_val_state(hwtext), &step_state, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(step_state.scroll_x == 5.0f &&
+         "the scroll step prop sets the horizontal wheel distance");
+
   f32 wheel_x = hw.scroll_x;
   cheese_begin(&cheese, frame, font, &g_renderer, h_inside, 0.016f);
   cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 120.0f, 40.0f,
@@ -325,6 +359,90 @@ int main(void) {
   cheese_end(&cheese);
   assert(g_caret_seen && fabsf(g_caret_x - (17.0f + caret_text_w)) < 0.01f &&
          "the bar caret leaves a 1px gap after the preceding glyph");
+
+  cheese_style_t geo_style = cheese_style_new();
+  cheese_text_set_caret_color(&cheese, &geo_style, 0xFF010203);
+  cheese_text_set_caret_width(&cheese, &geo_style, 2.0f);
+  cheese_text_set_caret_blink(&cheese, &geo_style, 0.0f);
+  cheese_text_set_caret_inset(&cheese, &geo_style, 3.0f);
+  cheese_text_set_caret_gap(&cheese, &geo_style, 2.0f);
+  g_caret_seen = false;
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_push_style(&cheese, geo_style);
+  cheese_text_input(&cheese, null, sem, 10.0f, 20.0f, 200.0f, 40.0f,
+                    cheese_val_state(caret_text), &caret_end,
+                    cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(g_caret_seen && fabsf(g_caret_x - (18.0f + caret_text_w)) < 0.01f &&
+         fabsf(g_caret_y - 27.0f) < 0.01f &&
+         fabsf(g_caret_h - (caret_lh - 6.0f)) < 0.01f &&
+         "caret inset and gap props move the bar caret");
+
+  cheese_style_t paint_style = cheese_style_new();
+  cheese_style_set_paint(&cheese, &paint_style, cheese_paint_solid(0xFFABCDEF));
+  g_caret_paint_seen = false;
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_style_class_register(&cheese, CHEESE_CLASS_TEXT_CARET, paint_style);
+  cheese_push_style(&cheese, geo_style);
+  cheese_text_input(&cheese, null, sem, 10.0f, 20.0f, 200.0f, 40.0f,
+                    cheese_val_state(caret_text), &caret_end,
+                    cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(g_caret_paint_seen && "the text/caret class paints through bg/paint");
+
+  cheese_state_t *empty_text = cheese_state_str(cheese.store, "empty", "");
+  cheese_text_input_t empty_state = {0};
+  cheese_style_t block_style = cheese_style_new();
+  cheese_text_set_caret_color(&cheese, &block_style, 0xFF010203);
+  cheese_text_set_caret_style(&cheese, &block_style, CHEESE_TEXT_CARET_BLOCK);
+  cheese_text_set_caret_blink(&cheese, &block_style, 0.0f);
+  cheese_text_set_caret_fallback_width(&cheese, &block_style, 12.0f);
+  g_caret_seen = false;
+  cheese_begin(&cheese, frame, font, &g_renderer, away, 0.016f);
+  cheese_push_style(&cheese, block_style);
+  cheese_text_input(&cheese, null, sem, 10.0f, 20.0f, 200.0f, 40.0f,
+                    cheese_val_state(empty_text), &empty_state,
+                    cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(g_caret_seen && g_caret_w == 12.0f &&
+         "a block caret uses the fallback width prop on an empty line");
+
+  cheese_style_t preedit_style = cheese_style_new();
+  cheese_style_set_paint(&cheese, &preedit_style,
+                         cheese_paint_solid(0xFF123456));
+  cheese_text_set_preedit_underline(&cheese, &preedit_style, 4.0f);
+  cheese_text_set_preedit_active_scale(&cheese, &preedit_style, 2.0f);
+  cheese_state_t *ptext = cheese_state_str(cheese.store, "pt", "hi");
+  cheese_text_input_t pstate = {0};
+  cheese_input_t preedit_in = {0};
+  preedit_in.preedit = "ka";
+  preedit_in.preedit_len = 2;
+  preedit_in.preedit_cursor_end = 1;
+  g_preedit_n = 0;
+  cheese_begin(&cheese, frame, font, &g_renderer, preedit_in, 0.016f);
+  cheese_style_class_register(&cheese, CHEESE_CLASS_TEXT_PREEDIT,
+                              preedit_style);
+  cheese_push_style(&cheese, bar_style);
+  cheese_text_input(&cheese, null, sem, 10.0f, 20.0f, 200.0f, 40.0f,
+                    cheese_val_state(ptext), &pstate, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(g_preedit_paint_seen &&
+         "the text/preedit class paints through bg/paint");
+  b32 had8 = false, had4 = false;
+  for (u32 i = 0; i < g_preedit_n; i++) {
+    if (fabsf(g_preedit_h[i] - 8.0f) < 0.01f)
+      had8 = true;
+    if (fabsf(g_preedit_h[i] - 4.0f) < 0.01f)
+      had4 = true;
+  }
+
+  assert(had8 && had4 &&
+         "preedit underline props set the normal and active thickness");
 
   cheese_state_t *wtext = cheese_state_str(cheese.store, "w", "hello world");
   cheese_text_input_t wstate = {0};
@@ -457,6 +575,39 @@ int main(void) {
   cheese_end(&cheese);
   assert(strcmp(g_text, "******") == 0 &&
          "a masked field draws one star per codepoint");
+
+  cheese_style_t mask_style = cheese_style_new();
+  cheese_text_set_mask_char(&cheese, &mask_style, '#');
+  g_text_len = 0;
+  g_text[0] = '\0';
+  cheese_begin(&cheese, frame, font, &g_renderer, cidle, 0.016f);
+  cheese_push_style(&cheese, mask_style);
+  cheese_text_input(&cheese, null, sem, 0.0f, 0.0f, 200.0f, 24.0f,
+                    cheese_val_state(masktext), &mstate, cheese_val_f32(0.0f),
+                    CHEESE_TEXT_INPUT_LINE, font);
+  cheese_pop_style(&cheese);
+  cheese_end(&cheese);
+  assert(strcmp(g_text, "######") == 0 &&
+         "the mask character prop replaces the star");
+
+  cheese_style_t auto_style = cheese_style_new();
+  cheese_style_set_bg_color(&auto_style, 0xFF778899);
+  cheese_style_set_padding_uniform(&auto_style, 2.0f);
+  cheese_text_set_auto_lines(&cheese, &auto_style, 6.0f);
+  cheese_text_set_auto_min_width(&cheese, &auto_style, 123.0f);
+  cheese_state_t *auto_text = cheese_state_str(cheese.store, "auto", "");
+  cheese_text_input_t auto_state = {0};
+  g_auto_seen = false;
+  cheese_begin(&cheese, frame, font, &g_renderer, cidle, 0.016f);
+  cheese_style_class_register(&cheese, "test-auto", auto_style);
+  cheese_text_input_auto(
+      &cheese, "test-auto", (cheese_semantics_t){.key = "auto"},
+      cheese_val_state(auto_text), &auto_state, cheese_val_f32(0.0f),
+      CHEESE_TEXT_INPUT_MULTILINE, font);
+  cheese_end(&cheese);
+  assert(g_auto_seen && g_auto_w == 123.0f &&
+         g_auto_h > font->active_variant->line_height * 5.0f &&
+         "auto sizing uses the lines and min width props");
 
   cheese_font_destroy(&g_renderer, font);
   cheese_font_system_destroy();

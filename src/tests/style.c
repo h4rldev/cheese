@@ -267,6 +267,20 @@ int main(void) {
   assert(!cheese_style_get_selectable(&cheese, &selectable_style) &&
          "an inherited selectable is absent");
 
+  cheese_style_t disabled_style = cheese_style_new();
+  assert(!cheese_style_get_disabled(&cheese, &disabled_style));
+  cheese_style_set_disabled(&cheese, &disabled_style, true);
+  assert(cheese_style_get_disabled(&cheese, &disabled_style));
+  cheese_push_style(&cheese, disabled_style);
+  cheese_style_t disabled_resolved;
+  cheese_style_resolve(&cheese, &disabled_resolved, null);
+  assert(cheese_style_get_disabled(&cheese, &disabled_resolved) &&
+         "a disabled property inherits through resolve");
+  cheese_pop_style(&cheese);
+  cheese_style_set_disabled_inherit(&cheese, &disabled_style);
+  assert(!cheese_style_get_disabled(&cheese, &disabled_style) &&
+         "an inherited disabled is absent");
+
   cheese_style_t alpha_scope = cheese_style_new();
   cheese_style_set_state_alpha(&cheese, &alpha_scope, CHEESE_STATE_HOVERED,
                                0.25f);

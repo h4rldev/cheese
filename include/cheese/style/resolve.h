@@ -39,8 +39,8 @@ void cheese_pop_scope(cheese_t *cheese);
 /**
  * @brief Push a style as the innermost scope.
  * @details Merges @p style onto the current scope, so its set fields win for
- * every widget drawn until the matching @ref cheese_pop_style; unset fields keep
- * inheriting from the scopes below.
+ * every widget drawn until the matching @ref cheese_pop_style; unset fields
+ * keep inheriting from the scopes below.
  *
  * @param cheese The cheese instance.
  * @param style The style to merge onto the current scope.
@@ -87,6 +87,27 @@ void cheese_style_class_register(cheese_t *cheese, const cstr *name,
  */
 void cheese_style_apply_classes(cheese_t *cheese, cheese_style_t *style,
                                 const cstr *classes);
+
+//
+//
+//
+
+/**
+ * @brief Apply one registered class to a style, silently skipping a missing
+ * name.
+ * @details Unlike @ref cheese_style_apply_classes, an unregistered @p name is
+ * not logged; use this for a widget-owned part class such as `slider/thumb`
+ * that a consumer may never register. A registered class overrides @p style
+ * field by field and by property presence.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to modify in place.
+ * @param name The class name to look up.
+ *
+ * @return True when the class was found and applied, False otherwise.
+ */
+b32 cheese_style_apply_class(cheese_t *cheese, cheese_style_t *style,
+                             const cstr *name);
 
 //
 //

@@ -197,4 +197,38 @@ void cheese_toggle_set_gap(cheese_t *cheese, cheese_style_t *style, f32 gap);
 void cheese_toggle_set_indicator_scale(cheese_t *cheese, cheese_style_t *style,
                                        f32 scale);
 
+//
+//
+//
+
+/**
+ * @brief Set the checkbox check mark painter.
+ * @details Sets the widget-owned `"checkbox/check"` property on @p style. The
+ * callback receives the indicator box and resolved ink color; returning false
+ * keeps the built-in check glyph. A null @p painter.draw clears the property.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param painter The mark callback and its userdata.
+ */
+void cheese_checkbox_set_check(cheese_t *cheese, cheese_style_t *style,
+                               cheese_mark_painter_t painter);
+
+//
+//
+//
+
+/**
+ * @brief Set the radio dot painter.
+ * @details Sets the widget-owned `"radio/dot"` property on @p style. The
+ * callback receives the inner dot rect and resolved ink color; returning false
+ * keeps the built-in dot. A null @p painter.draw clears the property.
+ *
+ * @param cheese The cheese context.
+ * @param style The style to write.
+ * @param painter The mark callback and its userdata.
+ */
+void cheese_radio_set_dot(cheese_t *cheese, cheese_style_t *style,
+                          cheese_mark_painter_t painter);
+
 #endif // !CHEESE_WIDGETS_TOGGLE_H

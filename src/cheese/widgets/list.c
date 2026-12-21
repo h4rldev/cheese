@@ -29,6 +29,25 @@
 
 /***********************************/
 
+static u32 list_prop_wheel_step;
+
+/**
+ * @brief Register the list's widget-owned style props once.
+ *
+ * @param cheese The cheese context.
+ */
+static void cheese_list_props(cheese_t *cheese) {
+  if (list_prop_wheel_step)
+    return;
+
+  list_prop_wheel_step =
+      cheese_style_prop_register(cheese, "list/wheel_step", CHEESE_PROP_F32);
+}
+
+//
+//
+//
+
 /**
  * @brief Finds the first row that can intersect a viewport at @p scroll.
  *
@@ -94,6 +113,8 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
   if (offsets ? count == 0 : row_height <= 0.0f)
     return -1;
 
+  cheese_list_props(cheese);
+
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_LIST, classes, null);
   f32 alpha = cheese_style_get_opacity(cheese, &style);
@@ -113,7 +134,9 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
       mouse_x >= x && mouse_x <= x + w && mouse_y >= y && mouse_y <= y + h;
 
   if (over) {
-    f32 step = offsets ? h * 0.25f : htils_max(row_height * 3.0f, h * 0.25f);
+    f32 step = cheese_style_prop_get_f32(&style, list_prop_wheel_step, -1.0f);
+    if (step < 0.0f)
+      step = offsets ? h * 0.25f : htils_max(row_height * 3.0f, h * 0.25f);
     cheese_scroll_wheel(cheese, cheese_val_f32(0.0f), scroll_y, 0.0f,
                         max_scroll, step);
     scroll = cheese_scroll_offset(scroll_y, max_scroll);
@@ -175,23 +198,34 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
     cheese_widget_begin(cheese, row_sem, CHEESE_ROLE_LIST_ITEM, x, ry, w, rh,
                         &row_widget);
 
-    cheese_rect_t row = {(i32)x, (i32)ry, (u32)w, (u32)rh};
+    cheese_list_row_t row_view = {
+        .index = i,
+        .rect = {(i32)x, (i32)ry, (u32)w, (u32)rh},
+        .name = semantics.name,
+        .widget = &row_widget,
+    };
+
     if (draw_item)
-      draw_item(cheese, i, row, row_widget.hovered, userdata);
+      draw_item(cheese, &row_view, userdata);
 
     if (row_widget.focused) {
+      cheese_style_t row_style;
+      cheese_widget_style(cheese, &row_widget, CHEESE_ROLE_LIST_ITEM, classes,
+                          0, &row_style);
       f32 off = cheese_style_prop_get_f32(
-          &style, cheese->core_props.focus_ring_offset, 0.0f);
+          &row_style, cheese->core_props.focus_ring_offset, 0.0f);
       f32 ring_w = cheese_style_prop_get_f32(
-          &style, cheese->core_props.focus_ring_width, 0.0f);
+          &row_style, cheese->core_props.focus_ring_width, 0.0f);
       f32 inset = (off > 0.0f ? off : 0.0f) + (ring_w > 0.0f ? ring_w : 0.0f);
       if (inset * 2.0f < w && inset * 2.0f < rh)
-        cheese_draw_focus_ring(cheese, &style, x + inset, ry + inset,
+        cheese_draw_focus_ring(cheese, &row_style, x + inset, ry + inset,
                                w - inset * 2.0f, rh - inset * 2.0f);
     }
 
-    cheese_widget_emit(cheese, row_sem, CHEESE_ROLE_LIST_ITEM, semantics.name,
-                       null, 0, &row_widget);
+    row_sem.name = row_view.name;
+    cheese_widget_emit(cheese, row_sem, CHEESE_ROLE_LIST_ITEM,
+                       row_view.name ? row_view.name : semantics.name, null, 0,
+                       &row_widget);
 
     if (cheese_widget_activated(cheese, &row_widget))
       result = i;
@@ -263,4 +297,14 @@ i32 cheese_list_variable_auto(cheese_t *cheese, const cstr *classes,
 
   return list_impl(cheese, classes, semantics, x, y, w, h, scroll_y, count,
                    0.0f, offsets, draw_item, userdata);
+}
+
+void cheese_list_set_wheel_step(cheese_t *cheese, cheese_style_t *style,
+                                f32 step) {
+  if (!cheese || !style)
+    return;
+
+  cheese_list_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, list_prop_wheel_step,
+                            step < 0.0f ? 0.0f : step);
 }

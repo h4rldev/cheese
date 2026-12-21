@@ -223,14 +223,13 @@ static void files_row_skin(cheese_t *cheese, example_files_t *f,
  * @brief Draw one file row: name, size and modified columns.
  *
  * @param cheese The frame's cheese context.
- * @param index The visible row index.
- * @param row The row's screen rect.
- * @param hovered True while the pointer is over the row.
+ * @param row The list row context.
  * @param userdata The example_files_t.
  */
-static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
-                      b32 hovered, void *userdata) {
+static void files_row(cheese_t *cheese, cheese_list_row_t *row,
+                      void *userdata) {
   example_files_t *f = (example_files_t *)userdata;
+  i32 index = row->index;
   if (index < 0 || (u32)index >= f->vis_count)
     return;
 
@@ -238,7 +237,14 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   example_file_t *file = &f->files[file_index];
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   b32 selected = file_index == cheese_state_get_i32(f->selected);
-  f32 x = (f32)row.x, y = (f32)row.y, w = (f32)row.w, h = (f32)row.h;
+  b32 hovered = row->widget->hovered;
+  cheese_rect_t rect = row->rect;
+  const cstr *file_name = cheese_state_get_str(file->name);
+  if (!file_name)
+    file_name = "";
+  if (*file_name)
+    row->name = file_name;
+  f32 x = (f32)rect.x, y = (f32)rect.y, w = (f32)rect.w, h = (f32)rect.h;
 
   files_row_skin(cheese, f, pal, x, y, w, h, selected, hovered);
 
@@ -258,7 +264,7 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
     cheese_pop_style(cheese);
   } else {
     cheese_push_clip(cheese, x, y, size_x - x - 8.0f, h);
-    string_slice name_view = HTILS_STR_SLICE(cheese_state_get_str(file->name));
+    string_slice name_view = HTILS_STR_SLICE(file_name);
     cheese_draw_text_box(cheese, &f->styles.file_name, x + 10.0f, y,
                          size_x - x - 18.0f, h, &name_view, f->font,
                          selected ? pal->on_primary_container : pal->on_surface,
@@ -288,21 +294,24 @@ static void files_row(cheese_t *cheese, i32 index, cheese_rect_t row,
  * @brief Draw one sidebar row: the section header or a folder and its count.
  *
  * @param cheese The frame's cheese context.
- * @param index The row index: 0 is the section header, else 1 + folder.
- * @param row The row's screen rect.
- * @param hovered True while the pointer is over the row.
+ * @param row The list row context: index 0 is the section header, else
+ * 1 + folder.
  * @param userdata The example_files_t.
  */
-static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
-                             b32 hovered, void *userdata) {
+static void files_folder_row(cheese_t *cheese, cheese_list_row_t *row,
+                             void *userdata) {
   example_files_t *f = (example_files_t *)userdata;
+  i32 index = row->index;
   if (index < 0 || index > FILES_FOLDERS)
     return;
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
-  f32 x = (f32)row.x, y = (f32)row.y, w = (f32)row.w, h = (f32)row.h;
+  b32 hovered = row->widget->hovered;
+  cheese_rect_t rect = row->rect;
+  f32 x = (f32)rect.x, y = (f32)rect.y, w = (f32)rect.w, h = (f32)rect.h;
 
   if (index == 0) {
+    row->name = "LOCAL";
     cheese_push_clip(cheese, x, y, w, h);
     string_slice local = HTILS_STR_SLICE("LOCAL");
     cheese_draw_text_box(cheese, &f->styles.section, x + 10.0f, y, w - 10.0f,
@@ -313,6 +322,7 @@ static void files_folder_row(cheese_t *cheese, i32 index, cheese_rect_t row,
   }
 
   i32 folder_index = index - 1;
+  row->name = files_folder_names[folder_index];
   b32 selected = folder_index == cheese_state_get_i32(f->folder);
 
   files_row_skin(cheese, f, pal, x, y, w, h, selected, hovered);

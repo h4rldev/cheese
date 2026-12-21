@@ -259,6 +259,20 @@ int main(void) {
   assert(g_border_calls == 1 &&
          "the focus helper honours border/painter while focused");
 
+  cheese_style_t disabled_style = style;
+  cheese_style_set_disabled(&cheese, &disabled_style, true);
+  g_border_calls = 0;
+  cheese_widget_draw_focus_ring(&cheese, &focused, &disabled_style);
+  cheese_widget_cursor(&cheese, &g_scope, &disabled_style, CHEESE_CURSOR_HAND);
+  assert(g_border_calls == 0 &&
+         "a disabled widget draws no focus ring and requests no cursor");
+
+  cheese_style_class_register(&cheese, "test-disabled", disabled_style);
+  u32 disabled_state = cheese_widget_style(
+      &cheese, &g_scope, CHEESE_ROLE_BUTTON, "test-disabled", 0, &style);
+  assert((disabled_state & CHEESE_STATE_DISABLED) &&
+         "the disabled style property reaches the effective state");
+
   cheese_end(&cheese);
   assert(g_cursor_calls == 1 && g_cursor == CHEESE_CURSOR_POINTER &&
          "the cursor helper requests the pointer fallback while hovered");
