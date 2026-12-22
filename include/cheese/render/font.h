@@ -9,6 +9,8 @@
 
 #include <cheese/types.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 /**
@@ -71,24 +73,6 @@ b32 cheese_font_add_face(cheese_font_t *font, const string *path, f32 weight,
 //
 
 /**
- * @brief Declare an already-loaded face's style.
- * @details Metadata only: it changes how the next @ref cheese_font_set_style
- * ranks this face, but builds no variant and clears no cache.
- *
- * @param font The font.
- * @param face_index The face to describe; 0 is the primary face.
- * @param weight The face's declared numeric weight (CSS 100..900 by
- * convention).
- * @param italic Whether the face is an italic/oblique design.
- */
-void cheese_font_set_face_style(cheese_font_t *font, u32 face_index, f32 weight,
-                                b32 italic);
-
-//
-//
-//
-
-/**
  * @brief Select a face by requested style and set the pixel size.
  * @details Stores @p weight/@p italic as the font's requested style and
  * activates the nearest matching face (weight distance, with a large penalty
@@ -105,6 +89,35 @@ void cheese_font_set_face_style(cheese_font_t *font, u32 face_index, f32 weight,
  */
 void cheese_font_set_style(cheese_font_t *font, u32 pixel_size, f32 weight,
                            b32 italic);
+
+//
+//
+//
+
+/**
+ * @brief Resolve and ensure the variant for a style without changing active
+ * state.
+ * @details Picks the nearest face for @p weight and @p italic and returns that
+ * face's variant at @p pixel_size, building missing variants on demand. In SDF
+ * mode the variant is the face's base-size atlas and @p out_scale receives
+ * `pixel_size / base_size`; in raster mode it is the variant at @p pixel_size
+ * and @p out_scale receives `1`. This helper does not change the font's active
+ * style fields or shared variant metrics, so a caller can save and restore the
+ * active state itself.
+ *
+ * @param font The font.
+ * @param pixel_size The logical pixel size.
+ * @param weight The requested numeric weight.
+ * @param italic The requested slant.
+ * @param out_variant Receives the resolved variant; may be null.
+ * @param out_scale Receives the logical scale; may be null.
+ *
+ * @return True when a ready variant was resolved.
+ */
+b32 cheese_font_style_variant(cheese_font_t *font, u32 pixel_size, f32 weight,
+                              b32 italic,
+                              cheese_font_size_variant_t **out_variant,
+                              f32 *out_scale);
 
 //
 //
@@ -163,11 +176,13 @@ b32 cheese_font_add_fallback(cheese_font_t *font, const string *path);
 
 /**
  * @brief Destroy a font and release its atlas.
+ * @details Releases every atlas texture through the renderer stored when the
+ * font was loaded, then destroys the HarfBuzz and FreeType handles and the
+ * font's scratch arenas. A null font is a no-op.
  *
- * @param renderer The renderer the font was loaded through.
  * @param font The font to destroy.
  */
-void cheese_font_destroy(cheese_renderer_t *renderer, cheese_font_t *font);
+void cheese_font_destroy(cheese_font_t *font);
 
 //
 //
@@ -206,20 +221,6 @@ u32 cheese_font_get_size(const cheese_font_t *font);
 //
 
 /**
- * @brief Get a glyph by codepoint, rasterizing and packing it on demand.
- *
- * @param font The font.
- * @param glyph_id The glyph index.
- *
- * @return The glyph, or null if it can't be produced.
- */
-cheese_glyph_t *cheese_font_get_glyph(cheese_font_t *font, u32 glyph_id);
-
-//
-//
-//
-
-/**
  * @brief Measure the advance width of @c label at the font's active size.
  *
  * @param font The font.
@@ -228,6 +229,65 @@ cheese_glyph_t *cheese_font_get_glyph(cheese_font_t *font, u32 glyph_id);
  * @return The width in pixels.
  */
 f32 cheese_font_measure_text(const cheese_font_t *font, const string *label);
+
+//
+//
+//
+
+/**
+ * @brief Query the active glyph atlas texture and its renderer mode.
+ * @details Reports the active variant's uploaded atlas texture and whether
+ * that atlas is signed-distance. Returns False when the font has no active
+ * variant or its atlas is absent or dirty, so a caller can request a rebuild
+ * before drawing.
+ *
+ * @param font The font, or null.
+ * @param texture_id Receives the atlas texture id, or null.
+ * @param sdf Receives whether the active atlas is SDF, or null.
+ *
+ * @return True when an active atlas is ready to sample.
+ */
+b32 cheese_font_active_atlas(const cheese_font_t *font, u32 *texture_id,
+                             b32 *sdf);
+
+//
+//
+//
+
+/**
+ * @brief Read the active font scale and variant metrics.
+ * @details @c scale is `logical_size / base_size` for an SDF font and `1` for
+ * a raster font. The metrics are the active variant's raw pixel values; for
+ * SDF, multiply them by @c scale to get logical pixels.
+ *
+ * @param font The font, or null.
+ * @param scale Receives the active scale, or null.
+ * @param ascender Receives the variant ascender, or null.
+ * @param descender Receives the variant descender, or null.
+ * @param line_height Receives the variant natural line height, or null.
+ *
+ * @return True when an active variant supplied the metrics.
+ */
+b32 cheese_font_get_metrics(const cheese_font_t *font, f32 *scale,
+                            i32 *ascender, i32 *descender, i32 *line_height);
+
+//
+//
+//
+
+/**
+ * @brief Read the font's internal arena usage statistics.
+ * @details Reports persistent, scratch and shaping-cache arena stats for debug
+ * overlays. A null font or arena reports zero usage.
+ *
+ * @param font The font, or null.
+ * @param persistent Receives the persistent font arena stats, or null.
+ * @param scratch Receives the glyph-build scratch arena stats, or null.
+ * @param shape Receives the shaping-cache arena stats, or null.
+ */
+void cheese_font_arena_stats(const cheese_font_t *font,
+                             arena_stats_t *persistent, arena_stats_t *scratch,
+                             arena_stats_t *shape);
 
 //
 //
@@ -348,16 +408,5 @@ void cheese_font_prepare_text(cheese_font_t *font, const cstr *text, u32 len,
  * @param font The font.
  */
 void cheese_font_rebuild_atlas(cheese_font_t *font);
-
-//
-//
-//
-
-/**
- * @brief Ensure the default glyph set is present in the active atlas.
- *
- * @param font The font.
- */
-void cheese_font_repopulate_default_glyphs(cheese_font_t *font);
 
 #endif // !CHEESE_RENDER_FONT_H

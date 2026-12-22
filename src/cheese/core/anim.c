@@ -98,6 +98,21 @@ static cheese_anim_channel_t *cheese_anim_state_find(cheese_anim_state_t *state,
 //
 //
 
+/**
+ * @brief Find or create an animation channel by name.
+ * @details Returns an existing channel when its kind matches @p kind, logging
+ * and returning null on a kind mismatch. Otherwise appends a zeroed channel with
+ * an arena-copied name and records the current state epoch. @p created is set
+ * true only when a new channel was added.
+ *
+ * @param state The channel set.
+ * @param name The namespaced channel name.
+ * @param kind The channel kind.
+ * @param created Optional out-flag set true when a channel was created.
+ *
+ * @return The channel, or null on invalid input or a kind mismatch.
+ */
+
 static cheese_anim_channel_t *
 cheese_anim_state_channel(cheese_anim_state_t *state, const cstr *name,
                           cheese_anim_channel_kind_t kind, b32 *created) {

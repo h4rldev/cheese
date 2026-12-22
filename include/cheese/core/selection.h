@@ -44,6 +44,8 @@
  * run.
  * @param direction The direction the run was drawn with; `AUTO` resolves to the
  * layout's paragraph base direction.
+ * @param text_style The immutable text style snapshot the run was drawn with,
+ * or null to resolve one from the current style.
  *
  * @pre @c cheese and @c text are non-null and @c text is non-empty.
  *
@@ -52,7 +54,8 @@
 void cheese_selection_record(cheese_t *cheese, const string *text,
                              cheese_font_t *font, f32 x, f32 baseline,
                              const cheese_text_layout_t *layout,
-                             cheese_text_direction_t direction);
+                             cheese_text_direction_t direction,
+                             const cheese_text_style_snapshot_t *text_style);
 
 //
 //

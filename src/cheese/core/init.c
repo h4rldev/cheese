@@ -105,13 +105,40 @@ static u64 cheese_input_ime_hash(const cheese_input_t *input) {
 //
 //
 
+/**
+ * @brief Compare two frames' key-event payloads.
+ *
+ * @param a The newer input frame.
+ * @param b The previous input frame.
+ *
+ * @return True when counts and the clamped event payloads match.
+ */
+static b32 cheese_input_keys_equal(const cheese_input_t *a,
+                                   const cheese_input_t *b) {
+  if (a->key_event_count != b->key_event_count)
+    return false;
+
+  u32 count = htils_min(a->key_event_count, (u32)CHEESE_MAX_KEY_EVENTS);
+  for (u32 i = 0; i < count; i++) {
+    const cheese_key_event_t *ea = &a->key_events[i];
+    const cheese_key_event_t *eb = &b->key_events[i];
+    if (ea->key != eb->key || ea->codepoint != eb->codepoint ||
+        ea->mods != eb->mods || ea->repeat != eb->repeat)
+      return false;
+  }
+
+  return true;
+}
+
+//
+//
+//
+
 cheese_t cheese_default(arena_t *persistent) {
   cheese_t cheese = {0};
-
   cheese.scope_stack[0] = (cheese_style_scope_t){cheese_style_new(), null};
   cheese.scope_depth = 1;
   cheese.arena = persistent;
-  cheese.prop_next = 1;
   cheese_style_prop_register_core(&cheese);
   cheese.store = cheese_state_store_new(persistent);
   cheese.arrow_nav = true;
@@ -122,36 +149,21 @@ cheese_t cheese_default(arena_t *persistent) {
   return cheese;
 }
 
-void cheese_input(cheese_t *cheese, cheese_input_t input) {
+void cheese_destroy(cheese_t *cheese) {
   if (!cheese)
     return;
 
-  u64 ime_hash = cheese_input_ime_hash(&input);
-  b32 changed =
-      !cheese->input_seen || ime_hash != cheese->input_ime_hash ||
-      input.mouse_buttons != cheese->last_input.mouse_buttons ||
-      input.key_mods != cheese->last_input.key_mods ||
-      input.key_event_count != cheese->last_input.key_event_count ||
-      input.window_h != cheese->last_input.window_h ||
-      input.window_w != cheese->last_input.window_w ||
-      input.content_scale != cheese->last_input.content_scale ||
-      input.preedit_len != cheese->last_input.preedit_len ||
-      input.commit_len != cheese->last_input.commit_len ||
-      input.delete_before != cheese->last_input.delete_before ||
-      input.delete_after != cheese->last_input.delete_after ||
-      input.preedit_cursor_begin != cheese->last_input.preedit_cursor_begin ||
-      input.preedit_cursor_end != cheese->last_input.preedit_cursor_end ||
-      fabsf(input.mouse_x - cheese->last_input.mouse_x) > 0.5f ||
-      fabsf(input.mouse_y - cheese->last_input.mouse_y) > 0.5f ||
-      fabsf(input.scroll_x - cheese->last_input.scroll_x) > 0.001f ||
-      fabsf(input.scroll_y - cheese->last_input.scroll_y) > 0.001f;
+  if (cheese->store) {
+    cheese_state_store_destroy(cheese->store);
+    cheese->store = null;
+  }
 
-  cheese->last_input = input;
-  cheese->input_ime_hash = ime_hash;
-  cheese->input_seen = true;
-
-  if (changed)
-    cheese->input_frame_needed = true;
+  if (cheese->theme_arena) {
+    arena_free(cheese->theme_arena);
+    cheese->theme_arena = null;
+    cheese->theme_class_styles = null;
+    cheese->theme_built = false;
+  }
 }
 
 void cheese_set_cursor_callback(cheese_t *cheese, cheese_cursor_callback_t cb,
@@ -193,7 +205,7 @@ void cheese_ime_request(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h) {
     return;
 
   cheese->ime_active = true;
-  cheese->ime_rect = (cheese_rect_t){x, y, w, h};
+  cheese->ime_rect = cheese_rect_from_f32(cheese_rect_f(x, y, w, h));
 }
 
 b32 cheese_ime_active(const cheese_t *cheese) {
@@ -205,6 +217,38 @@ cheese_rect_t cheese_ime_rect(const cheese_t *cheese) {
     return (cheese_rect_t){0, 0, 0, 0};
 
   return cheese->ime_rect;
+}
+
+void cheese_input(cheese_t *cheese, cheese_input_t input) {
+  if (!cheese)
+    return;
+
+  u64 ime_hash = cheese_input_ime_hash(&input);
+  b32 changed =
+      !cheese->input_seen || ime_hash != cheese->input_ime_hash ||
+      input.mouse_buttons != cheese->last_input.mouse_buttons ||
+      input.key_mods != cheese->last_input.key_mods ||
+      !cheese_input_keys_equal(&input, &cheese->last_input) ||
+      input.window_h != cheese->last_input.window_h ||
+      input.window_w != cheese->last_input.window_w ||
+      input.content_scale != cheese->last_input.content_scale ||
+      input.preedit_len != cheese->last_input.preedit_len ||
+      input.commit_len != cheese->last_input.commit_len ||
+      input.delete_before != cheese->last_input.delete_before ||
+      input.delete_after != cheese->last_input.delete_after ||
+      input.preedit_cursor_begin != cheese->last_input.preedit_cursor_begin ||
+      input.preedit_cursor_end != cheese->last_input.preedit_cursor_end ||
+      fabsf(input.mouse_x - cheese->last_input.mouse_x) > 0.5f ||
+      fabsf(input.mouse_y - cheese->last_input.mouse_y) > 0.5f ||
+      fabsf(input.scroll_x - cheese->last_input.scroll_x) > 0.001f ||
+      fabsf(input.scroll_y - cheese->last_input.scroll_y) > 0.001f;
+
+  cheese->last_input = input;
+  cheese->input_ime_hash = ime_hash;
+  cheese->input_seen = true;
+
+  if (changed)
+    cheese->input_frame_needed = true;
 }
 
 void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
@@ -285,8 +329,8 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
   cheese->text_run_count = 0;
   cheese->text_run_cap = 0;
 
-  cheese->scroll_x = htils_max(-1.0f, htils_min(1.0f, input.scroll_x));
-  cheese->scroll_y = htils_max(-1.0f, htils_min(1.0f, input.scroll_y));
+  cheese->scroll_x = input.scroll_x;
+  cheese->scroll_y = input.scroll_y;
   cheese->mouse_prev_buttons = cheese->mouse_buttons;
   cheese->mouse_buttons = input.mouse_buttons;
   cheese->key_mods = input.key_mods;
@@ -304,6 +348,7 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
   cheese->interaction = (cheese_interaction_t){0};
   cheese->time += delta_time > 0.0f ? delta_time : 0.0f;
 
+  cheese_state_clear_bound(cheese->store);
   cheese_semantics_begin(cheese);
 
   cheese->scope_stack[0] = (cheese_style_scope_t){cheese_style_new(), null};
@@ -321,7 +366,6 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
   cheese->overscroll_state_x = null;
   cheese->overscroll_state_y = null;
   cheese->class_styles = null;
-  cheese->class_styles = null;
   cheese->style_dirty = true;
 
   for (u32 i = 0; i < CHEESE_ROLE_MAX; i++)
@@ -334,10 +378,8 @@ void cheese_begin(cheese_t *cheese, arena_t *frame_arena, cheese_font_t *font,
 
   renderer->flush_deferred(renderer->userdata);
 
-  if (font && (!font->active_variant->atlas_texture_id ||
-               font->active_variant->atlas_dirty)) {
+  if (font && !cheese_font_active_atlas(font, null, null))
     cheese_font_rebuild_atlas(font);
-  }
 }
 
 void cheese_end(cheese_t *cheese) {
@@ -345,7 +387,22 @@ void cheese_end(cheese_t *cheese) {
   cheese_flush_draws(cheese);
   cheese_selection_update(cheese);
 
-  cheese->prev_overlay_rect = cheese->overlay_rect;
+  if (cheese->modal_active) {
+    b32 inside = false;
+    for (u64 i = cheese->modal_node_begin; i < cheese->modal_node_end; i++) {
+      cheese_semantics_node_t *node = cheese_semantics_at(cheese, i);
+      if (node && node->id == cheese->focus_id) {
+        inside = true;
+        break;
+      }
+    }
+
+    if (!inside) {
+      cheese->focus_id = 0;
+      cheese->edit_id = 0;
+    }
+  }
+
   if (!cheese_shortcut_claimed_key(cheese, CHEESE_KEY_TAB) &&
       cheese_key_pressed(cheese, CHEESE_KEY_TAB))
     cheese_focus_move(cheese, (cheese->key_mods & CHEESE_MOD_SHIFT) ? -1 : 1);

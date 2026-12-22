@@ -24,7 +24,9 @@ cheese_app_result_t cheese_app_start(cheese_t *cheese, const cheese_app_t *app);
 //
 
 /**
- * @brief Tick: dispatch the store, then run the app's @c update callback.
+ * @brief Tick on the app's thread: dispatch the store, then run @c update.
+ * @details Call outside a frame. The store is dispatched exactly once before
+ * @c update runs; @ref cheese_app_render never dispatches.
  *
  * @param cheese The cheese context.
  * @param app The app harness.
@@ -41,7 +43,8 @@ cheese_app_result_t cheese_app_update(cheese_t *cheese, const cheese_app_t *app,
 
 /**
  * @brief Run the app's @c render callback.
- * @details Call between @ref cheese_begin and @ref cheese_end.
+ * @details Call between @ref cheese_begin and @ref cheese_end. Draws only; it
+ * never dispatches the store or runs a tick.
  *
  * @param cheese The cheese context.
  * @param app The app harness.

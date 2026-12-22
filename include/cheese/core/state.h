@@ -3,6 +3,7 @@
 
 /***********************************/
 
+#include <htils/arena.h>
 #include <htils/basictypes.h>
 
 #include <cheese/types.h>
@@ -12,7 +13,9 @@
 /**
  * @brief Create a state store backed by a persistent arena.
  * @details The store is standalone and thread-independent: @ref cheese_begin
- * never touches it, and values live until the arena is cleared or freed.
+ * clears its frame-scoped bound flags but never mutates values, and values live
+ * until the arena is cleared or freed. Call @ref cheese_state_store_destroy to
+ * release the store's mutex and private string storage.
  *
  * @param arena The persistent arena to allocate from.
  *
@@ -21,6 +24,36 @@
  * @return The new store.
  */
 cheese_state_store_t *cheese_state_store_new(arena_t *arena);
+
+//
+//
+//
+
+/**
+ * @brief Release a store's mutex and private string storage.
+ * @details Frees the string arenas allocated by @ref cheese_state_set_str and
+ * destroys the store's mutex. The store struct, value names, and subscription
+ * arrays live in the arena passed to @ref cheese_state_store_new and are not
+ * individually freed; clear or free that arena afterward. Call once, when no
+ * thread is using the store.
+ *
+ * @param store The store to destroy, or null.
+ */
+void cheese_state_store_destroy(cheese_state_store_t *store);
+
+//
+//
+//
+
+/**
+ * @brief Clear the frame-scoped bound flag on every value in the store.
+ * @details Called by @ref cheese_begin before drawing. Bindings are per-frame:
+ * @ref cheese_state_bind_* marks a value bound again for the current frame, so
+ * only values read during the latest frame wake a redraw.
+ *
+ * @param store The store, or null.
+ */
+void cheese_state_clear_bound(cheese_state_store_t *store);
 
 //
 //
@@ -108,12 +141,14 @@ void cheese_state_set_f64(cheese_state_t *state, f64 value);
 
 /**
  * @brief Write a string value.
- * @details Callable from any thread. Bumps the value's version and wakes a
- * redraw if the value is currently bound. The string is copied into the
- * store's arena.
+ * @details Callable from any thread; writes on one store are serialized.
+ * Bumps the value's version and the store's generation, and wakes a redraw if
+ * the value is currently bound. The string is copied into the store's private
+ * storage. A pointer returned earlier by @ref cheese_state_get_str or
+ * @ref cheese_state_bind_str for this value is invalid after this call.
  *
  * @param state The value.
- * @param value The string to store; copied into the store's arena.
+ * @param value The string to store; copied into the store's private storage.
  *
  * @pre @c state must be valid and cannot be null.
  */
@@ -208,14 +243,18 @@ f64 cheese_state_get_f64(const cheese_state_t *state);
 //
 
 /**
- * @brief Read a string value and mark it bound.
- * @details Draw path only. A bound value wakes a redraw when it changes.
+ * @brief Read a string value without binding it.
+ * @details Borrowed read: never binds or flags the value. The returned pointer
+ * is valid until the next @ref cheese_state_set_str on the same value or
+ * @ref cheese_state_store_destroy; a concurrent write invalidates it, so copy
+ * with @ref cheese_state_copy_str when it must outlive either. Draw-path reads
+ * that need a wake on change use @ref cheese_state_bind_str instead.
  *
  * @param state The value.
  *
  * @pre @c state must be valid and cannot be null.
  *
- * @return The current string.
+ * @return The current string, or an empty string on invalid input.
  */
 const cstr *cheese_state_get_str(const cheese_state_t *state);
 
@@ -305,15 +344,38 @@ f64 cheese_state_bind_f64(cheese_state_t *state);
 
 /**
  * @brief Read a string value and mark it bound.
- * @details Draw path only. A bound value wakes a redraw when it changes.
+ * @details Draw path only. A bound value wakes a redraw when it changes. The
+ * returned pointer is borrowed: it is valid until the next
+ * @ref cheese_state_set_str on the same value or
+ * @ref cheese_state_store_destroy. Use @ref cheese_state_copy_str to retain
+ * it in a caller-owned arena.
  *
  * @param state The value.
  *
  * @pre @c state must be valid and cannot be null.
  *
- * @return The current string.
+ * @return The current string, or an empty string on invalid input.
  */
 const cstr *cheese_state_bind_str(cheese_state_t *state);
+
+//
+//
+//
+
+/**
+ * @brief Copy a string value into a caller-owned arena.
+ * @details Thread-safe retained read: copies the current string into @c arena
+ * so the result outlives later @ref cheese_state_set_str writes and store
+ * destruction. A null or empty value copies as an empty string.
+ *
+ * @param state The value.
+ * @param arena The destination arena.
+ *
+ * @pre @c state and @c arena must be valid and cannot be null.
+ *
+ * @return The arena copy, or null on invalid input or a type mismatch.
+ */
+cstr *cheese_state_copy_str(const cheese_state_t *state, arena_t *arena);
 
 //
 //
@@ -461,6 +523,8 @@ u64 cheese_state_version(const cheese_state_t *state);
 
 /**
  * @brief Coarse "any change happened" counter for main-tick dispatch.
+ * @details Increments once per changed write of any value type, including
+ * writes inside a batch; ending a batch does not add another increment.
  *
  * @param store The store.
  *
@@ -499,8 +563,9 @@ void cheese_state_clear_frame_needed(cheese_state_store_t *store);
 
 /**
  * @brief Begin grouping writes so they're observed atomically.
- * @details Sets inside a batch bump versions but defer the redraw wake until
- * @ref cheese_state_batch_end, which fires it once. Batches may nest.
+ * @details Sets inside a batch bump versions and the generation but defer the
+ * redraw wake until @ref cheese_state_batch_end, which fires it once. Batches
+ * may nest.
  *
  * @param store The store.
  *
@@ -514,7 +579,8 @@ void cheese_state_batch_begin(cheese_state_store_t *store);
 
 /**
  * @brief End a write batch opened by @ref cheese_state_batch_begin.
- * @details Fires the deferred redraw wake once the outermost batch closes.
+ * @details Fires the deferred redraw wake once the outermost batch closes. It
+ * does not bump the generation; changed writes inside the batch already did.
  *
  * @param store The store.
  */
@@ -527,7 +593,8 @@ void cheese_state_batch_end(cheese_state_store_t *store);
 /**
  * @brief Subscribe to a state value's changes.
  * @details The handler runs on the next @ref cheese_state_dispatch after the
- * value changes; it is not called for the value's current state.
+ * value changes; it is not called for the value's current state. A handler
+ * subscribed during a dispatch waits for the next dispatch.
  *
  * @param state The state value to watch.
  * @param handler The callback to invoke on change.
@@ -561,7 +628,9 @@ void cheese_state_unsubscribe(cheese_state_t *state, u64 id);
  * @details Call once per tick. States are visited in creation order and their
  * handlers run in subscription order. Each subscription re-observes the state
  * after its handler returns, so a handler that writes state won't re-trigger
- * itself and dispatch cannot loop.
+ * itself and dispatch cannot loop. A handler may subscribe or unsubscribe
+ * during dispatch: newly subscribed handlers wait for the next dispatch, and
+ * an unsubscribed handler is skipped or left un-updated.
  *
  * @param store The store to dispatch.
  *

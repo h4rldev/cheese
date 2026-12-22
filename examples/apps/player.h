@@ -114,8 +114,8 @@ void player_init(example_player_t *p, arena_t *persistent,
 /**
  * @brief Advance the simulated playback by one frame.
  * @details Moves the position by @p dt while playing, advances to the next
- * queue entry at the end of a track, and dispatches the store's subscriptions
- * so a track change is observed.
+ * queue entry at the end of a track. The host dispatches the store's
+ * subscriptions before ticking, so a track change is observed on the next tick.
  *
  * @param p The player state.
  * @param dt The frame's delta time in seconds.

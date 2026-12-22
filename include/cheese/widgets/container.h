@@ -19,13 +19,14 @@
  * @param classes The style classes to apply.
  * @param semantics The container's descriptor.
  * @param x,y The container's top-left position.
- * @param w,h The container's size (size specs).
+ * @param w,h The container's logical size in pixels. Containers have no
+ * intrinsic size; resolve a @ref cheese_size_t with @ref cheese_size_resolve
+ * before calling.
  * @param layout The parent layout to derive the child flow from.
  */
 void cheese_begin_container(cheese_t *cheese, const cstr *classes,
-                            cheese_semantics_t semantics, f32 x, f32 y,
-                            cheese_size_t w, cheese_size_t h,
-                            const cheese_layout_t *layout);
+                            cheese_semantics_t semantics, f32 x, f32 y, f32 w,
+                            f32 h, const cheese_layout_t *layout);
 
 //
 //
@@ -33,18 +34,18 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
 
 /**
  * @brief Open a container placed by the current layout.
- * @details Like @ref cheese_begin_container, but resolves @c w/@c h against the
- * current layout, places the container through the flow (or an active anchor)
- * and applies the resolved style's margins.
+ * @details Like @ref cheese_begin_container, but places the container through
+ * the current layout (or an active anchor) and applies the resolved style's
+ * margins.
  *
  * @param cheese The cheese context.
  * @param classes The style classes to apply.
  * @param semantics The container's descriptor.
- * @param w,h The container's size (size specs).
+ * @param w,h The container's resolved logical size in pixels. Resolve a
+ * @ref cheese_size_t with @ref cheese_size_resolve before calling.
  */
 void cheese_begin_container_auto(cheese_t *cheese, const cstr *classes,
-                                 cheese_semantics_t semantics, cheese_size_t w,
-                                 cheese_size_t h);
+                                 cheese_semantics_t semantics, f32 w, f32 h);
 
 //
 //
@@ -76,13 +77,14 @@ void cheese_end_container(cheese_t *cheese);
  * @param classes The style classes to apply.
  * @param semantics The viewport's descriptor.
  * @param x,y The viewport's top-left position.
- * @param w,h The viewport's size (size specs).
+ * @param w,h The viewport's resolved logical size in pixels. Resolve a
+ * @ref cheese_size_t with @ref cheese_size_resolve before calling.
  * @param scroll_x,scroll_y Bound scroll offsets in pixels.
  */
 void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
-                         cheese_semantics_t semantics, f32 x, f32 y,
-                         cheese_size_t w, cheese_size_t h,
-                         cheese_value_t scroll_x, cheese_value_t scroll_y);
+                         cheese_semantics_t semantics, f32 x, f32 y, f32 w,
+                         f32 h, cheese_value_t scroll_x,
+                         cheese_value_t scroll_y);
 
 //
 //

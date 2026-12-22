@@ -7,6 +7,8 @@
 
 #include <cheese/types.h>
 
+#include <cheese/core/input.h>
+#include <cheese/core/layout.h>
 #include <cheese/core/overlay.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
@@ -133,7 +135,7 @@ static void cheese_tooltip_overlay(cheese_t *cheese, void *userdata) {
   cheese_semantics_emit(
       cheese, (cheese_semantics_t){.name = ctx->text}, CHEESE_ROLE_LABEL,
       ctx->text, null, 0,
-      (cheese_rect_t){(i32)ctx->x, (i32)ctx->y, (u32)ctx->w, (u32)ctx->h});
+      cheese_rect_from_f32(cheese_rect_f(ctx->x, ctx->y, ctx->w, ctx->h)));
 
   if (ctx->font && ctx->text && ctx->text[0] != '\0') {
     string_slice label_view = HTILS_STR_SLICE(ctx->text);
@@ -170,7 +172,7 @@ void cheese_tooltip_ex(cheese_t *cheese, const cstr *classes,
   b32 inside =
       mouse_x >= (f32)anchor.x && mouse_x <= (f32)anchor.x + (f32)anchor.w &&
       mouse_y >= (f32)anchor.y && mouse_y <= (f32)anchor.y + (f32)anchor.h;
-  u32 pressed = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
+  b32 pressed = cheese_mouse_pressed_buttons(cheese) != 0;
 
   if (!inside || pressed) {
     state->anchor = (cheese_rect_t){0, 0, 0, 0};
@@ -193,13 +195,13 @@ void cheese_tooltip_ex(cheese_t *cheese, const cstr *classes,
              state->anchor.h == anchor.h;
   if (!same) {
     state->anchor = anchor;
-    state->start = cheese->time;
+    state->start = cheese_time(cheese);
     state->armed = true;
     state->shown = false;
   }
 
   if (!state->shown) {
-    if (cheese->time - state->start < delay) {
+    if (cheese_time(cheese) - state->start < delay) {
       cheese_request_frame(cheese);
       return;
     }
@@ -237,8 +239,8 @@ void cheese_tooltip_ex(cheese_t *cheese, const cstr *classes,
   f32 ay = (f32)anchor.y;
   f32 aw = (f32)anchor.w;
   f32 ah = (f32)anchor.h;
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
 
   f32 x = ax + (aw - w) * 0.5f;
   f32 y;

@@ -3,11 +3,6 @@
 
 /***********************************/
 
-#include <ft2build.h>
-#include FT_FREETYPE_H
-
-#include <harfbuzz/hb.h>
-
 #include <htils/arena.h>
 #include <htils/atomic_types.h>
 #include <htils/basictypes.h>
@@ -90,21 +85,10 @@ typedef enum {
 //
 //
 
-/** @brief FreeType aliases. */
-typedef FT_Face ft_face_t;
-typedef FT_Library ft_library_t;
-typedef FT_Error ft_error_t;
-typedef FT_GlyphSlot ft_glyph_slot_t;
-typedef FT_Bitmap ft_bitmap_t;
-typedef FT_UInt ft_uint_t;
-
-//
-//
-//
-
 typedef struct cheese cheese_t;
 typedef struct cheese_renderer cheese_renderer_t;
 typedef struct cheese_font cheese_font_t;
+typedef struct cheese_font_size_variant cheese_font_size_variant_t;
 typedef struct cheese_state cheese_state_t;
 typedef struct cheese_state_store cheese_state_store_t;
 
@@ -112,10 +96,35 @@ typedef struct cheese_state_store cheese_state_store_t;
 //
 //
 
-/** @brief Four per-corner radii. */
+/** @brief Four per-corner radii, ordered top-left, top-right, bottom-right,
+ * bottom-left. */
 typedef struct {
-  f32 top_left, top_right, bottom_left, bottom_right;
+  f32 top_left,     /**< Top-left radius. */
+      top_right,    /**< Top-right radius. */
+      bottom_right, /**< Bottom-right radius. */
+      bottom_left;  /**< Bottom-left radius. */
 } cheese_corners_t;
+
+//
+//
+//
+
+/**
+ * @brief Build a concrete per-corner radius value.
+ * @details Corner order is clockwise from the top-left: top-left,
+ * top-right, bottom-right, bottom-left.
+ *
+ * @param top_left The top-left radius.
+ * @param top_right The top-right radius.
+ * @param bottom_right The bottom-right radius.
+ * @param bottom_left The bottom-left radius.
+ *
+ * @return The four-corner value.
+ */
+static inline cheese_corners_t
+cheese_corners(f32 top_left, f32 top_right, f32 bottom_right, f32 bottom_left) {
+  return (cheese_corners_t){top_left, top_right, bottom_right, bottom_left};
+}
 
 //
 //
@@ -152,10 +161,62 @@ typedef struct {
 //
 //
 
-/** @brief Four edge values (left, right, top, bottom). */
+/** @brief A logical floating-point rectangle. */
 typedef struct {
-  f32 left, right, top, bottom;
+  f32 x, /**< The left edge. */
+      y, /**< The top edge. */
+      w, /**< The width. */
+      h; /**< The height. */
+} cheese_rect_f_t;
+
+//
+//
+//
+
+/**
+ * @brief Build a logical floating-point rectangle.
+ *
+ * @param x,y The top-left position.
+ * @param w,h The width and height.
+ *
+ * @return The rect value.
+ */
+static inline cheese_rect_f_t cheese_rect_f(f32 x, f32 y, f32 w, f32 h) {
+  return (cheese_rect_f_t){x, y, w, h};
+}
+
+//
+//
+//
+
+/** @brief Four edge values (left, top, right, bottom). */
+typedef struct {
+  f32 left,   /**< The left edge. */
+      top,    /**< The top edge. */
+      right,  /**< The right edge. */
+      bottom; /**< The bottom edge. */
 } cheese_edges_t;
+
+//
+//
+//
+
+/**
+ * @brief Build a concrete four-edge value.
+ * @details Edge order is left, top, right, bottom, the same as the border
+ * side order.
+ *
+ * @param left The left edge.
+ * @param top The top edge.
+ * @param right The right edge.
+ * @param bottom The bottom edge.
+ *
+ * @return The four-edge value.
+ */
+static inline cheese_edges_t cheese_edges(f32 left, f32 top, f32 right,
+                                          f32 bottom) {
+  return (cheese_edges_t){left, top, right, bottom};
+}
 
 //
 //
@@ -176,23 +237,24 @@ typedef struct {
 //
 //
 
-/** @brief Four optional per-corner radii. */
+/** @brief Four optional per-corner radii, ordered top-left, top-right,
+ * bottom-right, bottom-left. */
 typedef struct {
   cheese_style_len_t top_left;
   cheese_style_len_t top_right;
-  cheese_style_len_t bottom_left;
   cheese_style_len_t bottom_right;
+  cheese_style_len_t bottom_left;
 } cheese_style_corners_t;
 
 //
 //
 //
 
-/** @brief Four optional per-edge lengths (left, right, top, bottom). */
+/** @brief Four optional per-edge lengths (left, top, right, bottom). */
 typedef struct {
   cheese_style_len_t left;
-  cheese_style_len_t right;
   cheese_style_len_t top;
+  cheese_style_len_t right;
   cheese_style_len_t bottom;
 } cheese_style_edges_t;
 
@@ -283,8 +345,6 @@ typedef struct {
   f32 spacing;
   cheese_alignment_t align_x;
   cheese_alignment_t align_y;
-  f32 container_w;
-  f32 container_h;
   b32 wrap;
   u32 columns; // 0 = off; otherwise a grid of this many columns
   cheese_size_mode_t cross_mode; // FIT | FILL | FIXED
@@ -521,6 +581,7 @@ typedef struct {
   cheese_state_handler_t handler;
   void *userdata;
   u64 last_version;
+  u64 created_epoch; /**< Dispatch epoch the subscription was created in. */
 } cheese_state_subscription_t;
 
 //
@@ -536,6 +597,7 @@ struct cheese_state_store {
   atomic_b32 frame_needed;
   atomic_b32 batch_pending;
   atomic_u64 generation;
+  u64 dispatch_epoch; /**< Incremented at the start of every dispatch. */
 };
 
 //
@@ -548,7 +610,8 @@ struct cheese_state {
   const cstr *name;
   cheese_state_type_t type;
   atomic_u64 version;
-  atomic_b32 bound;
+  atomic_b32
+      bound; /**< Frame-scoped: cleared in cheese_begin, set by bind_*. */
   union {
     atomic_b32 as_b32;
     atomic_i32 as_i32;
@@ -715,37 +778,6 @@ typedef struct {
 //
 //
 
-/** @brief One rasterized glyph: atlas UVs and placement metrics. */
-typedef struct {
-  f32 u0, v0;
-  f32 u1, v1;
-  f32 advance;
-  f32 bearing_x;
-  f32 bearing_y;
-  f32 width;
-  f32 height;
-} cheese_glyph_t;
-
-//
-//
-//
-
-/**
- * @brief A shaped glyph resolved to the face that supplies it.
- * @details The primary face normally supplies a glyph. A codepoint it does
- * not map (`.notdef`) may be supplied by a fallback face instead, in which
- * case @c face_index names that face and @c advance is its advance.
- */
-typedef struct {
-  u32 glyph_id;   /**< Glyph index within @c face_index. */
-  u32 face_index; /**< 0 = primary face, else 1 + fallback position. */
-  f32 advance;    /**< Horizontal advance in the face's own units. */
-} cheese_glyph_override_t;
-
-//
-//
-//
-
 /**
  * @brief One shaped glyph: its destination quad and atlas coordinates.
  * @details Produced by @ref cheese_font_shape_run so a renderer backend only
@@ -818,75 +850,6 @@ typedef struct {
 //
 //
 
-/** @brief A cached glyph plus its temporary bitmap before atlas packing. */
-typedef struct {
-  cheese_glyph_t glyph;
-  u32 glyph_id;
-  b32 is_notdef;
-
-  u8 *temp_bitmap_data;
-  i32 atlas_x, atlas_y;
-} cheese_glyph_entry_t;
-
-//
-//
-//
-
-typedef struct {
-  cheese_glyph_entry_t *entry;
-  i32 atlas_x, atlas_y;
-  f32 u0, v0, u1, v1;
-} cheese_glyph_atlas_save_t;
-
-//
-//
-//
-
-/** @brief One size variant of a font: its atlas, glyphs and metrics. */
-typedef struct {
-  u32 font_size;
-  u32 face_index; /**< 0 = primary face, else 1 + declaration position. */
-  cheese_glyph_entry_t **glyphs; // Dynamic array.
-  hb_font_t *hb_font;            // Font at this scale
-  b32 sdf;
-  b32 atlas_dirty;
-  b32 glyphs_added; /**< A glyph was inserted this frame; needs a redraw. */
-  u32 atlas_texture_id;
-  u32 atlas_width, atlas_height;
-
-  cheese_rect_t *free_rects; // Dynamic array.
-  arena_t *arena;
-
-  i32 ascender, descender, line_height;
-} cheese_font_size_variant_t;
-
-//
-//
-//
-
-/**
- * @brief A memoized shaping of one text/variant/scale triple: cumulative
- * widths and the HarfBuzz glyph run.
- */
-typedef struct {
-  u64 hash; /**< FNV-1a of the shaped bytes plus the variant, scale, direction
-               and resolved script. */
-  u32 len;  /**< Shaped text length, in bytes. */
-  cheese_font_size_variant_t *variant; /**< Variant the run was shaped with. */
-  f32 scale;                           /**< font->scale at shape time. */
-  u8 *bytes;   /**< Copy of the shaped text, for the collision check. */
-  f32 *widths; /**< text->len + 1 cumulative byte-boundary widths. */
-  hb_glyph_info_t *info;    /**< Shaped glyph info, glyph_count entries. */
-  hb_glyph_position_t *pos; /**< Shaped glyph positions, glyph_count entries. */
-  u32 glyph_count;          /**< Number of shaped glyphs in @c info / @c pos. */
-  cheese_glyph_override_t
-      *overrides; /**< Supplying face per glyph, glyph_count entries. */
-} cheese_font_width_entry_t;
-
-//
-//
-//
-
 /**
  * @brief Direction one text run is shaped in.
  * @details @ref CHEESE_TEXT_DIRECTION_AUTO leaves the direction to the
@@ -898,69 +861,6 @@ typedef enum {
   CHEESE_TEXT_DIRECTION_LTR,
   CHEESE_TEXT_DIRECTION_RTL,
 } cheese_text_direction_t;
-
-//
-//
-//
-
-/**
- * @brief One loaded face of a font: its FreeType handle plus style metadata.
- * @details Index 0 is the primary face (the same handle as the font's
- * @c ft_face convenience alias); 1 and up are additional faces in declaration
- * order. @c weight is the declared numeric weight (CSS 100..900 by
- * convention) and @c italic the declared slant. Both are metadata only: they
- * tell @ref cheese_font_set_style which face matches a requested style.
- */
-typedef struct {
-  ft_face_t ft_face; /**< The face's FreeType handle. */
-  f32 weight;        /**< Declared weight, 100..900 by convention. */
-  b32 italic;        /**< The face is an italic/oblique design. */
-} cheese_font_face_t;
-
-//
-//
-//
-
-/** @brief A loaded font: its face, metrics and size variants. */
-struct cheese_font {
-  ft_face_t ft_face;         /**< Convenience alias for faces[0].ft_face. */
-  cheese_font_face_t *faces; /**< Dynamic array of faces; index 0 is primary. */
-  f32 weight;                /**< Currently requested weight. */
-  b32 italic;                /**< Currently requested slant. */
-
-  arena_t *arena;
-  arena_t *scratch;
-  arena_t *shape_arena;
-  cheese_renderer_t *renderer;
-
-  cheese_font_width_entry_t *width_cache;
-  u32 width_cache_count;
-  u32 width_cache_next;
-  u64 width_cache_bytes;
-
-  u32 notdef_glyph_id;
-  u32 default_size;
-
-  b32 sdf;                   // renderer->sdf_text: one base SDF atlas, scaled
-  u32 base_size;             // pixel size the SDF atlas is generated at
-  u32 logical_size;          // last requested size
-  f32 scale;                 // logical_size / base_size (1.0 in bitmap mode)
-  f32 letter_spacing;        // extra device px after each cluster (emission)
-  f32 metric_letter_spacing; // extra logical px after each cluster (measure)
-  cheese_text_direction_t
-      direction; /**< Direction @ref cheese_font_shape_run and @ref
-                    cheese_font_measure_text shape the next run in;
-                    left-to-right for every legacy path. */
-  i32 base_ascender, base_descender, base_line_height;
-
-  cheese_font_size_variant_t **variants;
-  cheese_font_size_variant_t *active_variant;
-
-  cheese_glyph_filter_t glyph_filter; /**< Per-run hook installed by
-                                       @ref cheese_draw_text. */
-  cheese_t *glyph_filter_cheese;      /**< Context passed to @ref
-                                         glyph_filter. */
-};
 
 //
 //
@@ -1136,7 +1036,12 @@ typedef enum {
 typedef struct {
   f32 mouse_x, mouse_y; /**< Pointer position in logical units. */
   u32 mouse_buttons;
-  f32 scroll_x, scroll_y;
+  f32 scroll_x,           /**< Horizontal wheel delta in notches. Fractional,
+                              high-resolution, and multi-notch values are preserved;
+                              positive scrolls toward the content start. */
+      scroll_y;           /**< Vertical wheel delta in notches. Fractional,
+                             high-resolution, and multi-notch values are preserved;
+                             positive scrolls toward the content start. */
   f32 window_w, window_h; /**< Draw target size in physical pixels. */
   f32 content_scale; /**< Drawable pixels per logical pixel; <= 0 means 1. */
 
@@ -1160,13 +1065,19 @@ typedef struct {
 //
 //
 
-/** @brief The representation a property value uses */
+/**
+ * @brief The representation a property value uses.
+ * @details @c CHEESE_PROP_CALLBACK is a pointer payload containing one or more
+ * callbacks; it is stored with value kind @c CHEESE_PROP_PTR, and themes reject
+ * any property registered with this kind.
+ */
 typedef enum {
   CHEESE_PROP_COLOR,
   CHEESE_PROP_F32,
   CHEESE_PROP_U32,
   CHEESE_PROP_I32,
   CHEESE_PROP_PTR,
+  CHEESE_PROP_CALLBACK,
   CHEESE_PROP_KIND_COUNT,
 } cheese_prop_kind_t;
 
@@ -1176,7 +1087,7 @@ typedef enum {
 
 /**
  * @brief One widget-owned style property.
- * @details Ids are interned (@ref cheese_prop_register) and namespaced by
+ * @details Ids are interned (@ref cheese_style_prop_register) and namespaced by
  * convention (`"gauge/needle/angle"`). An entry's presence *is* its value:
  * unlike the body style's inherit sentinels there is no `set` bit, so `0` and
  * transparent are real values. @c kind selects the active union member.
@@ -1202,9 +1113,9 @@ typedef struct {
  * @details The named fields are the universal vocabulary every widget shares.
  * Anything component-specific - including the border and focus ring - is an
  * ordinary property in the @ref props bag, addressed by an interned id (@ref
- * cheese_prop_register), so styling can reach any component of any widget
- * without growing this struct. The core's own properties are declared in @ref
- * cheese_core_style_props_t. Colors and @c font_size keep `0` as inherit;
+ * cheese_style_prop_register), so styling can reach any component of any widget
+ * without growing this struct. The core's own properties are declared in
+ * @ref cheese_core_style_props_t. Colors and @c font_size keep `0` as inherit;
  * geometry uses @ref cheese_style_len_t presence wrappers, so a
  * zero-initialized style is a valid sparse all-inherit value and explicit zero
  * geometry is a real value. Construct geometry with @ref cheese_style_px,
@@ -1458,10 +1369,10 @@ typedef struct {
       u32 count;                 /**< Vertex count. */
     } triangles;
     struct {
-      f32 x, y;             /**< Destination top-left. */
-      f32 w, h;             /**< Destination size. */
-      u32 texture_id;       /**< The texture. */
-      cheese_color_t color; /**< Tint. */
+      f32 x, y;                 /**< Destination top-left. */
+      f32 w, h;                 /**< Destination size. */
+      cheese_texture_t texture; /**< The texture handle. */
+      cheese_color_t color;     /**< Tint. */
     } texture;
     struct {
       cheese_corners_t radius;  /**< Per-corner radius. */
@@ -1966,6 +1877,43 @@ typedef struct {
   const f32 *advances; /**< Direction-independent cumulative advance at every
                           byte offset, or null. */
 } cheese_text_layout_t;
+
+//
+//
+//
+
+/**
+ * @brief One immutable snapshot of the text properties a run draws with.
+ * @details Resolved once from a context style, font and optional explicit
+ * direction, then shared by measurement, layout, drawing and selection so the
+ * same size, weight, italic, spacing, scale and direction are used everywhere.
+ */
+typedef struct {
+  u32 font_size;         /**< Logical pixel size. */
+  f32 weight;            /**< Requested numeric weight. */
+  b32 italic;            /**< Requested slant. */
+  f32 letter_spacing;    /**< Extra logical px after each glyph cluster. */
+  f32 line_height_scale; /**< Multiplier from `"text/line_height"`. */
+  f32 scale;             /**< SDF logical scale, or `1` for raster fonts. */
+  cheese_text_direction_t direction; /**< Resolved paragraph direction. */
+} cheese_text_style_snapshot_t;
+
+//
+//
+//
+
+/**
+ * @brief Geometry of one line placed inside a box or label rect.
+ * @details Returned by the text box and label helpers so callers can draw
+ * decorations, hit boxes or highlights without re-measuring the text.
+ */
+typedef struct {
+  f32 x;           /**< Left edge of the placed text run. */
+  f32 top;         /**< Top of the placed line box. */
+  f32 baseline;    /**< Baseline y of the placed text. */
+  f32 width;       /**< Measured text width. */
+  f32 line_height; /**< Resolved line height. */
+} cheese_text_geometry_t;
 
 //
 //
@@ -2686,6 +2634,10 @@ typedef struct {
       transform; /**< Transform active when the overlay queued. */
   cheese_overlay_draw_fn draw;
   void *userdata;
+  b32 blocks;               /**< Whether this overlay blocks pointer input. */
+  cheese_rect_t block_rect; /**< Published bounds when it blocks. */
+  b32 modal;                /**< Whether this entry is a modal overlay. */
+  cheese_rect_t panel;      /**< Modal panel rect when @c modal is true. */
 } cheese_overlay_entry_t;
 
 //
@@ -2811,6 +2763,8 @@ typedef struct {
       *layout; /**< The run's bidirectional layout, or null. */
   cheese_text_direction_t direction; /**< Direction the run was drawn with. */
   f32 letter_spacing; /**< Logical letter spacing used to measure the run. */
+  cheese_text_style_snapshot_t
+      text_style; /**< Immutable text style snapshot used at record time. */
   cheese_transform_t
       transform;  /**< Local-to-global transform at record time. */
   u32 flat_start; /**< Start of the run's bytes in the frame's flat run buffer.
@@ -2850,17 +2804,18 @@ typedef struct {
 //
 //
 
-/** @brief The per-frame cheese context (see `core/init.h`). */
+/**
+ * @brief The per-frame cheese context (see `core/init.h`).
+ * @details Fields are internal frame state; consumers use the accessors in
+ * `core/input.h` and the draw, layout, style, and state APIs.
+ */
 struct cheese {
   cheese_renderer_t *renderer;
   arena_t *frame_arena;
-  arena_t *arena; // persistent arena (property registry lives here)
+  arena_t *arena; // persistent arena
   cheese_state_store_t *store;
 
-  stringmap_t *props; // persistent name -> cheese_prop_def_t;
-  u32 prop_next;      // next property id (ids are 1-based; 0 = none)
   cheese_core_style_props_t core_props; // interned ids of the core properties
-
   cheese_semantics_node_t *semantics_nodes; // per-frame darray
   u64 semantics_order;
   i32 semantics_current_parent;
@@ -2893,7 +2848,7 @@ struct cheese {
   b32 input_frame_needed;
 
   f32 mouse_x, mouse_y;
-  f32 scroll_x, scroll_y;
+  f32 scroll_x, scroll_y; /**< This frame's wheel deltas in notches. */
 
   u32 mouse_buttons;
   u32 mouse_prev_buttons;
@@ -2916,10 +2871,10 @@ struct cheese {
 
   cheese_value_t scroll_stack_x[CHEESE_STACK_MAX_DEPTH];
   cheese_value_t scroll_stack_y[CHEESE_STACK_MAX_DEPTH];
-  cheese_rect_t
+  cheese_rect_f_t
       scroll_view[CHEESE_STACK_MAX_DEPTH]; /**< Viewport, screen space. */
-  cheese_rect_t scroll_reveal[CHEESE_STACK_MAX_DEPTH]; /**< Reveal request;
-                                                          width 0 = none. */
+  cheese_rect_f_t scroll_reveal[CHEESE_STACK_MAX_DEPTH]; /**< Reveal request;
+                                                              width 0 = none. */
   u32 scroll_stack_depth;
   b32 wheel_consumed; /**< A widget already handled this frame's wheel input. */
 
@@ -2936,19 +2891,30 @@ struct cheese {
       scroll_physics; /**< Consumer-owned scroll motion; null = none. */
   void *scroll_physics_userdata; /**< State handed to @c scroll_physics. */
 
-  stringmap_t *class_styles;
+  stringmap_t *class_styles;            // per-frame class overrides.
+  stringmap_t *persistent_class_styles; // consumer classes in @c arena.
+  stringmap_t *theme_class_styles;      // built-in theme classes.
 
   cheese_style_scope_t scope_stack[CHEESE_STACK_MAX_DEPTH];
   u32 scope_depth;
 
   cheese_theme_t theme_palette; // active palette (persists across frames).
-  b32 theme_applied;            // cheese_theme_apply has been called.
+  cheese_theme_t
+      theme_built_palette;         // palette the built-in cache was built for.
+  b32 theme_applied;               // cheese_theme_apply has been called.
+  b32 theme_built;                 // built-in theme cache is populated.
+  arena_t *theme_arena;            // owns the built-in theme styles.
+  cheese_style_t theme_root_style; // classless built-in root style.
 
   b32 style_dirty;
   cheese_style_t resolved_style;
 
-  cheese_style_t role_styles[CHEESE_ROLE_MAX]; // typed per-role defaults.
+  cheese_style_t role_styles[CHEESE_ROLE_MAX]; // per-frame role defaults.
   b32 role_set[CHEESE_ROLE_MAX];               // which are registered.
+  cheese_style_t persistent_role_styles[CHEESE_ROLE_MAX]; // persistent roles.
+  b32 persistent_role_set[CHEESE_ROLE_MAX];
+  cheese_style_t theme_role_styles[CHEESE_ROLE_MAX]; // built-in theme roles.
+  b32 theme_role_set[CHEESE_ROLE_MAX];
 
   cheese_cursor_callback_t cursor_callback;
   void *cursor_callback_userdata;
@@ -2964,12 +2930,17 @@ struct cheese {
   b32 ime_active;         // a text widget requested IME this frame.
   cheese_rect_t ime_rect; // IME candidate anchor (logical coords).
 
-  cheese_overlay_entry_t *overlays; // per-frame darray, drawn last (top).
-  cheese_rect_t overlay_rect;       // this frame's topmost overlay bounds.
-  cheese_rect_t prev_overlay_rect;  // last frame's, for input blocking.
-  b32 overlay_blocked;              // pointer under a popover: mouse is muted.
-  f32 raw_mouse_x, raw_mouse_y;     // true pointer, for overlay hit-testing.
-  f32 content_scale;                // drawable px per logical px this frame.
+  cheese_overlay_entry_t *overlays;       // per-frame darray, drawn last (top).
+  cheese_overlay_entry_t *overlay_active; // overlay running in flush.
+  cheese_rect_t overlay_rect;      // union of this frame's blocking bounds.
+  cheese_rect_t prev_overlay_rect; // last frame's blocking union.
+  b32 overlay_blocked;             // pointer under a popover: mouse is muted.
+  b32 modal_active;                // a modal overlay is active this frame.
+  cheese_rect_t modal_rect;        // topmost modal panel rect.
+  u64 modal_node_begin;            // first semantics node from the modal.
+  u64 modal_node_end;              // one past its last semantics node.
+  f32 raw_mouse_x, raw_mouse_y;    // true pointer, for overlay hit-testing.
+  f32 content_scale;               // drawable px per logical px this frame.
 
   const cstr *preedit;      // IME composition text (UTF-8), or null.
   u32 preedit_len;          // preedit length in bytes.

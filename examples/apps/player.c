@@ -9,13 +9,7 @@
 #include <htils/math.h>
 #include <htils/string.h>
 
-#include <cheese/types.h>
-
-#include <cheese/render/draw.h>
-#include <cheese/render/text.h>
-
-#include <cheese/style/align.h>
-#include <cheese/style/value.h>
+#include <cheese.h>
 
 #include "player.h"
 
@@ -199,16 +193,14 @@ static void player_art_sync(cheese_t *cheese, example_player_t *p, u32 track) {
   if (p->art.id == 0) {
     p->art =
         cheese_texture_upload(cheese, PLAYER_ART_SIZE, PLAYER_ART_SIZE, pixels);
-
     if (p->art.id == 0)
       return;
 
     cheese_texture_set_filter(cheese, p->art, CHEESE_TEXTURE_FILTER_LINEAR);
-  } else {
-    cheese_update_texture_region(cheese, p->art.id, 0, 0, PLAYER_ART_SIZE,
+  } else
+    cheese_update_texture_region(cheese, p->art, 0, 0, PLAYER_ART_SIZE,
                                  PLAYER_ART_SIZE, pixels,
                                  PLAYER_ART_SIZE * PLAYER_ART_SIZE * 4);
-  }
 
   p->art_track = track;
   p->art_ready = true;
@@ -495,7 +487,7 @@ static void player_icon(cheese_t *cheese, player_icon_t icon, f32 cx, f32 cy,
     break;
   case PLAYER_ICON_PREV:
   case PLAYER_ICON_NEXT: {
-    f32 dir = icon == PLAYER_ICON_PREV ? 1.0f : -1.0f;
+    f32 dir = icon == PLAYER_ICON_PREV ? -1.0f : 1.0f;
     f32 base = cx - dir * half * 0.55f;
     f32 apex = cx + dir * half * 0.35f;
     v[0] = (cheese_vertex_t){base, cy - half, color};
@@ -589,7 +581,7 @@ static b32 player_transport_button(cheese_t *cheese, example_player_t *p,
   cheese_widget_emit(cheese, (cheese_semantics_t){.name = name},
                      CHEESE_ROLE_BUTTON, name, null, 0, &scope);
   cheese_tooltip(cheese, "player-tip", &p->tip,
-                 (cheese_rect_t){(i32)x, (i32)y, (u32)size, (u32)size}, name,
+                 cheese_rect_from_f32(cheese_rect_f(x, y, size, size)), name,
                  p->font);
 
   return activated;
@@ -617,7 +609,7 @@ static void player_draw_disc(cheese_t *cheese, example_player_t *p,
                              const cheese_theme_t *pal, b32 playing, f32 cx,
                              f32 cy, f32 r) {
   if (playing) {
-    p->disc_angle += cheese->delta_time * 0.8f;
+    p->disc_angle += cheese_delta_time(cheese) * 0.8f;
     while (p->disc_angle > PLAYER_TWO_PI)
       p->disc_angle -= PLAYER_TWO_PI;
   }
@@ -646,14 +638,14 @@ static void player_draw_disc(cheese_t *cheese, example_player_t *p,
   cheese_pop_transform(cheese);
 
   f32 art = r * 0.62f;
-  cheese_corners_t round = {art * 0.5f, art * 0.5f, art * 0.5f, art * 0.5f};
-  cheese_push_clip_rounded(cheese, cx - art * 0.5f, cy - art * 0.5f, art, art,
-                           round);
+  cheese_style_t cover = {.corner_radius =
+                              cheese_style_radii_uniform(art * 0.5f)};
+  cheese_push_style(cheese, cover);
   cheese_image(cheese, null,
                (cheese_semantics_t){.name = "cover", .role = CHEESE_ROLE_IMAGE},
                cx - art * 0.5f, cy - art * 0.5f, art, art, p->art,
                CHEESE_FIT_COVER, 0);
-  cheese_pop_clip(cheese);
+  cheese_pop_style(cheese);
 
   f32 mx = 0.0f;
   f32 my = 0.0f;
@@ -665,8 +657,7 @@ static void player_draw_disc(cheese_t *cheese, example_player_t *p,
   f32 dy = ly - cy;
   if (dx * dx + dy * dy <= r * r) {
     cheese_cursor_request(cheese, CHEESE_CURSOR_POINTER);
-    if ((cheese->mouse_buttons & ~cheese->mouse_prev_buttons) &
-        CHEESE_MOUSE_LEFT)
+    if (cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT))
       cheese_popup_open(cheese, &p->detail);
   }
 }
@@ -772,25 +763,20 @@ static void player_draw_lyrics(cheese_t *cheese, example_player_t *p,
       song->rtl ? &p->styles.lyric_rtl : &p->styles.lyric;
   f32 line_h = cheese_text_line_height(cheese, lyric, p->font);
   f32 step = line_h + 14.0f;
-  f32 base_off = cheese_text_baseline_offset(cheese, lyric, p->font);
 
   for (u32 i = 0; i < song->lyric_count; i++) {
     string_slice line = HTILS_STR_SLICE(song->lyrics[i]);
     b32 now = i == current;
     f32 top = y + (f32)i * step;
 
-    cheese_draw_text_box(cheese, lyric, x, top, w, line_h, &line, p->font,
-                         now ? pal->primary : pal->on_surface_variant,
-                         CHEESE_ALIGN_START, CHEESE_ALIGN_START);
-    if (now) {
-      f32 line_w = cheese_text_measure(cheese, lyric, p->font, &line);
-      f32 lx = cheese_text_align_x_dir(
-          CHEESE_ALIGN_START,
-          cheese_text_direction(cheese, lyric, CHEESE_TEXT_DIRECTION_AUTO), x,
-          w, line_w);
-      cheese_draw_text_decoration(cheese, &p->styles.underline, lx,
-                                  top + base_off, line_w, line_h, pal->primary);
-    }
+    cheese_text_geometry_t geometry =
+        cheese_draw_text_box(cheese, lyric, x, top, w, line_h, &line, p->font,
+                             now ? pal->primary : pal->on_surface_variant,
+                             CHEESE_ALIGN_START, CHEESE_ALIGN_START);
+    if (now)
+      cheese_draw_text_decoration(cheese, &p->styles.underline, geometry.x,
+                                  geometry.baseline, geometry.width,
+                                  geometry.line_height, pal->primary);
   }
 }
 
@@ -862,18 +848,16 @@ static void player_draw_info(cheese_t *cheese, example_player_t *p,
 static void player_detail_draw(cheese_t *cheese, void *userdata) {
   example_player_t *p = (example_player_t *)userdata;
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  cheese_rect_t panel = cheese_modal_rect(cheese);
+  f32 px = (f32)panel.x;
+  f32 py = (f32)panel.y;
+  f32 pw = (f32)panel.w;
+  f32 ph = (f32)panel.h;
 
   u32 track = cheese_state_get_u32(p->track);
   if (track >= PLAYER_SONG_COUNT)
     track = 0;
   const player_song_t *song = &player_songs[track];
-
-  const f32 pw = 420.0f;
-  const f32 ph = 320.0f;
-  f32 px = (win_w - pw) * 0.5f;
-  f32 py = (win_h - ph) * 0.5f;
 
   cheese_draw_bg(cheese, &p->styles.dialog, px, py, pw, ph,
                  p->styles.dialog.bg_color, 0, 1.0f);
@@ -881,13 +865,13 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
   f32 art = 148.0f;
   f32 ax = px + 20.0f;
   f32 ay = py + 20.0f;
-  cheese_corners_t round = {8.0f, 8.0f, 8.0f, 8.0f};
-  cheese_push_clip_rounded(cheese, ax, ay, art, art, round);
+  cheese_style_t cover = {.corner_radius = cheese_style_radii_uniform(8.0f)};
+  cheese_push_style(cheese, cover);
   cheese_image(
       cheese, null,
       (cheese_semantics_t){.name = "detail cover", .role = CHEESE_ROLE_IMAGE},
       ax, ay, art, art, p->art, CHEESE_FIT_COVER, 0);
-  cheese_pop_clip(cheese);
+  cheese_pop_style(cheese);
 
   f32 tx = ax + art + 20.0f;
   f32 tw = px + pw - 20.0f - tx;
@@ -936,10 +920,10 @@ static void player_detail_draw(cheese_t *cheese, void *userdata) {
   cheese_pop_style(cheese);
 
   if (close)
-    cheese_popup_close(&p->detail);
+    cheese_popup_dismiss(cheese, &p->detail);
   else
     cheese_popup_dismissed(cheese, &p->detail,
-                           (cheese_rect_t){(i32)px, (i32)py, (u32)pw, (u32)ph});
+                           cheese_rect_from_f32(cheese_rect_f(px, py, pw, ph)));
 }
 
 //
@@ -1201,28 +1185,26 @@ void player_tick(example_player_t *p, f32 dt) {
 
   if (cheese_state_get_b32(p->playing)) {
     f64 pos = cheese_state_get_f64(p->position) + (f64)dt;
+
     if (pos >= (f64)player_songs[track].duration) {
       player_step(p, 1);
       cheese_state_set_f64(p->position, 0.0);
-    } else {
+    } else
       cheese_state_set_f64(p->position, pos);
-    }
   }
-
-  cheese_state_dispatch(p->store);
 }
 
 void player_draw(cheese_t *cheese, example_player_t *p) {
   cheese_anim_state_begin(&p->anims);
-  cheese_anim_state_tick(cheese, &p->anims, cheese->delta_time);
+  cheese_anim_state_tick(cheese, &p->anims, cheese_delta_time(cheese));
   if (!cheese_theme_palette(cheese)) {
     cheese_theme_t dark = cheese_theme_dark();
     cheese_theme_apply(cheese, &dark);
   }
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
 
   u32 track = cheese_state_bind_u32(p->track);
   if (track >= PLAYER_SONG_COUNT)
@@ -1368,9 +1350,14 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
     player_draw_info(cheese, p, pal, right_x + pad * 2.0f, panel_y + pad,
                      right_w - pad * 4.0f, track);
 
-  if (p->detail.open)
-    cheese_overlay_modal(cheese, "player-scrim", 0.0f, 0.0f, win_w, win_h,
+  if (p->detail.open) {
+    f32 pw = 420.0f;
+    f32 ph = 320.0f;
+    f32 px = (win_w - pw) * 0.5f;
+    f32 py = (win_h - ph) * 0.5f;
+    cheese_overlay_modal(cheese, "player-scrim", px, py, pw, ph,
                          player_detail_draw, p);
+  }
 }
 
 void *player_app_init(cheese_state_store_t *store, arena_t *persistent,

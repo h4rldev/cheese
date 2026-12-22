@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #include <SDL3/SDL.h>
@@ -479,6 +480,10 @@ int main(int argc, char **argv) {
       example.redraw = false;
       cheese_clear_frame_needed(&cheese);
 
+      // Direct-loop equivalent of cheese_app_update: dispatch once before
+      // the app tick; rendering never dispatches.
+      cheese_dispatch(&cheese);
+
       if (app->tick)
         app->tick(app_state, dt);
 
@@ -499,7 +504,7 @@ int main(int argc, char **argv) {
 
   if (app->destroy)
     app->destroy(&cheese, app_state);
-  cheese_font_destroy(&renderer, font);
+  cheese_font_destroy(font);
   cheese_font_system_destroy();
 
   for (u32 i = 0; i < CHEESE_CURSOR_MAX; i++)
@@ -510,6 +515,7 @@ int main(int argc, char **argv) {
   SDL_DestroyWindow(window);
   SDL_Quit();
 
+  cheese_destroy(&cheese);
   arena_free(font_arena);
   arena_free(frame_arena);
   arena_free(persistent);

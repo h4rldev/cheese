@@ -10,6 +10,7 @@
 
 #include <cheese/core/init.h>
 #include <cheese/core/layout.h>
+#include <cheese/core/scroll.h>
 #include <cheese/core/state.h>
 
 #include <cheese/widgets/container.h>
@@ -115,14 +116,14 @@ static void frame(cheese_t *cheese, arena_t *frame_arena, cheese_state_t *outer,
   cheese_begin(cheese, frame_arena, null, &g_renderer, input, 0.016f);
 
   cheese_begin_scroll(cheese, null, (cheese_semantics_t){0}, 10.0f, 10.0f,
-                      cheese_px(100.0f), cheese_px(100.0f),
-                      cheese_val_f32(0.0f), cheese_val_state(outer));
+                      100.0f, 100.0f, cheese_val_f32(0.0f),
+                      cheese_val_state(outer));
   rows(cheese, 5, 60.0f);
 
   if (inner) {
     cheese_begin_scroll(cheese, null, (cheese_semantics_t){0}, 10.0f, 60.0f,
-                        cheese_px(100.0f), cheese_px(100.0f),
-                        cheese_val_f32(0.0f), cheese_val_state(inner));
+                        100.0f, 100.0f, cheese_val_f32(0.0f),
+                        cheese_val_state(inner));
     rows(cheese, 3, 120.0f);
     cheese_end_scroll(cheese);
   }
@@ -132,7 +133,9 @@ static void frame(cheese_t *cheese, arena_t *frame_arena, cheese_state_t *outer,
   arena_clear(frame_arena);
 }
 
-/***********************************/
+//
+//
+//
 
 int main(void) {
   arena_t *arena = arena_new(MiB(32), MiB(1));
@@ -141,6 +144,17 @@ int main(void) {
   cheese_state_t *outer = cheese_state_f32(cheese.store, "outer", 0.0f);
   cheese_state_t *inner = cheese_state_f32(cheese.store, "inner", 0.0f);
 
+  cheese_state_set_f32(outer, 50.0f);
+  frame(&cheese, frame_arena, outer, null, 50.0f, 50.0f, -2.0f);
+  assert(cheese_state_get_f32(outer) == 100.0f &&
+         "wheel magnitude is preserved");
+
+  cheese_state_set_f32(outer, 50.0f);
+  frame(&cheese, frame_arena, outer, null, 50.0f, 50.0f, -0.5f);
+  assert(cheese_state_get_f32(outer) == 62.5f &&
+         "fractional wheel input moves proportionally");
+
+  cheese_state_set_f32(outer, 0.0f);
   frame(&cheese, frame_arena, outer, null, 50.0f, 50.0f, -1.0f);
   assert(cheese_state_get_f32(outer) == 25.0f &&
          "one notch over the viewport scrolls a quarter of it");
@@ -167,6 +181,24 @@ int main(void) {
          "the inner viewport takes the notch");
   assert(cheese_state_get_f32(outer) == 50.0f &&
          "the outer viewport leaves a notch the inner one consumed");
+
+  cheese_state_t *sx = cheese_state_f32(cheese.store, "sx", 0.0f);
+  cheese_state_t *sy = cheese_state_f32(cheese.store, "sy", 100.0f);
+  cheese_input_t diag = {.window_w = 400.0f,
+                         .window_h = 400.0f,
+                         .scroll_x = -1.0f,
+                         .scroll_y = -1.0f};
+  cheese_begin(&cheese, frame_arena, null, &g_renderer, diag, 0.016f);
+  cheese_scroll_wheel(&cheese, cheese_val_state(sx), cheese_val_state(sy),
+                      100.0f, 100.0f, 25.0f);
+  cheese_end(&cheese);
+  assert(cheese_state_get_f32(sx) == 25.0f && "x moves");
+  assert(cheese_state_get_f32(sy) == 100.0f && "y stays at its end");
+  f32 ox = -1.0f, oy = -1.0f;
+  cheese_scroll_overscroll(&cheese, cheese_val_state(sx), &ox, &oy);
+  assert(ox == 0.0f && oy == 0.0f &&
+         "a view that moved on x reports no overscroll on y");
+  arena_clear(frame_arena);
 
   printf("scroll_wheel: ok\n");
   arena_free(frame_arena);

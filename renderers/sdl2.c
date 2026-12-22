@@ -240,7 +240,7 @@ static cheese_corners_t sdl2_scale_radii(cheese_corners_t radius, f32 w,
   if (tr + br > h && tr + br > 0)
     sc = sdl2_min(sc, h / (tr + br));
 
-  return (cheese_corners_t){tl * sc, tr * sc, bl * sc, br * sc};
+  return cheese_corners(tl * sc, tr * sc, br * sc, bl * sc);
 }
 
 //

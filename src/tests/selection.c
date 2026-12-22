@@ -505,7 +505,7 @@ int main(void) {
   cheese_end(&cheese);
   assert(cheese.text_run_count == 0 && "non-selectable text is not recorded");
 
-  cheese_font_destroy(&g_renderer, font);
+  cheese_font_destroy(font);
   cheese_font_system_destroy();
   arena_free(frame);
   arena_free(font_arena);

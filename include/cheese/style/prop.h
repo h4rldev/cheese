@@ -66,20 +66,70 @@
 //
 
 /**
- * @brief Intern a widget-owned property name and return its stable id.
- * @details Ids persist for the context and are 1-based (0 = none); registering
- * the same name twice returns the same id and kind. Names are namespaced by
- * convention (`"gauge/needle/angle"`, `"slider/thumb/color"`), so a third-party
- * widget adds styling fields with no core edit.
+ * @brief Intern a property name and return its process-wide stable id.
+ * @details Ids are shared by every @ref cheese_t in the process and are
+ * 1-based (0 = none); registering the same name and kind twice returns the
+ * same id without allocating again. Names are namespaced by convention
+ * (`"gauge/needle/angle"`, `"slider/thumb/color"`), so a third-party widget
+ * adds styling fields with no core edit. The registry is thread-safe and lives
+ * for the process lifetime: ids are never reused or invalidated, so a
+ * file-scope id cache stays valid across every context and there is no
+ * teardown call.
  *
- * @param cheese The cheese context.
+ * @param cheese Any valid cheese context.
  * @param name The property name.
- * @param kind The value representation.
+ * @param kind The value representation; must be below
+ * @c CHEESE_PROP_KIND_COUNT.
  *
- * @return The property id, or `0` on failure.
+ * @return The property id, or `0` on failure or a kind conflict.
  */
 u32 cheese_style_prop_register(cheese_t *cheese, const cstr *name,
                                cheese_prop_kind_t kind);
+
+//
+//
+//
+
+/**
+ * @brief Intern a property name with a pointer payload size.
+ * @details Like @ref cheese_style_prop_register, but records the size of a
+ * @c CHEESE_PROP_PTR payload so clones, merges and persistent registrations can
+ * deep-copy it instead of aliasing the source arena. Re-registering the same
+ * name and kind with the same size returns the same id; a plain registration
+ * followed by a sized one upgrades the stored size. A size on a non-pointer
+ * kind is ignored. Register callback payloads with @c CHEESE_PROP_CALLBACK so
+ * theme validation can reject them generically; their values are still set as
+ * @c CHEESE_PROP_PTR.
+ *
+ * @param cheese Any valid cheese context.
+ * @param name The property name.
+ * @param kind The value representation; must be below
+ * @c CHEESE_PROP_KIND_COUNT.
+ * @param size The pointer payload size in bytes, or `0` when it must stay
+ * caller-owned.
+ *
+ * @return The property id, or `0` on failure, a kind conflict, or a size
+ * conflict.
+ */
+u32 cheese_style_prop_register_sized(cheese_t *cheese, const cstr *name,
+                                     cheese_prop_kind_t kind, u32 size);
+
+//
+//
+//
+
+/**
+ * @brief Whether a registered property carries callbacks.
+ * @details True for a property registered with @c CHEESE_PROP_CALLBACK, such
+ * as a border painter, glyph filter, draw filter, paint recipe, or third-party
+ * widget callback. Theme validation uses this to reject behaviour properties
+ * without hardcoding property names.
+ *
+ * @param prop The property id.
+ *
+ * @return True when @p prop is registered as a callback property.
+ */
+b32 cheese_style_prop_is_callback(u32 prop);
 
 //
 //
@@ -101,13 +151,17 @@ void cheese_style_prop_register_core(cheese_t *cheese);
 
 /**
  * @brief Write a property into a style.
- * @details Allocates from @c cheese's per-frame arena; a style with no other
- * properties costs no allocation. Replaces any existing value for @c prop.
+ * @details Validates @p prop against the process-wide registry and @p value's
+ * kind against that property's registered kind; an unknown id or mismatch is
+ * logged and ignored. Allocates from @c cheese's per-frame arena and replaces
+ * any existing value for @c prop; a style with no other properties costs no
+ * allocation.
  *
  * @param cheese The cheese context (for the arena).
  * @param style The style to write.
- * @param prop The property id.
- * @param value The value; its @c id and @c kind are overwritten from @c prop.
+ * @param prop The registered property id.
+ * @param value The value; its @c id is overwritten from @c prop and its
+ * @c kind must match the registered kind.
  */
 void cheese_style_prop_set(cheese_t *cheese, cheese_style_t *style, u32 prop,
                            cheese_prop_t value);
@@ -117,8 +171,29 @@ void cheese_style_prop_set(cheese_t *cheese, cheese_style_t *style, u32 prop,
 //
 
 /**
+ * @brief Write a property into a style using an explicit arena.
+ * @details Same validation and replacement semantics as @ref
+ * cheese_style_prop_set, but allocates the property array from @p arena rather
+ * than the frame arena, so a caller can build a persistent style outside a
+ * frame. A sized @c CHEESE_PROP_PTR payload is copied into @p arena. Use this
+ * with an arena that outlives every consumer of the style; mixing arenas
+ * between styles is safe because payload copies are owned by @p arena.
+ *
+ * @param arena The arena that will own the property array and any payload.
+ * @param style The style to write.
+ * @param prop The registered property id.
+ * @param value The value; sized pointer payloads are copied.
+ */
+void cheese_style_prop_set_arena(arena_t *arena, cheese_style_t *style,
+                                 u32 prop, cheese_prop_t value);
+
+//
+//
+//
+
+/**
  * @brief Write a color property by interned id.
- * @details Replaces any existing value; see @ref cheese_style_set_prop for
+ * @details Replaces any existing value; see @ref cheese_style_prop_set for
  * allocation and kind semantics.
  *
  * @param cheese The cheese context (for the arena).
@@ -135,7 +210,7 @@ void cheese_style_prop_set_color(cheese_t *cheese, cheese_style_t *style,
 
 /**
  * @brief Write an f32 property by interned id.
- * @details Replaces any existing value; see @ref cheese_style_set_prop for
+ * @details Replaces any existing value; see @ref cheese_style_prop_set for
  * allocation and kind semantics.
  *
  * @param cheese The cheese context (for the arena).
@@ -152,7 +227,7 @@ void cheese_style_prop_set_f32(cheese_t *cheese, cheese_style_t *style,
 
 /**
  * @brief Write a u32 property by interned id.
- * @details Replaces any existing value; see @ref cheese_style_set_prop for
+ * @details Replaces any existing value; see @ref cheese_style_prop_set for
  * allocation and kind semantics.
  *
  * @param cheese The cheese context (for the arena).
@@ -169,7 +244,7 @@ void cheese_style_prop_set_u32(cheese_t *cheese, cheese_style_t *style,
 
 /**
  * @brief Write an i32 property by interned id.
- * @details Replaces any existing value; see @ref cheese_style_set_prop for
+ * @details Replaces any existing value; see @ref cheese_style_prop_set for
  * allocation and kind semantics.
  *
  * @param cheese The cheese context (for the arena).
@@ -312,7 +387,7 @@ b32 cheese_style_prop_get(const cheese_style_t *style, u32 prop,
 //
 
 /**
- * @brief Read a color property, or @c fallback when absent.
+ * @brief Read a color property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The interned property id.
@@ -328,7 +403,7 @@ cheese_color_t cheese_style_prop_get_color(const cheese_style_t *style,
 //
 
 /**
- * @brief Read an f32 property, or @c fallback when absent.
+ * @brief Read an f32 property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The interned property id.
@@ -344,7 +419,7 @@ f32 cheese_style_prop_get_f32(const cheese_style_t *style, u32 prop,
 //
 
 /**
- * @brief Read a u32 property, or @c fallback when absent.
+ * @brief Read a u32 property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The interned property id.
@@ -360,7 +435,7 @@ u32 cheese_style_prop_get_u32(const cheese_style_t *style, u32 prop,
 //
 
 /**
- * @brief Read an i32 property, or @c fallback when absent.
+ * @brief Read an i32 property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The interned property id.
@@ -392,7 +467,24 @@ void cheese_style_prop_remove(cheese_t *cheese, cheese_style_t *style,
 //
 
 /**
- * @brief Read a gradient property, or @c fallback when absent.
+ * @brief Remove a property using an explicit arena.
+ * @details Copy-on-write removal into @p arena, safe for a prop-bearing style
+ * owned by that arena. Use the frame variant inside a frame and this variant
+ * with a persistent arena.
+ *
+ * @param arena The arena that owns the trimmed property array.
+ * @param style The style to edit.
+ * @param prop The property id.
+ */
+void cheese_style_prop_remove_arena(arena_t *arena, cheese_style_t *style,
+                                    u32 prop);
+
+//
+//
+//
+
+/**
+ * @brief Read a gradient property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The property id.
@@ -408,7 +500,7 @@ cheese_gradient_t cheese_style_prop_get_gradient(const cheese_style_t *style,
 //
 
 /**
- * @brief Read a paint property, or @c fallback when absent.
+ * @brief Read a paint property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The property id.
@@ -424,7 +516,7 @@ cheese_paint_t cheese_style_prop_get_paint(const cheese_style_t *style,
 //
 
 /**
- * @brief Read a mark painter property, or @c fallback when absent.
+ * @brief Read a mark painter property, or @c fallback when absent or mistyped.
  *
  * @param style The resolved style.
  * @param prop The property id.

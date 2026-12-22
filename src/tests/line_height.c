@@ -7,6 +7,8 @@
 
 #include <cheese.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }

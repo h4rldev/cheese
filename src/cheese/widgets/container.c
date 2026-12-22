@@ -91,9 +91,8 @@ static b32 scroll_axis_blocked(cheese_value_t binding, f32 view_pos,
 //
 
 void cheese_begin_container(cheese_t *cheese, const cstr *classes,
-                            cheese_semantics_t semantics, f32 x, f32 y,
-                            cheese_size_t w, cheese_size_t h,
-                            const cheese_layout_t *layout) {
+                            cheese_semantics_t semantics, f32 x, f32 y, f32 w,
+                            f32 h, const cheese_layout_t *layout) {
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_CONTAINER, classes,
                               null);
@@ -104,9 +103,8 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
   f32 pad_right = cheese_style_get_pad_right(&style);
   f32 alpha = cheese_style_get_opacity(cheese, &style);
 
-  cheese_layout_t *parent = cheese_current_layout(cheese);
-  f32 rw = cheese_size_resolve(w, parent ? parent->width : 0.0f, 0.0f);
-  f32 rh = cheese_size_resolve(h, parent ? parent->height : 0.0f, 0.0f);
+  f32 rw = w;
+  f32 rh = h;
   if (rw < 0.0f)
     rw = 0.0f;
   if (rh < 0.0f)
@@ -114,7 +112,7 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
 
   cheese_semantics_begin_node(
       cheese, semantics, CHEESE_ROLE_CONTAINER, null,
-      (cheese_rect_t){(i32)x, (i32)y, (u32)rw, (u32)rh});
+      cheese_rect_from_f32(cheese_rect_f(x, y, rw, rh)));
 
   cheese_push_scope(cheese, cheese_style_new(), classes);
 
@@ -128,24 +126,14 @@ void cheese_begin_container(cheese_t *cheese, const cstr *classes,
 
   cheese_push_clip(cheese, clip_x, clip_y, clip_w, clip_h);
 
-  cheese_layout_t child = *layout;
-  child.x = x + pad_left;
-  child.y = y + pad_top;
-  child.width = rw - pad_left - pad_right;
-  child.height = rh - pad_top - pad_bottom;
-  child.origin_x = child.x;
-  child.origin_y = child.y;
-  child.line_cross = 0.0f;
-  child.container_w = rw;
-  child.container_h = rh;
-  child.anchor = CHEESE_ANCHOR_FLOW;
-
+  cheese_layout_t child =
+      cheese_layout_box(layout, x + pad_left, y + pad_top,
+                        rw - pad_left - pad_right, rh - pad_top - pad_bottom);
   cheese_push_layout(cheese, child);
 }
 
 void cheese_begin_container_auto(cheese_t *cheese, const cstr *classes,
-                                 cheese_semantics_t semantics, cheese_size_t w,
-                                 cheese_size_t h) {
+                                 cheese_semantics_t semantics, f32 w, f32 h) {
   cheese_layout_t *layout = cheese_current_layout(cheese);
 
   cheese_style_t style;
@@ -157,8 +145,8 @@ void cheese_begin_container_auto(cheese_t *cheese, const cstr *classes,
   f32 margin_top = cheese_style_get_margin_top(&style);
   f32 margin_right = cheese_style_get_margin_right(&style);
 
-  f32 rw = cheese_size_resolve(w, layout->width, 0.0f);
-  f32 rh = cheese_size_resolve(h, layout->height, 0.0f);
+  f32 rw = w;
+  f32 rh = h;
 
   f32 x, y;
   cheese_layout_place(cheese, &rw, &rh, &x, &y);
@@ -171,14 +159,20 @@ void cheese_begin_container_auto(cheese_t *cheese, const cstr *classes,
     inner_h = 0.0f;
 
   cheese_begin_container(cheese, classes, semantics, x + margin_left,
-                         y + margin_top, cheese_px(inner_w), cheese_px(inner_h),
-                         layout);
+                         y + margin_top, inner_w, inner_h, layout);
+}
+
+void cheese_end_container(cheese_t *cheese) {
+  cheese_pop_layout(cheese);
+  cheese_pop_clip(cheese);
+  cheese_pop_scope(cheese);
+  cheese_semantics_end_node(cheese);
 }
 
 void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
-                         cheese_semantics_t semantics, f32 x, f32 y,
-                         cheese_size_t w, cheese_size_t h,
-                         cheese_value_t scroll_x, cheese_value_t scroll_y) {
+                         cheese_semantics_t semantics, f32 x, f32 y, f32 w,
+                         f32 h, cheese_value_t scroll_x,
+                         cheese_value_t scroll_y) {
   cheese_style_t style;
   cheese_style_resolve_scoped(cheese, &style, CHEESE_ROLE_SCROLL, classes,
                               null);
@@ -186,8 +180,8 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
   f32 alpha = cheese_style_get_opacity(cheese, &style);
 
   cheese_layout_t *parent = cheese_current_layout(cheese);
-  f32 rw = cheese_size_resolve(w, parent ? parent->width : 0.0f, 0.0f);
-  f32 rh = cheese_size_resolve(h, parent ? parent->height : 0.0f, 0.0f);
+  f32 rw = w;
+  f32 rh = h;
 
   f32 sx = cheese_value_f32(scroll_x);
   f32 sy = cheese_value_f32(scroll_y);
@@ -196,15 +190,14 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
   if (depth < CHEESE_STACK_MAX_DEPTH) {
     cheese->scroll_stack_x[depth] = scroll_x;
     cheese->scroll_stack_y[depth] = scroll_y;
-    cheese->scroll_view[depth] =
-        (cheese_rect_t){(i32)x, (i32)y, (u32)rw, (u32)rh};
-    cheese->scroll_reveal[depth] = (cheese_rect_t){0};
+    cheese->scroll_view[depth] = cheese_rect_f(x, y, rw, rh);
+    cheese->scroll_reveal[depth] = (cheese_rect_f_t){0};
     cheese->scroll_stack_depth++;
   }
 
   cheese_semantics_begin_node(
       cheese, semantics, CHEESE_ROLE_CONTAINER, null,
-      (cheese_rect_t){(i32)x, (i32)y, (u32)rw, (u32)rh});
+      cheese_rect_from_f32(cheese_rect_f(x, y, rw, rh)));
 
   cheese_push_scope(cheese, cheese_style_new(), classes);
   cheese_draw_bg(cheese, &style, x, y, rw, rh, style.bg_color, 0, alpha);
@@ -212,18 +205,7 @@ void cheese_begin_scroll(cheese_t *cheese, const cstr *classes,
 
   cheese_push_clip(cheese, x, y, rw, rh);
 
-  cheese_layout_t child = *parent;
-  child.x = x - sx;
-  child.y = y - sy;
-  child.width = rw;
-  child.height = rh;
-  child.origin_x = child.x;
-  child.origin_y = child.y;
-  child.line_cross = 0.0f;
-  child.container_w = rw;
-  child.container_h = rh;
-  child.anchor = CHEESE_ANCHOR_FLOW;
-
+  cheese_layout_t child = cheese_layout_box(parent, x - sx, y - sy, rw, rh);
   cheese_push_layout(cheese, child);
 }
 
@@ -231,8 +213,7 @@ void cheese_scroll_into_view(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h) {
   if (cheese->scroll_stack_depth == 0)
     return;
   u32 depth = cheese->scroll_stack_depth - 1;
-  cheese->scroll_reveal[depth] =
-      (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h};
+  cheese->scroll_reveal[depth] = cheese_rect_f(x, y, w, h);
 }
 
 void cheese_end_scroll(cheese_t *cheese) {
@@ -250,49 +231,39 @@ void cheese_end_scroll(cheese_t *cheese) {
                            "viewport with no bound scroll_y; it can not scroll",
                            used_h, child->height);
 
-    cheese_rect_t view = cheese->scroll_view[i];
-    cheese_rect_t reveal = cheese->scroll_reveal[i];
+    cheese_rect_f_t view = cheese->scroll_view[i];
+    cheese_rect_f_t reveal = cheese->scroll_reveal[i];
     if (reveal.w > 0 && reveal.h > 0) {
       cheese_scroll_apply(cheese, cheese->scroll_stack_x[i],
-                          scroll_reveal_axis(cheese->scroll_stack_x[i],
-                                             (f32)view.x, (f32)view.w, used_w,
-                                             (f32)reveal.x, (f32)reveal.w),
-                          used_w - (f32)view.w);
+                          scroll_reveal_axis(cheese->scroll_stack_x[i], view.x,
+                                             view.w, used_w, reveal.x,
+                                             reveal.w),
+                          used_w - view.w);
       cheese_scroll_apply(cheese, cheese->scroll_stack_y[i],
-                          scroll_reveal_axis(cheese->scroll_stack_y[i],
-                                             (f32)view.y, (f32)view.h, used_h,
-                                             (f32)reveal.y, (f32)reveal.h),
-                          used_h - (f32)view.h);
+                          scroll_reveal_axis(cheese->scroll_stack_y[i], view.y,
+                                             view.h, used_h, reveal.y,
+                                             reveal.h),
+                          used_h - view.h);
 
-      if (i > 0 && (scroll_axis_blocked(cheese->scroll_stack_x[i], (f32)view.x,
-                                        (f32)view.w, used_w, (f32)reveal.x,
-                                        (f32)reveal.w) ||
-                    scroll_axis_blocked(cheese->scroll_stack_y[i], (f32)view.y,
-                                        (f32)view.h, used_h, (f32)reveal.y,
-                                        (f32)reveal.h)))
+      if (i > 0 && (scroll_axis_blocked(cheese->scroll_stack_x[i], view.x,
+                                        view.w, used_w, reveal.x, reveal.w) ||
+                    scroll_axis_blocked(cheese->scroll_stack_y[i], view.y,
+                                        view.h, used_h, reveal.y, reveal.h)))
         cheese->scroll_reveal[i - 1] = reveal;
     }
 
     f32 mx, my;
     cheese_mouse_local(cheese, &mx, &my);
 
-    b32 over = mx >= (f32)view.x && mx <= (f32)view.x + (f32)view.w &&
-               my >= (f32)view.y && my <= (f32)view.y + (f32)view.h;
+    b32 over = mx >= view.x && mx <= view.x + view.w && my >= view.y &&
+               my <= view.y + view.h;
     if (over) {
-      /* shortcut: one notch is 25% of the viewport; promote to a style prop
-       * if a consumer needs a different step. */
       cheese_scroll_wheel(cheese, cheese->scroll_stack_x[i],
-                          cheese->scroll_stack_y[i], used_w - (f32)view.w,
-                          used_h - (f32)view.h, (f32)view.h * 0.25f);
+                          cheese->scroll_stack_y[i], used_w - view.w,
+                          used_h - view.h, view.h * 0.25f);
     }
   }
-  cheese_pop_layout(cheese);
-  cheese_pop_clip(cheese);
-  cheese_pop_scope(cheese);
-  cheese_semantics_end_node(cheese);
-}
 
-void cheese_end_container(cheese_t *cheese) {
   cheese_pop_layout(cheese);
   cheese_pop_clip(cheese);
   cheese_pop_scope(cheese);

@@ -1,5 +1,7 @@
 /***********************************/
 
+#include <stdlib.h>
+
 #include <raylib.h>
 
 #include <htils/arena.h>
@@ -247,6 +249,10 @@ int main(int argc, char **argv) {
 
     cheese_clear_frame_needed(&cheese);
 
+    // Direct-loop equivalent of cheese_app_update: dispatch once before
+    // the app tick; rendering never dispatches.
+    cheese_dispatch(&cheese);
+
     if (app->tick)
       app->tick(app_state, dt);
 
@@ -263,10 +269,11 @@ int main(int argc, char **argv) {
 
   if (app->destroy)
     app->destroy(&cheese, app_state);
-  cheese_font_destroy(&renderer, font);
+  cheese_font_destroy(font);
   cheese_font_system_destroy();
   CloseWindow();
 
+  cheese_destroy(&cheese);
   arena_free(font_arena);
   arena_free(frame_arena);
   arena_free(persistent);

@@ -64,7 +64,7 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
 
   cheese_semantics_emit(cheese, semantics, CHEESE_ROLE_IMAGE, semantics.name,
                         null, 0,
-                        (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
+                        cheese_rect_from_f32(cheese_rect_f(x, y, w, h)));
 
   if (!texture.id || texture.width == 0 || texture.height == 0) {
     b32 clip = rounded && (cheese->renderer->push_clip != null ||
@@ -117,7 +117,7 @@ void cheese_image(cheese_t *cheese, const cstr *classes,
       cheese_push_clip(cheese, x, y, w, h);
   }
 
-  cheese_draw_texture(cheese, dx, dy, dw, dh, texture.id,
+  cheese_draw_texture(cheese, dx, dy, dw, dh, texture,
                       tint ? tint : 0xFFFFFFFF);
 
   if (clip)

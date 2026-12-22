@@ -8,6 +8,8 @@
 #include <htils/math.h>
 #include <htils/string.h>
 
+#include <cheese.h>
+
 #include "clicker.h"
 
 /***********************************/
@@ -96,7 +98,8 @@ static void clicker_score_glyph(cheese_t *cheese, cheese_glyph_quad_t *quad,
     return;
 
   f32 arc = sinf(3.14159265f * (f32)(index + 1) / (f32)(count + 1));
-  quad->y -= arc * clicker_press(c)->current * 10.0f * cheese->content_scale;
+  quad->y -=
+      arc * clicker_press(c)->current * 10.0f * cheese_content_scale(cheese);
 }
 
 //
@@ -241,7 +244,7 @@ void clicker_tick(example_clicker_t *c, f32 dt) {
 
 void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
   cheese_anim_state_begin(&c->anims);
-  cheese_anim_state_tick(cheese, &c->anims, cheese->delta_time);
+  cheese_anim_state_tick(cheese, &c->anims, cheese_delta_time(cheese));
 
   if (!cheese_theme_palette(cheese)) {
     cheese_theme_t dark = cheese_theme_dark();
@@ -250,8 +253,8 @@ void clicker_draw(cheese_t *cheese, example_clicker_t *c) {
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   clicker_styles_update(cheese, c, pal);
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
   f32 col_w = f32_clamp(win_w - 48.0f, 120.0f, 340.0f);
 
   f32 x = (win_w - col_w) * 0.5f;

@@ -791,20 +791,20 @@ static void butter_draw_text(void *userdata, f32 x, f32 y, const string *text,
                              cheese_font_t *font, cheese_color_t color,
                              f32 scale) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
-  if (!font || !font->active_variant || !text || text->len == 0) {
+  if (!font || !text || text->len == 0) {
     cheese_log_error("Invalid text or font");
     return;
   }
 
-  if (!font->active_variant->atlas_texture_id ||
-      font->active_variant->atlas_dirty) {
+  b32 sdf = false;
+  if (!cheese_font_active_atlas(font, null, &sdf)) {
     cheese_log_info("Font atlas not ready or dirty, rebuilding next frame");
     return;
   }
 
   butter_text_emit_t emit = {
       .renderer = renderer,
-      .pipe = font->active_variant->sdf ? renderer->sdf_pipeline : null,
+      .pipe = sdf ? renderer->sdf_pipeline : null,
   };
 
   cheese_font_shape_run(font, text, x, y, scale, color, butter_count_glyph,

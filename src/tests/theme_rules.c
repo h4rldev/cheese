@@ -128,7 +128,7 @@ int main(void) {
   cheese_style_t mark_style = cheese_style_new();
   cheese_style_set_bg_color(&mark_style, 0xFF000002);
   u32 mark_prop = cheese_style_prop_register(
-      &cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_PTR);
+      &cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_CALLBACK);
   cheese_style_prop_set_mark(
       &cheese, &mark_style, mark_prop,
       (cheese_mark_painter_t){.draw = stub_mark, .userdata = null});
@@ -144,7 +144,7 @@ int main(void) {
   cheese_style_t chevron_style = cheese_style_new();
   cheese_style_set_bg_color(&chevron_style, 0xFF000003);
   u32 chevron_prop = cheese_style_prop_register(
-      &cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_PTR);
+      &cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_CALLBACK);
   cheese_style_prop_set_mark(
       &cheese, &chevron_style, chevron_prop,
       (cheese_mark_painter_t){.draw = stub_mark, .userdata = null});
@@ -160,7 +160,7 @@ int main(void) {
   cheese_style_t tabs_painter_style = cheese_style_new();
   cheese_style_set_bg_color(&tabs_painter_style, 0xFF000004);
   u32 tabs_painter_prop = cheese_style_prop_register(
-      &cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_PTR);
+      &cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_CALLBACK);
   cheese_style_prop_set_mark(
       &cheese, &tabs_painter_style, tabs_painter_prop,
       (cheese_mark_painter_t){.draw = stub_mark, .userdata = null});
@@ -172,6 +172,25 @@ int main(void) {
   assert(got.bg_color == 0 &&
          !cheese_style_prop_get(&got, tabs_painter_prop, null) &&
          "a rule carrying a tabs indicator painter is rejected");
+
+  u32 plugin_cb = cheese_style_prop_register(
+      &cheese, "test/plugin/callback", CHEESE_PROP_CALLBACK);
+  assert(cheese_style_prop_is_callback(plugin_cb) &&
+         !cheese_style_prop_is_callback(cheese.core_props.bg_gradient) &&
+         "callback metadata is generic");
+  cheese_style_t plugin = cheese_style_new();
+  cheese_style_set_bg_color(&plugin, 0xFF000005);
+  void *payload = &cheese;
+  cheese_style_prop_set(
+      &cheese, &plugin, plugin_cb,
+      (cheese_prop_t){.kind = CHEESE_PROP_PTR, .ptr = &payload});
+  cheese_theme_rule_t plugin_rows[] = {
+      {.class_name = "test-plugin", .style = plugin},
+  };
+  cheese_theme_apply_rules(&cheese, plugin_rows, 1);
+  cheese_style_resolve(&cheese, &got, "test-plugin");
+  assert(got.bg_color == 0 && !cheese_style_prop_get(&got, plugin_cb, null) &&
+         "a rule carrying any callback property is rejected");
 
   cheese_style_t custom = cheese_style_new();
   cheese_style_prop_set_paint(

@@ -254,7 +254,8 @@ int main(void) {
          g_arc.thickness == 6.0f);
 
   reset_records();
-  cheese_draw_texture(&cheese, 10, 20, 30, 40, 7, cheese_color_rgb(1, 2, 3));
+  cheese_draw_texture(&cheese, 10, 20, 30, 40,
+                      (cheese_texture_t){.id = 7}, cheese_color_rgb(1, 2, 3));
   assert(g_tex.x == 20.0f && g_tex.y == 40.0f && g_tex.w == 60.0f &&
          g_tex.h == 80.0f);
 

@@ -9,6 +9,8 @@
 #include <htils/math.h>
 #include <htils/string.h>
 
+#include <cheese.h>
+
 #include "dashboard.h"
 
 /***********************************/
@@ -444,13 +446,8 @@ static void dash_gauge(cheese_t *cheese, example_dashboard_t *d,
             dash_gauge_names[index], pal->on_surface_variant,
             CHEESE_ALIGN_START);
 
-  cheese_layout_t box = cheese_layout_default();
-  box.x = x + 16.0f;
-  box.y = y + 40.0f;
-  box.width = w - 32.0f;
-  box.height = h - 56.0f;
-  box.container_w = box.width;
-  box.container_h = box.height;
+  cheese_layout_t box =
+      cheese_layout_box(null, x + 16.0f, y + 40.0f, w - 32.0f, h - 56.0f);
   cheese_layout_set_align_x(&box, CHEESE_ALIGN_CENTER);
   cheese_layout_set_align_y(&box, CHEESE_ALIGN_CENTER);
 
@@ -501,8 +498,8 @@ static void dash_stat_card(cheese_t *cheese, example_dashboard_t *d,
                            f32 h) {
   cheese_layout_t inner = cheese_layout_column_fill(3.0f);
   cheese_begin_container(cheese, "dash-tight",
-                         (cheese_semantics_t){.name = label}, x, y,
-                         cheese_px(w), cheese_px(h), &inner);
+                         (cheese_semantics_t){.name = label}, x, y, w, h,
+                         &inner);
 
   dash_line(cheese, &d->styles.small, d->font, label, pal->on_surface_variant);
   dash_line(cheese, &d->styles.size26, d->font, value, pal->on_surface);
@@ -561,8 +558,8 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
                          i32 accent, const dash_range_data_t *rd) {
   cheese_layout_t inner = cheese_layout_column_fill(8.0f);
   cheese_begin_container(cheese, "dash-card",
-                         (cheese_semantics_t){.name = "Settings"}, x, y,
-                         cheese_px(w), cheese_px(h), &inner);
+                         (cheese_semantics_t){.name = "Settings"}, x, y, w, h,
+                         &inner);
   dash_line(cheese, &d->styles.small, d->font, "UPTIME",
             pal->on_surface_variant);
 
@@ -675,8 +672,8 @@ static void dash_services(cheese_t *cheese, example_dashboard_t *d,
                           const dash_range_data_t *rd) {
   cheese_layout_t inner = cheese_layout_column_fill(3.0f);
   cheese_begin_container(cheese, "dash-tight",
-                         (cheese_semantics_t){.name = "Services"}, x, y,
-                         cheese_px(w), cheese_px(h), &inner);
+                         (cheese_semantics_t){.name = "Services"}, x, y, w, h,
+                         &inner);
   dash_line(cheese, &d->styles.small, d->font, "SERVICES",
             pal->on_surface_variant);
 
@@ -735,8 +732,8 @@ static void dash_activity(cheese_t *cheese, example_dashboard_t *d,
                           const dash_range_data_t *rd, i32 range) {
   cheese_layout_t inner = cheese_layout_column_fill(4.0f);
   cheese_begin_container(cheese, "dash-tight",
-                         (cheese_semantics_t){.name = "Live traffic"}, x, y,
-                         cheese_px(w), cheese_px(h), &inner);
+                         (cheese_semantics_t){.name = "Live traffic"}, x, y, w,
+                         h, &inner);
   dash_line(cheese, &d->styles.small, d->font,
             range == 0 ? "LIVE REQUESTS / SEC" : "REQUESTS / SEC",
             pal->on_surface_variant);
@@ -764,7 +761,7 @@ static void dash_activity(cheese_t *cheese, example_dashboard_t *d,
 
 /**
  * @brief Advance the simulated stream by one step.
- * @details Writes a new request rate and spend total and dispatches the
+ * @details Writes a new request rate and spend total; the host dispatches the
  * store's subscriptions.
  *
  * @param d The dashboard state.
@@ -778,7 +775,6 @@ static void dash_step(example_dashboard_t *d) {
   f64 spend = cheese_state_get_f64(d->spend) + (f64)live * 0.0004 + 0.0021;
   cheese_state_set_u32(d->live, live);
   cheese_state_set_f64(d->spend, spend);
-  cheese_state_dispatch(d->store);
 }
 
 //
@@ -794,10 +790,11 @@ static void dash_step(example_dashboard_t *d) {
 static void dash_detail_draw(cheese_t *cheese, void *userdata) {
   example_dashboard_t *d = userdata;
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
-  f32 x = (f32)d->panel.x;
-  f32 y = (f32)d->panel.y;
-  f32 w = (f32)d->panel.w;
-  f32 h = (f32)d->panel.h;
+  cheese_rect_t panel = cheese_modal_rect(cheese);
+  f32 x = (f32)panel.x;
+  f32 y = (f32)panel.y;
+  f32 w = (f32)panel.w;
+  f32 h = (f32)panel.h;
 
   cheese_draw_bg(cheese, &d->styles.detail_panel, x, y, w, h,
                  d->styles.detail_panel.bg_color, 0, 1.0f);
@@ -823,7 +820,7 @@ static void dash_detail_draw(cheese_t *cheese, void *userdata) {
             w - 40.0f, "Click outside or press Escape.",
             pal->on_surface_variant, CHEESE_ALIGN_START);
 
-  cheese_popup_dismissed(cheese, &d->detail_popup, d->panel);
+  cheese_popup_dismissed(cheese, &d->detail_popup, panel);
 }
 
 //
@@ -885,11 +882,11 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   if (dash_accents[accent] != s->accent_anim.to)
     cheese_anim_color_transition(&s->accent_anim, dash_accents[accent], 0.25f,
                                  CHEESE_EASE_OUT_CUBIC);
-  cheese_anim_color_tick(cheese, &s->accent_anim, cheese->delta_time);
+  cheese_anim_color_tick(cheese, &s->accent_anim, cheese_delta_time(cheese));
 
   u32 live = cheese_state_bind_u32(s->live);
   cheese_anim_f32_to(&s->live_anim, (f32)live);
-  cheese_anim_f32_tick(cheese, &s->live_anim, cheese->delta_time);
+  cheese_anim_f32_tick(cheese, &s->live_anim, cheese_delta_time(cheese));
 
   f64 spend = cheese_state_bind_f64(s->spend);
   i32 detail = cheese_state_bind_i32(s->detail);
@@ -898,9 +895,11 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   const dash_range_data_t *rd = dash_range(range);
   dashboard_styles_update(cheese, s, pal);
 
-  cheese_begin_container_auto(cheese, "dash-page",
-                              (cheese_semantics_t){.name = "Dashboard"},
-                              cheese_pct(1.0f), cheese_pct(1.0f));
+  cheese_layout_t *root = cheese_current_layout(cheese);
+  cheese_begin_container_auto(
+      cheese, "dash-page", (cheese_semantics_t){.name = "Dashboard"},
+      cheese_size_resolve(cheese_pct(1.0f), root->width, 0.0f),
+      cheese_size_resolve(cheese_pct(1.0f), root->height, 0.0f));
   cheese_layout_set_horizontal(cheese_current_layout(cheese), false);
   cheese_layout_set_spacing(cheese_current_layout(cheese), DASH_GAP);
 
@@ -913,10 +912,9 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   string_slice title_s = HTILS_STR_SLICE("Operations");
   f32 tw = cheese_text_measure(cheese, &s->styles.size26, s->font, &title_s);
   f32 th = cheese_text_line_height(cheese, &s->styles.size26, s->font);
-  f32 ww = cheese_size_resolve(cheese_fit(), row.width, tw);
-  f32 wh = cheese_size_resolve(cheese_px(th), row.height, th);
-  f32 wx, wy;
-  cheese_layout_place(cheese, &ww, &wh, &wx, &wy);
+  f32 ww, wh, wx, wy;
+  cheese_layout_place_size(cheese, cheese_fit(), cheese_px(th), tw, th, &ww,
+                           &wh, &wx, &wy);
   cheese_draw_text_box(cheese, &s->styles.size26, wx, wy, ww, wh, &title_s,
                        s->font, pal->on_surface, CHEESE_ALIGN_START,
                        CHEESE_ALIGN_CENTER);
@@ -929,15 +927,8 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
                       cheese_val_str(dash_range_names[i]), s->font);
 
   cheese_layout_t *head = cheese_current_layout(cheese);
-  cheese_layout_t anchor_box = cheese_layout_default();
-  anchor_box.x = head->origin_x;
-  anchor_box.y = head->y;
-  anchor_box.origin_x = head->origin_x;
-  anchor_box.origin_y = head->y;
-  anchor_box.width = head->width;
-  anchor_box.height = DASH_HEADER_H;
-  anchor_box.container_w = row.width;
-  anchor_box.container_h = DASH_HEADER_H;
+  cheese_layout_t anchor_box = cheese_layout_box(null, head->origin_x, head->y,
+                                                 head->width, DASH_HEADER_H);
   cheese_push_layout(cheese, anchor_box);
   cheese_push_anchor(cheese, CHEESE_ANCHOR_CENTER_RIGHT, 0.0f, 0.0f);
   cheese_checkbox_auto(
@@ -965,15 +956,8 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   f32 mx, my;
   cheese_layout_place(cheese, &mw, &mh, &mx, &my);
 
-  cheese_layout_t main = cheese_layout_column(DASH_GAP);
-  main.x = mx;
-  main.y = my;
-  main.width = mw;
-  main.height = mh;
-  main.origin_x = mx;
-  main.origin_y = my;
-  main.container_w = mw;
-  main.container_h = mh;
+  cheese_layout_t main_cfg = cheese_layout_column(DASH_GAP);
+  cheese_layout_t main = cheese_layout_box(&main_cfg, mx, my, mw, mh);
   cheese_push_layout(cheese, main);
 
   row = cheese_layout_row_from(cheese_current_layout(cheese), 12.0f);
@@ -1061,9 +1045,8 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   if (s->detail_popup.open && detail > 0 && detail <= DASHBOARD_GAUGES) {
     f32 pw = 360.0f;
     f32 ph = 200.0f;
-    f32 px = (cheese->layout_stack[0].width - pw) * 0.5f;
-    f32 py = (cheese->layout_stack[0].height - ph) * 0.5f;
-    s->panel = (cheese_rect_t){(i32)px, (i32)py, (u32)pw, (u32)ph};
+    f32 px = (cheese_window_width(cheese) - pw) * 0.5f;
+    f32 py = (cheese_window_height(cheese) - ph) * 0.5f;
     cheese_overlay_modal(cheese, "dash-scrim", px, py, pw, ph, dash_detail_draw,
                          s);
   }

@@ -20,6 +20,10 @@ static u32 g_tri_verts;
 static u32 g_tri_calls;
 static u32 g_line_calls;
 static u32 g_painter_hits;
+static u32 g_stroke_calls;
+static u32 g_filter_calls;
+static cheese_primitive_kind_t g_filter_kind;
+static b32 g_filter_suppress;
 static b32 g_corner_check;
 static f32 g_corner_r;
 static f32 g_corner_x[4];
@@ -90,6 +94,38 @@ static void painter(cheese_t *cheese, const cheese_style_t *style,
 //
 //
 
+static void draw_stroke(void *userdata, f32 x, f32 y, f32 w, f32 h,
+                        cheese_corners_t radius, f32 width,
+                        cheese_color_t color) {
+  (void)userdata;
+  (void)x;
+  (void)y;
+  (void)w;
+  (void)h;
+  (void)radius;
+  (void)width;
+  (void)color;
+  g_stroke_calls++;
+}
+
+//
+//
+//
+
+static b32 filter(cheese_t *cheese, cheese_primitive_t *primitive,
+                  void *userdata) {
+  (void)cheese;
+  (void)primitive;
+  (void)userdata;
+  g_filter_calls++;
+  g_filter_kind = primitive->kind;
+  return g_filter_suppress;
+}
+
+//
+//
+//
+
 static cheese_renderer_t g_renderer = {
     .draw_triangles = draw_triangles,
     .draw_line = draw_line,
@@ -105,6 +141,9 @@ static void reset_counts(void) {
   g_tri_verts = 0;
   g_tri_calls = 0;
   g_line_calls = 0;
+  g_stroke_calls = 0;
+  g_filter_calls = 0;
+  g_filter_kind = 0;
 }
 
 //
@@ -206,6 +245,63 @@ int main(void) {
   cheese_draw_border(&cheese, &painted, 10, 10, 200, 100);
   assert(g_painter_hits == 1 && "the painter replaces the default stroke");
   assert(g_tri_verts == 0);
+
+  cheese_style_t filtered = cheese_style_new();
+  cheese_style_prop_set_f32(&cheese, &filtered, cheese.core_props.border_width,
+                            2.0f);
+  cheese_style_prop_set_color(&cheese, &filtered, cheese.core_props.border_color,
+                              cheese_color_rgb(200, 30, 30));
+  cheese_style_set_draw_filter(&cheese, &filtered, filter, null);
+  reset_counts();
+  g_filter_suppress = false;
+  cheese_draw_border(&cheese, &filtered, 10, 10, 200, 100);
+  assert(g_filter_calls > 0 &&
+         g_filter_kind == CHEESE_PRIMITIVE_TRIANGLES &&
+         "the default triangle border passes through draw/filter");
+  reset_counts();
+  g_filter_suppress = true;
+  cheese_draw_border(&cheese, &filtered, 10, 10, 200, 100);
+  assert(g_filter_calls > 0 && g_tri_calls == 0 &&
+         "draw/filter can suppress the default border triangles");
+  g_filter_suppress = false;
+
+  cheese_end(&cheese);
+
+  cheese_renderer_t stroke_only = g_renderer;
+  stroke_only.draw_triangles = null;
+  stroke_only.effects.draw_rect_stroke = draw_stroke;
+  cheese_begin(&cheese, frame, null, &stroke_only, input, 0.016f);
+  cheese_style_prop_set_f32(&cheese, &style, cheese.core_props.border_dash,
+                            0.0f);
+  reset_counts();
+  cheese_draw_border(&cheese, &style, 10, 10, 200, 100);
+  assert(g_stroke_calls == 1 && g_tri_calls == 0 &&
+         "a stroke-capable backend draws borders without draw_triangles");
+  reset_counts();
+  cheese_style_t ring_style = cheese_style_new();
+  cheese_style_set_focus_ring_color(&cheese, &ring_style, 0xFFFF0000);
+  cheese_style_set_focus_ring_width(&cheese, &ring_style, 2.0f);
+  cheese_draw_focus_ring(&cheese, &ring_style, 10, 10, 200, 100);
+  assert(g_stroke_calls == 1 && g_tri_calls == 0 &&
+         "a stroke-capable backend draws focus rings without draw_triangles");
+  reset_counts();
+  cheese_style_t dashed_only = cheese_style_new();
+  cheese_style_prop_set_f32(&cheese, &dashed_only,
+                            cheese.core_props.border_width, 2.0f);
+  cheese_style_prop_set_color(&cheese, &dashed_only,
+                              cheese.core_props.border_color, 0xFF112233);
+  cheese_style_prop_set_f32(&cheese, &dashed_only, cheese.core_props.border_dash,
+                            4.0f);
+  cheese_style_prop_set_f32(&cheese, &dashed_only, cheese.core_props.border_gap,
+                            2.0f);
+  cheese_draw_border(&cheese, &dashed_only, 10, 10, 200, 100);
+  assert(g_line_calls > 0 && g_tri_calls == 0 &&
+         "dashed borders need only draw_line");
+  reset_counts();
+  cheese_draw_border(&cheese, &painted, 10, 10, 200, 100);
+  assert(g_painter_hits == 2 && g_stroke_calls == 0 && g_tri_calls == 0 &&
+         "a border painter works without draw_triangles or draw_rect_stroke");
+  cheese_end(&cheese);
 
   arena_free(frame);
   return 0;

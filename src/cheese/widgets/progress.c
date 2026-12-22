@@ -42,8 +42,9 @@ static void cheese_progress_props(cheese_t *cheese) {
       cheese, "progress/track/opacity", CHEESE_PROP_F32);
   progress_prop_fill_opacity = cheese_style_prop_register(
       cheese, "progress/fill/opacity", CHEESE_PROP_F32);
-  progress_prop_fill_gradient = cheese_style_prop_register(
-      cheese, "progress/fill/gradient", CHEESE_PROP_PTR);
+  progress_prop_fill_gradient = cheese_style_prop_register_sized(
+      cheese, "progress/fill/gradient", CHEESE_PROP_PTR,
+      sizeof(cheese_gradient_t));
   progress_prop_track_color = cheese_style_prop_register(
       cheese, "progress/track/color", CHEESE_PROP_COLOR);
   progress_prop_fill_color = cheese_style_prop_register(
@@ -68,9 +69,7 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
 
   cheese_style_t fill_style = style;
   fill_style.bg_color = 0;
-  if (cheese->core_props.bg_gradient)
-    cheese_style_prop_remove(cheese, &fill_style,
-                             cheese->core_props.bg_gradient);
+  cheese_style_set_bg_gradient_inherit(cheese, &fill_style);
   cheese_style_apply_class(cheese, &fill_style, CHEESE_CLASS_PROGRESS_FILL);
 
   cheese_color_t track_color =
@@ -102,8 +101,7 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
   if (cheese->core_props.bg_gradient &&
       (fill_gradient.top_left || fill_gradient.top_right ||
        fill_gradient.bottom_right || fill_gradient.bottom_left))
-    cheese_style_prop_set_gradient(
-        cheese, &fill_style, cheese->core_props.bg_gradient, fill_gradient);
+    cheese_style_set_bg_gradient(cheese, &fill_style, fill_gradient);
 
   f32 progress = cheese_value_f32(value);
   progress = htils_min(1.0f, htils_max(0.0f, progress));
@@ -113,7 +111,7 @@ void cheese_progress_bar(cheese_t *cheese, const cstr *classes,
 
   cheese_semantics_emit(cheese, semantics, CHEESE_ROLE_PROGRESS_BAR, null,
                         value_str, 0,
-                        (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
+                        cheese_rect_from_f32(cheese_rect_f(x, y, w, h)));
 
   cheese_draw_bg(cheese, &track_style, x, y, w, h, track_color, 0, track_alpha);
 

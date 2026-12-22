@@ -68,8 +68,9 @@ static void cheese_slider_props(cheese_t *cheese) {
       cheese, "slider/track/opacity", CHEESE_PROP_F32);
   slider_prop_fill_opacity = cheese_style_prop_register(
       cheese, "slider/fill/opacity", CHEESE_PROP_F32);
-  slider_prop_fill_gradient = cheese_style_prop_register(
-      cheese, "slider/fill/gradient", CHEESE_PROP_PTR);
+  slider_prop_fill_gradient = cheese_style_prop_register_sized(
+      cheese, "slider/fill/gradient", CHEESE_PROP_PTR,
+      sizeof(cheese_gradient_t));
 }
 
 //
@@ -82,11 +83,8 @@ f32 cheese_slider_begin(cheese_t *cheese, const cheese_widget_t *scope,
     return cheese_value_f32(value);
 
   f32 v = htils_min(1.0f, htils_max(0.0f, cheese_value_f32(value)));
-  if (scope->hovered) {
-    u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
-    if (clicked & CHEESE_MOUSE_LEFT)
-      cheese_capture(cheese, scope->id);
-  }
+  if (scope->hovered && cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT))
+    cheese_capture(cheese, scope->id);
 
   if (cheese_captured(cheese, scope->id)) {
     f32 mouse_x, mouse_y;
@@ -190,23 +188,24 @@ f32 cheese_slider(cheese_t *cheese, const cstr *classes,
   cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
 
   b32 disabled = (state & CHEESE_STATE_DISABLED) != 0;
-  b32 editing = !disabled && cheese->edit_id && cheese->edit_id == scope.id;
-  u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
+  b32 editing =
+      !disabled && cheese_edit_id(cheese) && cheese_edit_id(cheese) == scope.id;
 
-  if (!disabled && scope.hovered && (clicked & CHEESE_MOUSE_LEFT)) {
-    cheese->focus_id = scope.id;
-    cheese->edit_id = scope.id;
+  if (!disabled && scope.hovered &&
+      cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT)) {
+    cheese_focus_request(cheese, scope.id);
+    cheese_edit_request(cheese, scope.id);
     editing = true;
   }
 
   if (!disabled && scope.focused && !editing &&
       cheese_widget_activated(cheese, &scope)) {
-    cheese->edit_id = scope.id;
+    cheese_edit_request(cheese, scope.id);
     editing = true;
   }
 
   if (editing && cheese_key_pressed(cheese, CHEESE_KEY_ESCAPE)) {
-    cheese->edit_id = 0;
+    cheese_edit_end(cheese);
     editing = false;
   }
 

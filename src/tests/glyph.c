@@ -212,7 +212,7 @@ int main(void) {
       assert(g_filter_calls == 0 &&
              "popping the scope restores the unfiltered run");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
       cheese_font_system_destroy();
     }
 

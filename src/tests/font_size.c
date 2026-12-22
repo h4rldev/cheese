@@ -123,7 +123,7 @@ int main(void) {
     assert(cheese_font_get_size(font) == 40 &&
            "the following widget restores the ambient size");
 
-    cheese_font_destroy(&g_renderer, font);
+    cheese_font_destroy(font);
     cheese_font_system_destroy();
     arena_free(font_arena);
   }

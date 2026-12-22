@@ -33,6 +33,11 @@ static f32 g_texture_x;
 static u32 g_texture_id;
 static cheese_color_t g_texture_color;
 
+static u32 g_updates;
+static u32 g_update_id;
+static i32 g_update_x, g_update_y;
+static u32 g_update_w, g_update_h;
+
 static u32 g_rects;
 static f32 g_rect_x;
 static f32 g_rect_y;
@@ -121,6 +126,23 @@ static void stub_texture(void *userdata, f32 x, f32 y, f32 w, f32 h,
   g_texture_x = x;
   g_texture_id = texture_id;
   g_texture_color = color;
+}
+
+//
+//
+//
+
+static void stub_update_texture(void *userdata, u32 texture_id, i32 x, i32 y,
+                                u32 w, u32 h, const void *data, u64 data_size) {
+  (void)userdata;
+  (void)data;
+  (void)data_size;
+  g_updates++;
+  g_update_id = texture_id;
+  g_update_x = x;
+  g_update_y = y;
+  g_update_w = w;
+  g_update_h = h;
 }
 
 //
@@ -221,6 +243,7 @@ static cheese_renderer_t g_renderer = {
     .flush_draws = stub,
     .draw_triangles = stub_triangles,
     .draw_texture = stub_texture,
+    .update_texture_region = stub_update_texture,
     .draw_line = stub_line,
     .draw_arc = stub_arc,
     .draw_rect = stub_rect,
@@ -249,6 +272,13 @@ static void reset(void) {
   g_texture_x = 0.0f;
   g_texture_id = 0;
   g_texture_color = 0;
+
+  g_updates = 0;
+  g_update_id = 0;
+  g_update_x = 0;
+  g_update_y = 0;
+  g_update_w = 0;
+  g_update_h = 0;
 
   g_rects = 0;
   g_rect_x = 0.0f;
@@ -576,13 +606,40 @@ int main(void) {
     begin(&cheese, arena, 1.0f);
     cheese_style_set_draw_filter(&cheese, &style, filter, null);
     cheese_push_style(&cheese, style);
-    cheese_draw_texture(&cheese, 3.0f, 4.0f, 5.0f, 6.0f, 7, 0xFF112233);
+    cheese_draw_texture(&cheese, 3.0f, 4.0f, 5.0f, 6.0f,
+                        (cheese_texture_t){.id = 7}, 0xFF112233);
     cheese_pop_style(&cheese);
     cheese_end(&cheese);
     assert(g_calls == 1 && g_kind == CHEESE_PRIMITIVE_TEXTURE &&
            g_seen_x == 3.0f && g_textures == 1 && g_texture_x == 3.0f &&
            g_texture_id == 7 && g_texture_color == 0xFF00FF00 &&
            "the filter can retint a texture");
+  }
+
+  {
+    static u8 pixels[16 * 8 * 4];
+    cheese_texture_t texture = {.id = 7, .width = 16, .height = 8};
+    begin(&cheese, arena, 1.0f);
+    reset();
+    cheese_update_texture_region(&cheese, texture, 4, 2, 8, 4, pixels,
+                                 sizeof(pixels));
+    assert(g_updates == 1 && g_update_id == 7 && g_update_x == 4 &&
+           g_update_y == 2 && g_update_w == 8 && g_update_h == 4 &&
+           "a valid texture update reaches the renderer");
+    cheese_update_texture_region(&cheese, texture, 12, 0, 8, 4, pixels,
+                                 sizeof(pixels));
+    cheese_update_texture_region(&cheese, texture, 0, 0, 8, 4, pixels, 8);
+    cheese_update_texture_region(&cheese, (cheese_texture_t){.id = 7}, 0, 0, 1,
+                                 1, pixels, sizeof(pixels));
+    assert(g_updates == 1 &&
+           "out-of-bounds, short-data, and sizeless updates are rejected");
+    cheese_update_texture_region(&cheese, texture, 8, 4, 8, 4, pixels,
+                                 (u64)8 * 4 * 4);
+    assert(g_updates == 2 && "a region ending at the edge is accepted");
+    cheese_draw_texture(&cheese, 0, 0, 10, 10, (cheese_texture_t){0},
+                        0xFFFFFFFF);
+    assert(g_textures == 0 && "a zero texture handle draws nothing");
+    cheese_end(&cheese);
   }
 
   arena_free(arena);

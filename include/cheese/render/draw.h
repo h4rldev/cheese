@@ -60,18 +60,21 @@ void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
 
 /**
  * @brief Fill a rect with a style's background, gradient-aware.
- * @details Uses the `"bg/gradient"` property (see @ref
- * cheese_core_style_props_t) when present, tinting each of its four corners by
- * the style's `state_layer_color` at the alpha for @p state (see @ref
- * cheese_state_layer_alpha); otherwise draws @p flat. The inherited
- * `"bg/paint"` property takes precedence: a solid paint replaces @p flat, a
- * gradient paint replaces the corners (an explicit all-transparent gradient
- * stays transparent), and a custom paint callback receives a @ref
- * cheese_paint_ctx_t with ready-to-draw colors; returning False from the
- * callback falls back to the default flat/gradient fill. This is the standard
- * widget-background fill: pass the same @p state the caller gave @ref
- * cheese_style_apply_state, and the flat @c bg_color it left behind. When the
- * `"bg/blur"` property is set (a pixel radius) and the renderer implements @c
+ * @details Draw color precedence: a non-zero @p flat overrides the style's
+ * `bg_color`; `0` uses the resolved `bg_color` (which @ref
+ * cheese_style_apply_state has already made state-aware for flat fills). Uses
+ * the `"bg/gradient"` property (see @ref cheese_core_style_props_t) when
+ * present, and applies @p state once to it: an explicit state color replaces
+ * all four corners, otherwise `state_layer_color` is blended over each corner
+ * at the alpha for @p state (see @ref cheese_style_state_layer_alpha),
+ * including transparent corners. The inherited `"bg/paint"` property takes
+ * precedence: a solid paint replaces the flat color and a gradient paint
+ * replaces the corners (both state-resolved), and a custom paint callback
+ * receives a @ref cheese_paint_ctx_t with ready-to-draw colors; returning False
+ * from the callback falls back to the default flat/gradient fill. To draw an
+ * explicit transparent background, use a `bg/paint` solid paint with color `0`
+ * (or a transparent gradient paint) with @p state `0`. When the `"bg/blur"`
+ * property is set (a pixel radius) and the renderer implements @c
  * effects.backdrop_blur, the backdrop behind the rect is blurred first, so the
  * fill composites over frosted glass. A renderer without that slot ignores it
  * and the fill alone is the fallback.
@@ -79,8 +82,8 @@ void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
  * @param cheese The cheese context.
  * @param style The resolved style (read for its gradient and state layer).
  * @param x,y,w,h The rect.
- * @param flat The plain fill color when no gradient is set.
- * @param state The interaction-state bits, for the state-layer tint.
+ * @param flat The plain fill color, or `0` for the style's `bg_color`.
+ * @param state The interaction-state bits, for the state transform.
  * @param alpha Multiply the resolved opacity by this.
  */
 void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
@@ -93,23 +96,25 @@ void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
 /**
  * @brief Fill a rect from a specific part's gradient property.
  * @details Like @ref cheese_draw_bg, but reads the gradient from
- * @p gradient_prop rather than the core `"bg/gradient"` and draws @p flat when
- * that property is absent, so a two-part widget's foreground (a progress fill,
- * a slider fill, a selected tab) never inherits the background gradient. Pass
- * the widget's own `"<widget>/<part>/gradient"` id, or `0` for a plain flat
- * fill. The `state_layer_color` tint is applied to the gradient corners at the
- * alpha for @p state, as in @ref cheese_draw_bg. The inherited `"bg/paint"`
- * property takes precedence over both: solid replaces @p flat, gradient
- * replaces the corners (explicitly, even when transparent), and custom receives
- * a @ref cheese_paint_ctx_t with ready-to-draw colors, falling back to the
- * default fill when the callback returns False.
+ * @p gradient_prop rather than the core `"bg/gradient"` and draws @p flat (or
+ * the style's `bg_color` when @p flat is `0`) when that property is absent, so
+ * a two-part widget's foreground (a progress fill, a slider fill, a selected
+ * tab) never inherits the background gradient. Pass the widget's own
+ * `"<widget>/<part>/gradient"` id, or `0` for a plain flat fill. Explicit state
+ * colors replace all gradient corners or a solid paint; otherwise
+ * `state_layer_color` is blended over each corner (or solid paint) at the alpha
+ * for @p state, as in @ref cheese_draw_bg. The inherited `"bg/paint"` property
+ * takes precedence over both: solid replaces @p flat, gradient replaces the
+ * corners (explicitly, even when transparent), and custom receives a @ref
+ * cheese_paint_ctx_t with ready-to-draw colors, falling back to the default
+ * fill when the callback returns False.
  *
  * @param cheese The cheese context.
  * @param style The resolved style.
  * @param x,y,w,h The rect.
- * @param flat The fill color when @p gradient_prop is unset.
+ * @param flat The fill color, or `0` for the style's `bg_color`.
  * @param gradient_prop The part's gradient property id, or `0`.
- * @param state The interaction-state bits, for the state-layer tint.
+ * @param state The interaction-state bits, for the state transform.
  * @param alpha Multiply the resolved opacity by this.
  */
 void cheese_draw_fill(cheese_t *cheese, const cheese_style_t *style, f32 x,
@@ -335,7 +340,7 @@ void cheese_draw_arc(cheese_t *cheese, f32 cx, f32 cy, f32 radius,
  * @param baseline_y The run's glyph baseline.
  * @param width The run's width.
  * @param line_height The font's logical line height.
- * @param color The decoration color (usually the text color).
+ * @param color The decoration color, or `0` for @p style's `text_color`.
  */
 void cheese_draw_text_decoration(cheese_t *cheese, const cheese_style_t *style,
                                  f32 x, f32 baseline_y, f32 width,
@@ -353,7 +358,7 @@ void cheese_draw_text_decoration(cheese_t *cheese, const cheese_style_t *style,
  * @param x,y The pen position (baseline).
  * @param text The string to draw.
  * @param font The font.
- * @param color The text color.
+ * @param color The text color, or `0` for the resolved style's `text_color`.
  * @param scale An extra scale on top of the font's logical size.
  */
 void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,
@@ -375,7 +380,7 @@ void cheese_draw_text(cheese_t *cheese, f32 x, f32 y, const string *text,
  * @param x,y The pen position (baseline).
  * @param text The string to draw.
  * @param font The font.
- * @param color The text color.
+ * @param color The text color, or `0` for the resolved style's `text_color`.
  * @param scale An extra scale on top of the font's logical size.
  * @param direction The paragraph direction, or `AUTO` to resolve it.
  */
@@ -402,7 +407,7 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
  * @param x,y The label's top-left corner.
  * @param text The single line of text.
  * @param font The font.
- * @param color The text color.
+ * @param color The text color, or `0` for the resolved style's `text_color`.
  *
  * @return The resolved line height in logical pixels (also for an empty
  * string, which draws nothing), or 0 on null input.
@@ -410,6 +415,60 @@ void cheese_draw_text_ex(cheese_t *cheese, f32 x, f32 y, const string *text,
 f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
                       f32 y, const string *text, cheese_font_t *font,
                       cheese_color_t color);
+
+//
+//
+//
+
+/**
+ * @brief Draw a label and report its placed geometry.
+ * @details Same draw as @ref cheese_draw_label, filling @p geometry with the
+ * placed x, line-box top, baseline, measured width and line height so callers
+ * can draw decorations without re-measuring. Pass null when only the returned
+ * line height is needed.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style.
+ * @param x,y The label's top-left corner.
+ * @param text The single line of text.
+ * @param font The font.
+ * @param color The text color, or `0` for the resolved style's `text_color`.
+ * @param geometry Receives the placed geometry, or null.
+ *
+ * @return The resolved line height in logical pixels, or 0 on null input.
+ */
+f32 cheese_draw_label_geometry(cheese_t *cheese, const cheese_style_t *style,
+                               f32 x, f32 y, const string *text,
+                               cheese_font_t *font, cheese_color_t color,
+                               cheese_text_geometry_t *geometry);
+
+//
+//
+//
+
+/**
+ * @brief Compute the geometry of one line placed in a box.
+ * @details Measures @p text once with @p style using one text style snapshot,
+ * aligns it horizontally and vertically inside the box, and returns the placed
+ * geometry without drawing. @ref cheese_draw_text_box draws through this same
+ * placement.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style.
+ * @param x,y The box's top-left corner.
+ * @param w,h The box's size.
+ * @param text The single-line text.
+ * @param font The font.
+ * @param align_x The horizontal alignment.
+ * @param align_y The vertical alignment.
+ *
+ * @return The placed geometry; all fields are zero for null input.
+ */
+cheese_text_geometry_t
+cheese_text_box_place(const cheese_t *cheese, const cheese_style_t *style,
+                      f32 x, f32 y, f32 w, f32 h, const string *text,
+                      cheese_font_t *font, cheese_alignment_t align_x,
+                      cheese_alignment_t align_y);
 
 //
 //
@@ -434,15 +493,15 @@ f32 cheese_draw_label(cheese_t *cheese, const cheese_style_t *style, f32 x,
  * @param w,h The box's size.
  * @param text The single-line NUL-terminated text.
  * @param font The font.
- * @param color The text color.
+ * @param color The text color, or `0` for resolved style's `text_color`.
  * @param align_x The horizontal alignment inside the box.
  * @param align_y The vertical alignment inside the box.
  */
-void cheese_draw_text_box(cheese_t *cheese, const cheese_style_t *style, f32 x,
-                          f32 y, f32 w, f32 h, const string *text,
-                          cheese_font_t *font, cheese_color_t color,
-                          cheese_alignment_t align_x,
-                          cheese_alignment_t align_y);
+cheese_text_geometry_t
+cheese_draw_text_box(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                     f32 y, f32 w, f32 h, const string *text,
+                     cheese_font_t *font, cheese_color_t color,
+                     cheese_alignment_t align_x, cheese_alignment_t align_y);
 
 //
 //
@@ -471,14 +530,16 @@ cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
 
 /**
  * @brief Draw a texture into a box.
+ * @details A zero handle draws nothing. The handle is passed intact to the
+ * inherited `"draw/filter"`, which may replace it before the renderer draws.
  *
  * @param cheese The cheese context.
  * @param x,y,w,h The destination box.
- * @param texture_id The texture returned by @ref cheese_texture_upload.
+ * @param texture The texture handle returned by @ref cheese_texture_upload.
  * @param color A tint, or `0` for the texture's own colors.
  */
 void cheese_draw_texture(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
-                         u32 texture_id, cheese_color_t color);
+                         cheese_texture_t texture, cheese_color_t color);
 
 //
 //
@@ -486,15 +547,18 @@ void cheese_draw_texture(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
 
 /**
  * @brief Update a sub-rectangle of an uploaded texture.
+ * @details Rejects a zero handle, a missing renderer slot, an empty data
+ * pointer, or a region whose bounds leave the stored `width`/`height`; a
+ * rejected call logs and does nothing.
  *
  * @param cheese The cheese context.
- * @param texture_id The texture.
- * @param x,y,w,h The region to replace.
- * @param data The pixel data.
+ * @param texture The texture handle returned by @ref cheese_texture_upload.
+ * @param x,y,w,h The region to replace, in texture pixels.
+ * @param data The pixel data, `w * h * 4` RGBA8 bytes.
  * @param data_size The size of @c data in bytes.
  */
-void cheese_update_texture_region(cheese_t *cheese, u32 texture_id, i32 x,
-                                  i32 y, u32 w, u32 h, const void *data,
+void cheese_update_texture_region(cheese_t *cheese, cheese_texture_t texture,
+                                  i32 x, i32 y, u32 w, u32 h, const void *data,
                                   u64 data_size);
 
 //

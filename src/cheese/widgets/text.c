@@ -27,6 +27,7 @@
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
+#include <cheese/render/internal.h>
 #include <cheese/render/text.h>
 
 #include <cheese/widgets/text.h>
@@ -47,6 +48,7 @@ typedef struct {
   cheese_font_t *font;
 
   const cheese_style_t *style;
+  cheese_text_style_snapshot_t text_style;
 
   cheese_value_t scroll;
   const cstr *cur;
@@ -87,6 +89,7 @@ typedef struct {
 typedef struct {
   cheese_t *cheese;
   cheese_font_t *font;
+  cheese_text_style_snapshot_t text_style;
 
   const cstr *buf;
   u32 len;
@@ -177,6 +180,30 @@ static void cheese_text_props(cheese_t *cheese) {
 //
 
 /**
+ * @brief Measure a byte range of field text with a style snapshot.
+ * @param cheese The cheese context.
+ * @param style The text style snapshot.
+ * @param font The font to measure with.
+ * @param s The UTF-8 bytes.
+ * @param len The byte length.
+ * @return The measured width in logical pixels.
+ */
+static f32 cheese_text_field_width(cheese_t *cheese,
+                                   const cheese_text_style_snapshot_t *style,
+                                   cheese_font_t *font, const cstr *s,
+                                   u32 len) {
+  if (!font || !s || len == 0)
+    return 0.0f;
+
+  string slice = string_slice_from_cstr((u8 *)s, len);
+  return cheese_text_style_measure(cheese, style, font, &slice);
+}
+
+//
+//
+//
+
+/**
  * @brief Clamp a byte offset to the field's current length.
  *
  * @param ctx The field context.
@@ -184,7 +211,6 @@ static void cheese_text_props(cheese_t *cheese) {
  *
  * @return The clamped offset.
  */
-
 static u32 cheese_text_ctx_clamp(const cheese_text_ctx_t *ctx, u32 at) {
   return at > ctx->len ? ctx->len : at;
 }
@@ -231,7 +257,6 @@ static u32 cheese_text_ctx_line_of(void *ud, f32 y) {
  *
  * @return The byte offset.
  */
-
 static u32 cheese_text_ctx_caret_from_x(void *ud, u32 line, f32 x) {
   cheese_text_ctx_t *ctx = ud;
 
@@ -242,9 +267,10 @@ static u32 cheese_text_ctx_caret_from_x(void *ud, u32 line, f32 x) {
     return cheese_text_layout_caret_at(
         ctx->layout, line, x - (ctx->x + ctx->pad_left) + ctx->scroll_x);
 
-  return cheese_text_caret_from_x(ctx->cheese, ctx->font, ctx->buf,
-                                  ctx->lines[line].start, ctx->lines[line].end,
-                                  x - (ctx->x + ctx->pad_left) + ctx->scroll_x);
+  return cheese_text_style_caret_from_x(
+      ctx->cheese, &ctx->text_style, ctx->font, ctx->buf,
+      ctx->lines[line].start, ctx->lines[line].end,
+      x - (ctx->x + ctx->pad_left) + ctx->scroll_x);
 }
 
 //
@@ -327,7 +353,8 @@ static void cheese_text_ctx_caret_rect(void *ud, u32 offset,
 
   f32 px = ctx->layout
                ? cheese_text_layout_caret_x(ctx->layout, line, offset)
-               : cheese_text_prefix_w(ctx->font, ctx->buf + l->start, rel);
+               : cheese_text_field_width(ctx->cheese, &ctx->text_style,
+                                         ctx->font, ctx->buf + l->start, rel);
 
   out->x = (i32)(ctx->x + ctx->pad_left + px - ctx->scroll_x);
   out->y = (i32)(ctx->y + ctx->pad_top + (f32)line * ctx->line_height -
@@ -401,7 +428,8 @@ static void cheese_text_ctx_line_rect(void *userdata, u32 line,
     a = first->x;
     b = last->x + last->width;
   } else if (ctx->font) {
-    b = cheese_text_prefix_w(ctx->font, ctx->buf + l->start, l->end - l->start);
+    b = cheese_text_field_width(ctx->cheese, &ctx->text_style, ctx->font,
+                                ctx->buf + l->start, l->end - l->start);
   }
 
   out->x = (i32)(x + (a < b ? a : b));
@@ -781,7 +809,8 @@ static f32 cheese_text_byte_x(const cheese_text_draw_t *draw, u32 line,
 
   f32 px = draw->layout
                ? cheese_text_layout_caret_x(draw->layout, line, byte)
-               : cheese_text_prefix_w(draw->font, draw->cur + l->start, rel);
+               : cheese_text_field_width(draw->cheese, &draw->text_style,
+                                         draw->font, draw->cur + l->start, rel);
 
   return draw->x + draw->pad_left + px - draw->scroll_x;
 }
@@ -835,12 +864,14 @@ static void cheese_text_fit_scroll(cheese_text_draw_t *draw) {
           draw->layout
               ? cheese_text_layout_caret_x(draw->layout, draw->caret_line,
                                            draw->caret_b)
-              : cheese_text_prefix_w(draw->font, draw->cur + line->start,
-                                     draw->caret_b - line->start);
-      f32 line_w = draw->layout ? line->width
-                                : cheese_text_prefix_w(draw->font,
-                                                       draw->cur + line->start,
-                                                       line->end - line->start);
+              : cheese_text_field_width(draw->cheese, &draw->text_style,
+                                        draw->font, draw->cur + line->start,
+                                        draw->caret_b - line->start);
+      f32 line_w = draw->layout
+                       ? line->width
+                       : cheese_text_field_width(
+                             draw->cheese, &draw->text_style, draw->font,
+                             draw->cur + line->start, line->end - line->start);
 
       if (caret_px - draw->state->scroll_x > draw->inner_w)
         draw->state->scroll_x = caret_px - draw->inner_w;
@@ -941,8 +972,8 @@ static void cheese_text_visible_lines(cheese_text_draw_t *draw) {
  * @pre @p draw has a valid @c font.
  */
 static f32 cheese_text_baseline(const cheese_text_draw_t *draw, u32 line) {
-  f32 offset =
-      cheese_text_baseline_offset(draw->cheese, draw->style, draw->font);
+  f32 offset = cheese_text_style_baseline_offset(draw->cheese,
+                                                 &draw->text_style, draw->font);
 
   return draw->y + draw->pad_top + (f32)line * draw->line_height + offset -
          draw->scroll_y;
@@ -1088,7 +1119,8 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
 
   b32 caret_on = true;
   if (blink > 0.0f) {
-    draw->state->caret_time += draw->cheese->delta_time;
+
+    draw->state->caret_time += cheese_delta_time(draw->cheese);
     if (draw->state->caret_time >= blink)
       draw->state->caret_time -= blink;
 
@@ -1131,8 +1163,9 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
     if (b < a)
       cell_x += b - a;
   } else {
-    cell_w = cheese_text_prefix_w(draw->font, draw->cur + draw->caret_b,
-                                  next - draw->caret_b);
+    cell_w = cheese_text_field_width(draw->cheese, &draw->text_style,
+                                     draw->font, draw->cur + draw->caret_b,
+                                     next - draw->caret_b);
   }
 
   if (cell_w <= 0.0f) {
@@ -1404,7 +1437,7 @@ static b32 cheese_text_edit_impl(cheese_t *cheese, cheese_text_input_t *state,
   b32 ime = !state->masked && !state->ime_disabled;
 
   if (state->undo_timer > 0.0f)
-    state->undo_timer -= cheese->delta_time;
+    state->undo_timer -= cheese_delta_time(cheese);
 
   cheese_text_undo_seed(state, buf, blen, coalesce);
 
@@ -1658,6 +1691,13 @@ static b32 cheese_text_edit_impl(cheese_t *cheese, cheese_text_input_t *state,
 //
 //
 
+b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
+                     u32 cap, u32 *len, b32 multiline, cheese_font_t *font,
+                     f32 wrap_w, u32 page_lines) {
+  return cheese_text_edit_impl(cheese, state, buf, cap, len, multiline, font,
+                               wrap_w, page_lines, CHEESE_TEXT_UNDO_COALESCE);
+}
+
 b32 cheese_text_edit_copy(cheese_t *cheese, const cheese_text_input_t *state,
                           const cstr *buf) {
   if (!cheese || !state || !buf)
@@ -1722,13 +1762,6 @@ b32 cheese_text_edit_paste(cheese_t *cheese, cheese_text_input_t *state,
   return false;
 }
 
-b32 cheese_text_edit(cheese_t *cheese, cheese_text_input_t *state, cstr *buf,
-                     u32 cap, u32 *len, b32 multiline, cheese_font_t *font,
-                     f32 wrap_w, u32 page_lines) {
-  return cheese_text_edit_impl(cheese, state, buf, cap, len, multiline, font,
-                               wrap_w, page_lines, CHEESE_TEXT_UNDO_COALESCE);
-}
-
 b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
                       cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
                       cheese_value_t text, cheese_text_input_t *state,
@@ -1759,12 +1792,15 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
   if (undo_coalesce < 0.0f)
     undo_coalesce = 0.0f;
 
+  cheese_text_style_snapshot_t text_style = cheese_text_style_snapshot(
+      cheese, &style, font, CHEESE_TEXT_DIRECTION_AUTO);
+
   f32 old_letter_spacing = font ? font->metric_letter_spacing : 0.0f;
   u32 old_font_size = font ? cheese_font_get_size(font) : 0;
   f32 old_font_weight = font ? cheese_font_get_weight(font) : 0.0f;
   b32 old_font_italic = font ? cheese_font_is_italic(font) : false;
   if (font)
-    font->metric_letter_spacing = cheese_text_letter_spacing(cheese, &style);
+    font->metric_letter_spacing = text_style.letter_spacing;
 
   cheese_widget_t scope;
   cheese_widget_begin(cheese, semantics, CHEESE_ROLE_TEXT_INPUT, x, y, w, h,
@@ -1772,7 +1808,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   b32 hovered = scope.hovered;
   b32 focused = scope.focused;
-  b32 editing = state && cheese->edit_id && cheese->edit_id == scope.id;
+  b32 editing =
+      state && cheese_edit_id(cheese) && cheese_edit_id(cheese) == scope.id;
 
   const cstr *cur = cheese_value_str(text);
   u32 len = (u32)strlen(cur);
@@ -1802,11 +1839,9 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   f32 line_height = 16.0f;
   if (font) {
-    u32 target_size = style.font_size ? style.font_size : font->default_size;
-    cheese_font_set_style(font, target_size,
-                          cheese_text_weight(cheese, &style, old_font_weight),
-                          cheese_text_italic(cheese, &style, old_font_italic));
-    line_height = cheese_text_line_height(cheese, &style, font);
+    cheese_font_set_style(font, text_style.font_size, text_style.weight,
+                          text_style.italic);
+    line_height = cheese_text_style_line_height(cheese, &text_style, font);
   }
 
   u32 page_lines = line_height > 0.0f ? (u32)(inner_h / line_height) : 1;
@@ -1828,9 +1863,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
       cheese, cur, len, state && state->masked, mask_char, &shown_len);
 
   if (font) {
-    layout = cheese_text_layout(
-        cheese, font, shown, shown_len, wrap ? inner_w : 0.0f,
-        cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
+    layout = cheese_text_layout(cheese, font, shown, shown_len,
+                                wrap ? inner_w : 0.0f, text_style.direction);
     lines = layout->lines;
     line_count = layout->line_count;
     cheese_text_field_align(layout, inner_w);
@@ -1857,14 +1891,12 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
     cheese_text_wheel_x(cheese, state, max_x, wheel_x);
   }
 
-  if (state && hovered &&
-      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) &
-          CHEESE_MOUSE_LEFT) {
-    cheese->focus_id = scope.id;
+  if (state && hovered && cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT)) {
+    cheese_focus_request(cheese, scope.id);
     focused = true;
     scope.focused = true;
     scope.state |= CHEESE_STATE_FOCUSED;
-    cheese->edit_id = scope.id;
+    cheese_edit_request(cheese, scope.id);
     editing = true;
     cheese_capture(cheese, scope.id);
   }
@@ -1878,6 +1910,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
         .buf = cur,
         .len = len,
         .font = font,
+        .text_style = text_style,
         .layout = layout,
         .lines = lines,
         .line_count = line_count,
@@ -1890,10 +1923,11 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
         .scroll_y = scroll_y,
         .wrap_w = wrap ? inner_w : 0.0f,
     };
+
     cheese_text_model_t sel_model;
     cheese_text_ctx_model(&sel_ctx, &sel_model);
     cheese_text_select_pointer(cheese, &sel_model, &state->select,
-                               (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
+                               cheese_rect_from_f32(cheese_rect_f(x, y, w, h)));
 
     if (state->select.active)
       state->caret =
@@ -1902,13 +1936,13 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
   b32 activated = false;
   if (focused && !editing && state && cheese_widget_activated(cheese, &scope)) {
-    cheese->edit_id = scope.id;
+    cheese_edit_request(cheese, scope.id);
     editing = true;
     activated = true;
   }
 
   if (editing && cheese_key_pressed(cheese, CHEESE_KEY_ESCAPE)) {
-    cheese->edit_id = 0;
+    cheese_edit_end(cheese);
     editing = false;
   }
 
@@ -1991,9 +2025,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
     if (changed) {
       shown = cheese_text_shown(cheese, cur, len, state && state->masked,
                                 mask_char, &shown_len);
-      layout = cheese_text_layout(
-          cheese, font, shown, shown_len, wrap ? inner_w : 0.0f,
-          cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
+      layout = cheese_text_layout(cheese, font, shown, shown_len,
+                                  wrap ? inner_w : 0.0f, text_style.direction);
       lines = layout->lines;
       line_count = layout->line_count;
       cheese_text_field_align(layout, inner_w);
@@ -2012,6 +2045,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
     const cstr *draw_cur = shown;
     u32 draw_len = shown_len;
     u32 draw_caret = caret_b;
+
     if (state && state->masked)
       draw_caret = (u32)cheese_utf8_count(cur, caret_b);
 
@@ -2026,9 +2060,8 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
 
       draw_cur = disp;
       draw_caret = caret_b + pre_cursor;
-      layout = cheese_text_layout(
-          cheese, font, draw_cur, draw_len, wrap ? inner_w : 0.0f,
-          cheese_text_direction(cheese, &style, CHEESE_TEXT_DIRECTION_AUTO));
+      layout = cheese_text_layout(cheese, font, draw_cur, draw_len,
+                                  wrap ? inner_w : 0.0f, text_style.direction);
       lines = layout->lines;
       line_count = layout->line_count;
       cheese_text_field_align(layout, inner_w);
@@ -2040,6 +2073,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
         .state = state,
         .font = font,
         .style = &style,
+        .text_style = text_style,
         .scroll = scroll,
         .cur = draw_cur,
         .len = draw_len,
@@ -2081,6 +2115,7 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
           .buf = cur,
           .len = len,
           .font = font,
+          .text_style = text_style,
           .layout = layout,
           .lines = lines,
           .line_count = line_count,

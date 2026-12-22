@@ -66,8 +66,9 @@ static void cheese_dropdown_props(cheese_t *cheese) {
       cheese, "dropdown/panel/max_height", CHEESE_PROP_F32);
   dropdown_prop_row_pad =
       cheese_style_prop_register(cheese, "dropdown/row/pad_y", CHEESE_PROP_F32);
-  dropdown_prop_chevron = cheese_style_prop_register(
-      cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_PTR);
+  dropdown_prop_chevron = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_mark_painter_t));
 }
 
 //
@@ -227,8 +228,7 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
 
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
-  b32 clicked =
-      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
+  b32 clicked = cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT);
   b32 inside = mx >= menu->x && mx <= menu->x + menu->w && my >= menu->y &&
                my <= menu->y + menu->view_h;
   b32 inside_inner = inside && my >= menu->y + menu->pad &&
@@ -332,7 +332,7 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
 
     if (row_hovered && clicked) {
       menu->selected = (i32)i;
-      cheese_popup_close(menu->state);
+      cheese_popup_dismiss(cheese, menu->state);
       cheese_value_set_i32(menu->selected_value, menu->selected);
     }
   }
@@ -341,14 +341,35 @@ static void cheese_dropdown_draw(cheese_t *cheese, void *userdata) {
     cheese_pop_clip(cheese);
 
   cheese_popup_dismissed(cheese, menu->state,
-                         (cheese_rect_t){(i32)menu->x, (i32)menu->y,
-                                         (u32)menu->w, (u32)menu->view_h});
+                         cheese_rect_from_f32(cheese_rect_f(
+                             menu->x, menu->y, menu->w, menu->view_h)));
   cheese_pop_style(cheese);
 }
 
 //
 //
 //
+
+i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
+                    cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
+                    cheese_value_t selected, const cstr *const *items,
+                    u32 count, cheese_popup_t *state, cheese_font_t *font) {
+  if (count > 0 && !items)
+    return 0;
+  if (!cheese || !cheese->renderer || !state)
+    return 0;
+
+  cheese_dropdown_item_t *rows = null;
+  if (count > 0 && cheese->frame_arena) {
+    rows =
+        arena_alloc_zeroed(cheese->frame_arena, cheese_dropdown_item_t, count);
+    for (u32 i = 0; i < count; i++)
+      rows[i].label = items[i] ? items[i] : "";
+  }
+
+  return cheese_dropdown_ex(cheese, classes, semantics, x, y, w, h, selected,
+                            rows, count, state, font);
+}
 
 i32 cheese_dropdown_ex(cheese_t *cheese, const cstr *classes,
                        cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
@@ -402,13 +423,14 @@ i32 cheese_dropdown_ex(cheese_t *cheese, const cstr *classes,
     inner_h = max_height - pad * 2.0f;
   if (inner_h < 0.0f)
     inner_h = 0.0f;
+
   f32 view_h = pad * 2.0f + inner_h;
   f32 max_scroll = content_h - inner_h;
   if (max_scroll < 0.0f)
     max_scroll = 0.0f;
 
   f32 menu_y = y + h;
-  f32 window_h = cheese->layout_stack[0].height;
+  f32 window_h = cheese_window_height(cheese);
   if (window_h > 0.0f) {
     f32 space_below = window_h - (y + h);
     f32 space_above = y;
@@ -438,27 +460,6 @@ i32 cheese_dropdown_ex(cheese_t *cheese, const cstr *classes,
                  cheese_dropdown_draw, menu);
 
   return sel;
-}
-
-i32 cheese_dropdown(cheese_t *cheese, const cstr *classes,
-                    cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
-                    cheese_value_t selected, const cstr *const *items,
-                    u32 count, cheese_popup_t *state, cheese_font_t *font) {
-  if (count > 0 && !items)
-    return 0;
-  if (!cheese || !cheese->renderer || !state)
-    return 0;
-
-  cheese_dropdown_item_t *rows = null;
-  if (count > 0 && cheese->frame_arena) {
-    rows =
-        arena_alloc_zeroed(cheese->frame_arena, cheese_dropdown_item_t, count);
-    for (u32 i = 0; i < count; i++)
-      rows[i].label = items[i] ? items[i] : "";
-  }
-
-  return cheese_dropdown_ex(cheese, classes, semantics, x, y, w, h, selected,
-                            rows, count, state, font);
 }
 
 i32 cheese_dropdown_auto(cheese_t *cheese, const cstr *classes,
@@ -497,6 +498,15 @@ void cheese_dropdown_set_panel_pad(cheese_t *cheese, cheese_style_t *style,
   cheese_style_prop_set_f32(cheese, style, dropdown_prop_panel_pad, pad);
 }
 
+void cheese_dropdown_set_row_pad(cheese_t *cheese, cheese_style_t *style,
+                                 f32 pad) {
+  if (!cheese || !style)
+    return;
+
+  cheese_dropdown_props(cheese);
+  cheese_style_prop_set_f32(cheese, style, dropdown_prop_row_pad, pad);
+}
+
 void cheese_dropdown_set_panel_max_height(cheese_t *cheese,
                                           cheese_style_t *style,
                                           f32 max_height) {
@@ -506,15 +516,6 @@ void cheese_dropdown_set_panel_max_height(cheese_t *cheese,
   cheese_dropdown_props(cheese);
   cheese_style_prop_set_f32(cheese, style, dropdown_prop_panel_max_height,
                             max_height < 0.0f ? 0.0f : max_height);
-}
-
-void cheese_dropdown_set_row_pad(cheese_t *cheese, cheese_style_t *style,
-                                 f32 pad) {
-  if (!cheese || !style)
-    return;
-
-  cheese_dropdown_props(cheese);
-  cheese_style_prop_set_f32(cheese, style, dropdown_prop_row_pad, pad);
 }
 
 void cheese_dropdown_set_chevron(cheese_t *cheese, cheese_style_t *style,

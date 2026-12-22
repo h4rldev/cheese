@@ -1,5 +1,7 @@
 /***********************************/
 
+#include <math.h>
+
 #include <htils/basictypes.h>
 
 #include <cheese/log.h>
@@ -18,8 +20,6 @@ cheese_layout_t cheese_layout_default(void) {
       .spacing = 4.0f,
       .align_x = CHEESE_ALIGN_START,
       .align_y = CHEESE_ALIGN_START,
-      .container_w = 0.0f,
-      .container_h = 0.0f,
   };
 }
 
@@ -67,6 +67,38 @@ cheese_layout_t cheese_layout_column_from(const cheese_layout_t *base,
   layout.cross_mode = CHEESE_SIZE_FIT;
   layout.cross_size = 0.0f;
   return layout;
+}
+
+cheese_layout_t cheese_layout_box(const cheese_layout_t *base, f32 x, f32 y,
+                                  f32 w, f32 h) {
+  cheese_layout_t layout = base ? *base : cheese_layout_default();
+  layout.x = x;
+  layout.y = y;
+  layout.width = w;
+  layout.height = h;
+  layout.origin_x = x;
+  layout.origin_y = y;
+  layout.line_cross = 0.0f;
+  layout.anchor = CHEESE_ANCHOR_FLOW;
+  layout.anchor_dx = 0.0f;
+  layout.anchor_dy = 0.0f;
+  return layout;
+}
+
+cheese_rect_t cheese_rect_from_f32(cheese_rect_f_t rect) {
+  f32 x0 = floorf(rect.x);
+  f32 y0 = floorf(rect.y);
+  f32 x1 = ceilf(rect.x + rect.w);
+  f32 y1 = ceilf(rect.y + rect.h);
+  if (x1 <= x0)
+    x1 = x0;
+  if (y1 <= y0)
+    y1 = y0;
+  return (cheese_rect_t){(i32)x0, (i32)y0, (u32)(x1 - x0), (u32)(y1 - y0)};
+}
+
+cheese_rect_f_t cheese_rect_to_f32(cheese_rect_t rect) {
+  return (cheese_rect_f_t){(f32)rect.x, (f32)rect.y, (f32)rect.w, (f32)rect.h};
 }
 
 cheese_layout_t *cheese_current_layout(cheese_t *cheese) {
@@ -225,29 +257,32 @@ void cheese_layout_place(cheese_t *cheese, f32 *w, f32 *h, f32 *out_x,
     layout->line_cross = placed_cross;
 }
 
-void cheese_layout_set_columns(cheese_layout_t *layout, u32 columns) {
-  if (!layout)
+void cheese_layout_place_size(cheese_t *cheese, cheese_size_t width,
+                              cheese_size_t height, f32 intrinsic_w,
+                              f32 intrinsic_h, f32 *out_w, f32 *out_h,
+                              f32 *out_x, f32 *out_y) {
+  cheese_layout_t *layout = cheese_current_layout(cheese);
+  if (!layout || !out_w || !out_h || !out_x || !out_y)
     return;
 
-  layout->columns = columns;
-  if (columns > 1)
-    layout->wrap = true;
+  f32 w = cheese_size_resolve(width, layout->width, intrinsic_w);
+  f32 h = cheese_size_resolve(height, layout->height, intrinsic_h);
+  cheese_layout_place(cheese, &w, &h, out_x, out_y);
+  *out_w = w;
+  *out_h = h;
 }
 
-void cheese_layout_set_wrap(cheese_layout_t *layout, b32 wrap) {
-  if (!layout)
+void cheese_advance_cursor(cheese_t *cheese, f32 w, f32 h) {
+  cheese_layout_t *layout = cheese_current_layout(cheese);
+  if (!layout) {
+    cheese_log_error("Invalid layout");
     return;
+  }
 
-  layout->wrap = wrap;
-}
-
-void cheese_layout_set_cross(cheese_layout_t *layout, cheese_size_mode_t mode,
-                             f32 size) {
-  if (!layout)
-    return;
-
-  layout->cross_mode = mode;
-  layout->cross_size = size;
+  if (layout->horizontal)
+    layout->x += w + layout->spacing;
+  else
+    layout->y += h + layout->spacing;
 }
 
 void cheese_layout_get_aligned_pos(const cheese_layout_t *layout, f32 *widget_w,
@@ -294,46 +329,6 @@ void cheese_layout_get_aligned_pos(const cheese_layout_t *layout, f32 *widget_w,
   }
 }
 
-void cheese_push_layout(cheese_t *cheese, cheese_layout_t layout) {
-  if (cheese->layout_stack_depth < CHEESE_STACK_MAX_DEPTH - 1) {
-    cheese->layout_stack[cheese->layout_stack_depth++] = layout;
-    return;
-  }
-
-  cheese_log_error("Layout stack is full, increase max stack depth by defining "
-                   "CHEESE_STACK_MAX_DEPTH");
-  return;
-}
-
-void cheese_pop_layout(cheese_t *cheese) {
-  if (cheese->layout_stack_depth > 0)
-    cheese->layout_stack_depth--;
-}
-
-void cheese_push_anchor(cheese_t *cheese, cheese_anchor_t anchor, f32 dx,
-                        f32 dy) {
-  cheese_layout_t child = *cheese_current_layout(cheese);
-  child.anchor = anchor;
-  child.anchor_dx = dx;
-  child.anchor_dy = dy;
-  cheese_push_layout(cheese, child);
-}
-
-void cheese_pop_anchor(cheese_t *cheese) { cheese_pop_layout(cheese); }
-
-void cheese_advance_cursor(cheese_t *cheese, f32 w, f32 h) {
-  cheese_layout_t *layout = cheese_current_layout(cheese);
-  if (!layout) {
-    cheese_log_error("Invalid layout");
-    return;
-  }
-
-  if (layout->horizontal)
-    layout->x += w + layout->spacing;
-  else
-    layout->y += h + layout->spacing;
-}
-
 void cheese_layout_set_horizontal(cheese_layout_t *layout, b32 horizontal) {
   if (!layout) {
     cheese_log_error("cheese_layout_set_horizontal: Invalid layout");
@@ -376,3 +371,55 @@ void cheese_layout_set_align_y(cheese_layout_t *layout,
 
   layout->align_y = align_y;
 }
+
+void cheese_layout_set_wrap(cheese_layout_t *layout, b32 wrap) {
+  if (!layout)
+    return;
+
+  layout->wrap = wrap;
+}
+
+void cheese_layout_set_columns(cheese_layout_t *layout, u32 columns) {
+  if (!layout)
+    return;
+
+  layout->columns = columns;
+  if (columns > 1)
+    layout->wrap = true;
+}
+
+void cheese_layout_set_cross(cheese_layout_t *layout, cheese_size_mode_t mode,
+                             f32 size) {
+  if (!layout)
+    return;
+
+  layout->cross_mode = mode;
+  layout->cross_size = size;
+}
+
+void cheese_push_layout(cheese_t *cheese, cheese_layout_t layout) {
+  if (cheese->layout_stack_depth < CHEESE_STACK_MAX_DEPTH - 1) {
+    cheese->layout_stack[cheese->layout_stack_depth++] = layout;
+    return;
+  }
+
+  cheese_log_error("Layout stack is full, increase max stack depth by defining "
+                   "CHEESE_STACK_MAX_DEPTH");
+  return;
+}
+
+void cheese_pop_layout(cheese_t *cheese) {
+  if (cheese->layout_stack_depth > 0)
+    cheese->layout_stack_depth--;
+}
+
+void cheese_push_anchor(cheese_t *cheese, cheese_anchor_t anchor, f32 dx,
+                        f32 dy) {
+  cheese_layout_t child = *cheese_current_layout(cheese);
+  child.anchor = anchor;
+  child.anchor_dx = dx;
+  child.anchor_dy = dy;
+  cheese_push_layout(cheese, child);
+}
+
+void cheese_pop_anchor(cheese_t *cheese) { cheese_pop_layout(cheese); }

@@ -6,7 +6,7 @@
 #include <cheese/log.h>
 #include <cheese/types.h>
 
-#include <cheese/render/atlas.h>
+#include <cheese/render/internal.h>
 
 /***********************************/
 

@@ -37,12 +37,12 @@ static void cheese_state_wake_if_bound(cheese_state_store_t *store,
  * @param state The written value.
  * @param changed Whether the write actually changed the value.
  */
-
 static void cheese_state_write_finish(cheese_state_t *state, b32 changed) {
   if (!changed)
     return;
 
   atomic_fetch_add(&state->version, 1);
+  atomic_fetch_add(&state->store->generation, 1);
   cheese_state_wake_if_bound(state->store, atomic_load(&state->bound));
 }
 
@@ -109,7 +109,6 @@ static cstr *cheese_state_str_dup(arena_t *arena, const cstr *value) {
  *
  * @param state The value read.
  */
-
 static void cheese_state_mark_bound(cheese_state_t *state) {
   atomic_store(&state->bound, true);
 }
@@ -232,6 +231,43 @@ cheese_state_store_t *cheese_state_store_new(arena_t *arena) {
   return store;
 }
 
+//
+//
+//
+
+void cheese_state_store_destroy(cheese_state_store_t *store) {
+  if (!store)
+    return;
+
+  htils_mutex_lock(&store->mtx);
+  for (u64 i = 0; i < da_len(store->states); i++) {
+    cheese_state_t *state = store->states[i];
+    for (u32 slot = 0; slot < 2; slot++) {
+      if (state->str_arenas[slot]) {
+        arena_free(state->str_arenas[slot]);
+        state->str_arenas[slot] = null;
+      }
+    }
+
+    if (state->type == CHEESE_STATE_STR)
+      atomic_store(&state->value.as_str, null);
+  }
+
+  htils_mutex_unlock(&store->mtx);
+  htils_mutex_destroy(&store->mtx);
+}
+
+void cheese_state_clear_bound(cheese_state_store_t *store) {
+  if (!store)
+    return;
+
+  htils_mutex_lock(&store->mtx);
+  for (u64 i = 0; i < da_len(store->states); i++)
+    atomic_store(&store->states[i]->bound, false);
+
+  htils_mutex_unlock(&store->mtx);
+}
+
 void cheese_state_set_b32(cheese_state_t *state, b32 value) {
   if (!state)
     return;
@@ -294,10 +330,13 @@ void cheese_state_set_str(cheese_state_t *state, const cstr *value) {
   if (!value)
     value = "";
 
+  htils_mutex_lock(&state->store->mtx);
   cstr *cur = atomic_load(&state->value.as_str);
   b32 changed = (!cur && *value) || (cur && strcmp(cur, value) != 0);
-  if (!changed)
+  if (!changed) {
+    htils_mutex_unlock(&state->store->mtx);
     return;
+  }
 
   u32 slot = state->str_next;
   if (!state->str_arenas[slot])
@@ -311,7 +350,9 @@ void cheese_state_set_str(cheese_state_t *state, const cstr *value) {
     arena_clear(state->str_arenas[stale]);
   state->str_next = stale;
 
-  cheese_state_write_finish(state, changed);
+  htils_mutex_unlock(&state->store->mtx);
+
+  cheese_state_write_finish(state, true);
 }
 
 b32 cheese_state_get_b32(const cheese_state_t *state) {
@@ -436,6 +477,24 @@ const cstr *cheese_state_bind_str(cheese_state_t *state) {
   return p ? p : "";
 }
 
+cstr *cheese_state_copy_str(const cheese_state_t *state, arena_t *arena) {
+  if (!arena) {
+    cheese_log_error("cheese_state_copy_str: Invalid arena");
+    return null;
+  }
+
+  const cheese_state_t *checked =
+      cheese_state_type_check(state, CHEESE_STATE_STR, "cheese_state_copy_str");
+  if (!checked)
+    return null;
+
+  htils_mutex_lock(&checked->store->mtx);
+  cstr *p = atomic_load(&checked->value.as_str);
+  cstr *copy = cheese_state_str_dup(arena, p);
+  htils_mutex_unlock(&checked->store->mtx);
+  return copy;
+}
+
 cheese_state_t *cheese_state_b32(cheese_state_store_t *store, const cstr *name,
                                  b32 initial) {
   b32 i = initial;
@@ -510,13 +569,11 @@ void cheese_state_batch_end(cheese_state_store_t *store) {
   if (!store)
     return;
 
-  if (atomic_fetch_sub(&store->batch_depth, 1) == 1) {
-    atomic_fetch_add(&store->generation, 1);
+  if (atomic_fetch_sub(&store->batch_depth, 1) == 1)
     if (atomic_load(&store->batch_pending)) {
       atomic_store(&store->batch_pending, false);
       atomic_store(&store->frame_needed, true);
     }
-  }
 }
 
 u64 cheese_state_subscribe(cheese_state_t *state,
@@ -534,6 +591,7 @@ u64 cheese_state_subscribe(cheese_state_t *state,
       .handler = handler,
       .userdata = userdata,
       .last_version = atomic_load(&state->version),
+      .created_epoch = state->store->dispatch_epoch,
   };
 
   da_append(state->store->arena, state->subs, sub);
@@ -557,17 +615,41 @@ void cheese_state_dispatch(cheese_state_store_t *store) {
   if (!store)
     return;
 
-  for (u64 i = 0; i < da_len(store->states); i++) {
+  u64 epoch = ++store->dispatch_epoch;
+  u64 state_count = da_len(store->states);
+  for (u64 i = 0; i < state_count; i++) {
     cheese_state_t *state = store->states[i];
     u64 version = atomic_load(&state->version);
+    u64 last_id = 0;
 
-    for (u64 j = 0; j < da_len(state->subs); j++) {
-      cheese_state_subscription_t *sub = &state->subs[j];
-      if (sub->last_version == version)
+    for (;;) {
+      cheese_state_subscription_t *sub = null;
+      for (u64 j = 0; j < da_len(state->subs); j++) {
+        cheese_state_subscription_t *candidate = &state->subs[j];
+        if (candidate->id <= last_id)
+          continue;
+
+        if (!sub || candidate->id < sub->id)
+          sub = candidate;
+      }
+
+      if (!sub)
+        break;
+
+      last_id = sub->id;
+      if (sub->created_epoch == epoch || sub->last_version == version)
         continue;
 
-      sub->handler(state, sub->userdata);
-      sub->last_version = atomic_load(&state->version);
+      u64 id = sub->id;
+      cheese_state_handler_t handler = sub->handler;
+      void *userdata = sub->userdata;
+      handler(state, userdata);
+
+      for (u64 j = 0; j < da_len(state->subs); j++)
+        if (state->subs[j].id == id) {
+          state->subs[j].last_version = atomic_load(&state->version);
+          break;
+        }
     }
   }
 }

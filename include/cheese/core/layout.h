@@ -124,6 +124,58 @@ cheese_layout_t cheese_layout_column_from(const cheese_layout_t *base,
 //
 
 /**
+ * @brief Build a sub-layout box that inherits flow settings from a base.
+ * @details Copies the base layout's flow, spacing, alignment, wrap, columns,
+ * cross-axis mode, and spacing settings, then initializes every geometry field
+ * for the new box: @p x, @p y, @p width, @p height, origins, and line cursor.
+ * The anchor is reset to @ref CHEESE_ANCHOR_FLOW with zero offsets. A null
+ * @p base starts from @ref cheese_layout_default.
+ *
+ * @param base The layout whose flow settings to inherit, or null.
+ * @param x,y The new box's top-left position.
+ * @param w,h The new box's width and height.
+ *
+ * @return The initialized sub-layout.
+ */
+cheese_layout_t cheese_layout_box(const cheese_layout_t *base, f32 x, f32 y,
+                                  f32 w, f32 h);
+
+//
+//
+//
+
+/**
+ * @brief Convert a floating-point rect to an integer screen rect.
+ * @details The integer rect covers the float rect: @c x and @c y are floored,
+ * the right and bottom edges are ceiled, and the size is the difference. A
+ * non-positive width or height becomes zero. This is the explicit core
+ * boundary conversion; logical layout, hit-testing, and transforms stay in
+ * floating point until they reach an integer ABI field.
+ *
+ * @param rect The logical float rect.
+ *
+ * @return The covering integer rect.
+ */
+cheese_rect_t cheese_rect_from_f32(cheese_rect_f_t rect);
+
+//
+//
+//
+
+/**
+ * @brief Convert an integer screen rect to a floating-point rect.
+ *
+ * @param rect The integer rect.
+ *
+ * @return The same bounds as a logical float rect.
+ */
+cheese_rect_f_t cheese_rect_to_f32(cheese_rect_t rect);
+
+//
+//
+//
+
+/**
  * @brief The layout currently at the top of the stack.
  * @details Widgets place into this layout via @ref cheese_layout_place.
  *
@@ -206,13 +258,15 @@ f32 cheese_size_resolve(cheese_size_t size, f32 extent, f32 intrinsic);
 //
 
 /**
- * @brief Place the next widget in the current layout.
- * @details Resolves the size, computes the widget's rect from the flow cursor,
- * and advances the cursor. An anchored layout places at its anchor instead and
- * does not advance the cursor. Flow honours the cross-axis alignment:
- * `align_y` in a horizontal layout and `align_x` in a vertical one, with
- * @c CHEESE_ALIGN_FILL stretching the cross size to the layout's cross extent.
- * The main axis always follows the flow cursor.
+ * @brief Place the next widget in the current layout with already-resolved
+ * sizes.
+ * @details Computes the widget's rect from the flow cursor and advances the
+ * cursor. An anchored layout places at its anchor instead and does not advance
+ * the cursor. Flow honours the cross-axis alignment: `align_y` in a horizontal
+ * layout and `align_x` in a vertical one, with @c CHEESE_ALIGN_FILL stretching
+ * the cross size to the layout's cross extent. The main axis always follows the
+ * flow cursor. This function does not resolve a @ref cheese_size_t; use
+ * @ref cheese_layout_place_size to resolve FIT, FILL, FIXED, or PERCENT first.
  *
  * @param cheese The cheese context.
  * @param w In/out widget width.
@@ -221,6 +275,31 @@ f32 cheese_size_resolve(cheese_size_t size, f32 extent, f32 intrinsic);
  */
 void cheese_layout_place(cheese_t *cheese, f32 *w, f32 *h, f32 *out_x,
                          f32 *out_y);
+
+//
+//
+//
+
+/**
+ * @brief Resolve size specs and place the next widget in the current layout.
+ * @details Resolves @p width and @p height against the current layout's extent
+ * with @ref cheese_size_resolve using @p intrinsic_w and @p intrinsic_h, then
+ * places the result through @ref cheese_layout_place. The resolved size is
+ * returned after any cross-axis placement adjustment.
+ *
+ * @param cheese The cheese context.
+ * @param width The width size spec.
+ * @param height The height size spec.
+ * @param intrinsic_w The widget's intrinsic width for @c CHEESE_SIZE_FIT.
+ * @param intrinsic_h The widget's intrinsic height for @c CHEESE_SIZE_FIT.
+ * @param out_w Receives the resolved and placed width.
+ * @param out_h Receives the resolved and placed height.
+ * @param out_x,out_y Receives the placed top-left.
+ */
+void cheese_layout_place_size(cheese_t *cheese, cheese_size_t width,
+                              cheese_size_t height, f32 intrinsic_w,
+                              f32 intrinsic_h, f32 *out_w, f32 *out_h,
+                              f32 *out_x, f32 *out_y);
 
 //
 //

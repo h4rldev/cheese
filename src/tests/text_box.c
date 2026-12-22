@@ -175,7 +175,7 @@ int main(void) {
       assert(!g_text_drawn && label_h == line_height &&
              "an empty label draws nothing and still returns the line height");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
     }
 
     arena_free(font_arena);

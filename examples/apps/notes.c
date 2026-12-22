@@ -8,6 +8,8 @@
 #include <htils/math.h>
 #include <htils/string.h>
 
+#include <cheese.h>
+
 #include "notes.h"
 
 /***********************************/
@@ -127,11 +129,11 @@ static void notes_row(cheese_t *cheese, cheese_list_row_t *row,
                              pal->primary);
   }
 
-  const cstr *title = cheese_state_get_str(note->title);
+  const cstr *title = cheese_state_bind_str(note->title);
   if (!title || !*title)
     title = "Untitled";
-  row->name = title;
 
+  row->name = title;
   string_slice title_view = HTILS_STR_SLICE(title);
   cheese_push_clip(cheese, (f32)rect.x, (f32)rect.y, (f32)rect.w, (f32)rect.h);
   cheese_draw_text_box(cheese, &n->styles.row_text, (f32)rect.x + 10.0f,
@@ -233,8 +235,8 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   notes_styles_update(cheese, n, pal);
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
 
   cheese_draw_bg(cheese, &n->styles.page, 0.0f, 0.0f, win_w, win_h,
                  pal->background, 0, 1.0f);
@@ -257,15 +259,14 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
 
   f32 pad = 14.0f;
   string_slice title = HTILS_STR_SLICE("Notes");
-  f32 heading_w =
-      cheese_text_measure(cheese, &n->styles.heading, n->font, &title);
-  f32 heading_base =
-      pad + cheese_text_baseline_offset(cheese, &n->styles.heading, n->font);
-  f32 heading_h = cheese_draw_label(cheese, &n->styles.heading, pad, pad,
-                                    &title, n->font, pal->on_surface);
+  cheese_text_geometry_t heading_geometry;
+  f32 heading_h =
+      cheese_draw_label_geometry(cheese, &n->styles.heading, pad, pad, &title,
+                                 n->font, pal->on_surface, &heading_geometry);
 
   cheese_draw_text_decoration(
-      cheese, &n->styles.rule, pad, heading_base, heading_w, heading_h,
+      cheese, &n->styles.rule, heading_geometry.x, heading_geometry.baseline,
+      heading_geometry.width, heading_geometry.line_height,
       cheese_color_lerp(pal->on_surface, pal->background, 0.55f));
 
   cstr count_label[32];
@@ -290,7 +291,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
                     NOTES_LIST_ROW, notes_row, n);
     if (clicked >= 0) {
       cheese_state_set_i32(n->selected, clicked);
-      cheese->edit_id = 0;
+      cheese_edit_end(cheese);
       sel = clicked;
     }
   }
@@ -310,7 +311,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
 
   if (add && can_new) {
     notes_add(n, "", "");
-    cheese->edit_id = 0;
+    cheese_edit_end(cheese);
     sel = (i32)n->count - 1;
   }
 
@@ -413,7 +414,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
                    "Clear the note (Ctrl+Shift+X)", n->font);
 
     u32 words = 0, chars = 0;
-    notes_counts(cheese_state_get_str(note->body), &words, &chars);
+    notes_counts(cheese_state_bind_str(note->body), &words, &chars);
 
     cstr buf[64];
     snprintf(buf, sizeof(buf), "%u words   %u chars", words, chars);

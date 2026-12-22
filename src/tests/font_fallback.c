@@ -13,6 +13,8 @@
 
 #include <cheese/render/font.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }
@@ -161,7 +163,7 @@ int main(void) {
       assert(g_quads.x >= 0.0f && g_quads.x < 16.0f &&
              "the glyph sits inside its advance");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
       cheese_font_system_destroy();
     }
 

@@ -8,7 +8,6 @@
 
 /***********************************/
 
-#include <cheese/render/atlas.h>
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
 #include <cheese/render/text.h>

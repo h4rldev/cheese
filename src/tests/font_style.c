@@ -18,6 +18,8 @@
 #include <cheese/render/font.h>
 #include <cheese/render/text.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }
@@ -206,7 +208,7 @@ int main(void) {
       assert(g_quads.texture_id == regular_texture &&
              "the style restores after the scope pops");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
       cheese_font_system_destroy();
     }
 

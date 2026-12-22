@@ -8,6 +8,7 @@
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+#include <cheese/core/layout.h>
 #include <cheese/core/state.h>
 
 #include <cheese/style/resolve.h>
@@ -92,7 +93,7 @@ static b32 test_mark(cheese_t *cheese, const cheese_mark_ctx_t *ctx,
   g_mark_calls++;
   g_mark_active = ctx->active;
   g_mark_rect =
-      (cheese_rect_t){(i32)ctx->x, (i32)ctx->y, (u32)ctx->w, (u32)ctx->h};
+      cheese_rect_from_f32(cheese_rect_f(ctx->x, ctx->y, ctx->w, ctx->h));
   return true;
 }
 

@@ -216,6 +216,53 @@ void cheese_semantics_end_node(cheese_t *cheese) {
     cheese->semantics_current_parent = cheese->semantics_nodes[parent].parent;
 }
 
+u64 cheese_semantics_count(const cheese_t *cheese) {
+  return cheese ? da_len(cheese->semantics_nodes) : 0;
+}
+
+cheese_semantics_node_t *cheese_semantics_root(cheese_t *cheese) {
+  return cheese_semantics_at(cheese, 0);
+}
+
+cheese_semantics_node_t *cheese_semantics_at(cheese_t *cheese, u64 index) {
+  if (!cheese || index >= da_len(cheese->semantics_nodes))
+    return null;
+
+  return &cheese->semantics_nodes[index];
+}
+
+cheese_semantics_node_t *
+cheese_semantics_first_child(cheese_t *cheese,
+                             const cheese_semantics_node_t *node) {
+  if (!cheese || !node || node->first_child < 0)
+    return null;
+
+  return cheese_semantics_at(cheese, (u64)node->first_child);
+}
+
+cheese_semantics_node_t *
+cheese_semantics_next_sibling(cheese_t *cheese,
+                              const cheese_semantics_node_t *node) {
+  if (!cheese || !node || node->next_sibling < 0)
+    return null;
+
+  return cheese_semantics_at(cheese, (u64)node->next_sibling);
+}
+
+cheese_semantics_node_t *cheese_semantics_find(cheese_t *cheese,
+                                               const cstr *key) {
+  if (!cheese || !key)
+    return null;
+
+  for (u64 i = 0; i < da_len(cheese->semantics_nodes); i++) {
+    const cstr *node_key = cheese->semantics_nodes[i].key;
+    if (node_key && strcmp(node_key, key) == 0)
+      return &cheese->semantics_nodes[i];
+  }
+
+  return null;
+}
+
 const cstr *cheese_semantics_role_name(cheese_role_t role) {
   switch (role) {
   case CHEESE_ROLE_ROOT:
@@ -257,44 +304,6 @@ const cstr *cheese_semantics_role_name(cheese_role_t role) {
   }
 }
 
-u64 cheese_semantics_count(const cheese_t *cheese) {
-  return cheese ? da_len(cheese->semantics_nodes) : 0;
-}
-
-cheese_semantics_node_t *cheese_semantics_root(cheese_t *cheese) {
-  return cheese_semantics_at(cheese, 0);
-}
-
-cheese_semantics_node_t *cheese_semantics_at(cheese_t *cheese, u64 index) {
-  if (!cheese || index >= da_len(cheese->semantics_nodes))
-    return null;
-
-  return &cheese->semantics_nodes[index];
-}
-
-cheese_semantics_node_t *
-cheese_semantics_first_child(cheese_t *cheese,
-                             const cheese_semantics_node_t *node) {
-  if (!cheese || !node || node->first_child < 0)
-    return null;
-
-  return cheese_semantics_at(cheese, (u64)node->first_child);
-}
-
-cheese_semantics_node_t *cheese_semantics_find(cheese_t *cheese,
-                                               const cstr *key) {
-  if (!cheese || !key)
-    return null;
-
-  for (u64 i = 0; i < da_len(cheese->semantics_nodes); i++) {
-    const cstr *node_key = cheese->semantics_nodes[i].key;
-    if (node_key && strcmp(node_key, key) == 0)
-      return &cheese->semantics_nodes[i];
-  }
-
-  return null;
-}
-
 const cstr *cheese_semantics_format(cheese_t *cheese, const cstr *fmt, ...) {
   if (!cheese || !cheese->frame_arena || !fmt)
     return "";
@@ -317,15 +326,6 @@ const cstr *cheese_semantics_format(cheese_t *cheese, const cstr *fmt, ...) {
   va_end(args);
 
   return buffer;
-}
-
-cheese_semantics_node_t *
-cheese_semantics_next_sibling(cheese_t *cheese,
-                              const cheese_semantics_node_t *node) {
-  if (!cheese || !node || node->next_sibling < 0)
-    return null;
-
-  return cheese_semantics_at(cheese, (u64)node->next_sibling);
 }
 
 void cheese_semantics_snapshot_enable(cheese_t *cheese, arena_t *arena) {

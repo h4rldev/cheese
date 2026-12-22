@@ -8,24 +8,83 @@
 
 /***********************************/
 
+u32 cheese_utf8_decode(const cstr *s, u32 len, u32 i, u32 *units) {
+  if (units)
+    *units = 0;
+  if (!s || i >= len)
+    return 0xFFFD;
+
+  const u8 *b = (const u8 *)s + i;
+  u32 avail = len - i;
+  u32 lead = b[0];
+  u32 need;
+  u32 cp;
+  u32 min;
+
+  if (lead < 0x80) {
+    if (units)
+      *units = 1;
+    return lead;
+  }
+
+  if ((lead & 0xE0) == 0xC0) {
+    need = 1;
+    cp = lead & 0x1F;
+    min = 0x80;
+  } else if ((lead & 0xF0) == 0xE0) {
+    need = 2;
+    cp = lead & 0x0F;
+    min = 0x800;
+  } else if ((lead & 0xF8) == 0xF0) {
+    need = 3;
+    cp = lead & 0x07;
+    min = 0x10000;
+  } else {
+    if (units)
+      *units = 1;
+    return 0xFFFD;
+  }
+
+  if (1 + need > avail) {
+    if (units)
+      *units = 1;
+    return 0xFFFD;
+  }
+
+  for (u32 k = 1; k <= need; k++) {
+    if ((b[k] & 0xC0) != 0x80) {
+      if (units)
+        *units = 1;
+      return 0xFFFD;
+    }
+
+    cp = (cp << 6) | (b[k] & 0x3F);
+  }
+
+  if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+    if (units)
+      *units = 1;
+    return 0xFFFD;
+  }
+
+  if (units)
+    *units = need + 1;
+  return cp;
+}
+
 u32 cheese_utf8_next(const cstr *s, u32 len, u32 i) {
-  if (i >= len)
+  if (!s || i >= len)
     return len;
 
-  u8 c = (u8)s[i];
-  if (c < 0x80)
-    return i + 1;
-  if ((c & 0xE0) == 0xC0)
-    return htils_min(i + 2, len);
-  if ((c & 0xF0) == 0xE0)
-    return htils_min(i + 3, len);
-  if ((c & 0xF8) == 0xF0)
-    return htils_min(i + 4, len);
-  return i + 1;
+  u32 units = 0;
+  cheese_utf8_decode(s, len, i, &units);
+  if (units == 0)
+    units = 1;
+  return htils_min(i + units, len);
 }
 
 u32 cheese_utf8_prev(const cstr *s, u32 i) {
-  if (i == 0)
+  if (!s || i == 0)
     return 0;
 
   i--;
@@ -51,6 +110,8 @@ u32 cheese_utf8_offset(const cstr *s, u32 len, u32 cp) {
 }
 
 u32 cheese_utf8_encode(u32 cp, char out[4]) {
+  if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+    cp = 0xFFFD;
   if (cp < 0x80) {
     out[0] = (char)cp;
     return 1;

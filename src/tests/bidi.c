@@ -26,6 +26,8 @@
 
 #include <cheese/widgets/text.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 /** @brief Largest width difference treated as equal. */
@@ -630,7 +632,7 @@ int main(void) {
       assert(field_state.caret == 3);
       assert(field_state.select.focus == 6);
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
       cheese_font_system_destroy();
     }
 

@@ -36,7 +36,7 @@ void cheese_splitter(cheese_t *cheese, const cstr *classes,
       cheese_widget_style(cheese, &scope, CHEESE_ROLE_NONE, classes,
                           state->dragging ? CHEESE_STATE_PRESSED : 0, &style);
   b32 disabled = (draw_state & CHEESE_STATE_DISABLED) != 0;
-  b32 held = (cheese->mouse_buttons & CHEESE_MOUSE_LEFT) != 0;
+  b32 held = cheese_mouse_down(cheese, CHEESE_MOUSE_LEFT);
 
   if (!disabled && (scope.hovered || (state->dragging && held)))
     cheese_cursor_request(cheese, axis == CHEESE_SPLITTER_EW
@@ -46,16 +46,13 @@ void cheese_splitter(cheese_t *cheese, const cstr *classes,
   f32 mouse_x, mouse_y;
   cheese_mouse_local(cheese, &mouse_x, &mouse_y);
 
-  if (!disabled && !state->dragging && scope.hovered) {
-    u32 clicked = (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) &
-                  CHEESE_MOUSE_LEFT;
-    if (clicked) {
-      state->dragging = true;
-      state->press_x = mouse_x;
-      state->press_y = mouse_y;
-      state->press_offset = cheese_value_f32(offset);
-      cheese_capture(cheese, scope.id);
-    }
+  if (!disabled && !state->dragging && scope.hovered &&
+      cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT)) {
+    state->dragging = true;
+    state->press_x = mouse_x;
+    state->press_y = mouse_y;
+    state->press_offset = cheese_value_f32(offset);
+    cheese_capture(cheese, scope.id);
   }
 
   if (disabled) {

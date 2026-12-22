@@ -7,6 +7,7 @@
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+#include <cheese/core/input.h>
 #include <cheese/core/layout.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
@@ -69,21 +70,16 @@ u32 cheese_button_ex(cheese_t *cheese, const cstr *classes,
       &style, cheese->core_props.text_align, CHEESE_ALIGN_CENTER);
 
   cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
-  if (text_color == 0)
-    text_color = style.text_color;
 
-  cheese_color_t draw_bg = bg_color != 0 ? bg_color : style.bg_color;
+  cheese_color_t draw_bg = bg_color;
   if (!disabled && scope.hovered && hover_color != 0)
     draw_bg = hover_color;
-  if (!disabled && scope.pressed && bg_color == 0)
-    draw_bg = style.bg_color;
 
   u32 result = 0;
   if (!disabled && scope.hovered) {
-    u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
-    if (clicked & CHEESE_MOUSE_RIGHT)
+    if (cheese_mouse_pressed(cheese, CHEESE_MOUSE_RIGHT))
       result |= CHEESE_BUTTON_CLICK_RIGHT;
-    if (clicked & CHEESE_MOUSE_MIDDLE)
+    if (cheese_mouse_pressed(cheese, CHEESE_MOUSE_MIDDLE))
       result |= CHEESE_BUTTON_CLICK_MIDDLE;
   }
 

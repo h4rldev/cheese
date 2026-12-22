@@ -176,11 +176,8 @@ f32 cheese_scrollbar_begin(cheese_t *cheese, const cheese_widget_t *scope,
   f32 next = v;
   f32 max_scroll = htils_max(0.0f, content - viewport);
 
-  if (scope->hovered) {
-    u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
-    if (clicked & CHEESE_MOUSE_LEFT)
-      cheese_capture(cheese, scope->id);
-  }
+  if (scope->hovered && cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT))
+    cheese_capture(cheese, scope->id);
 
   if (cheese_captured(cheese, scope->id)) {
     cheese_scrollbar_layout_t l;
@@ -276,23 +273,24 @@ f32 cheese_scrollbar(cheese_t *cheese, const cstr *classes,
   cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_DEFAULT);
 
   b32 disabled = (state & CHEESE_STATE_DISABLED) != 0;
-  b32 editing = !disabled && cheese->edit_id && cheese->edit_id == scope.id;
-  u32 clicked = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
+  b32 editing =
+      !disabled && cheese_edit_id(cheese) && cheese_edit_id(cheese) == scope.id;
 
-  if (!disabled && scope.hovered && (clicked & CHEESE_MOUSE_LEFT)) {
-    cheese->focus_id = scope.id;
-    cheese->edit_id = scope.id;
+  if (!disabled && scope.hovered &&
+      cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT)) {
+    cheese_focus_request(cheese, scope.id);
+    cheese_edit_request(cheese, scope.id);
     editing = true;
   }
 
   if (!disabled && scope.focused && !editing &&
       cheese_widget_activated(cheese, &scope)) {
-    cheese->edit_id = scope.id;
+    cheese_edit_request(cheese, scope.id);
     editing = true;
   }
 
   if (editing && cheese_key_pressed(cheese, CHEESE_KEY_ESCAPE)) {
-    cheese->edit_id = 0;
+    cheese_edit_end(cheese);
     editing = false;
   }
 

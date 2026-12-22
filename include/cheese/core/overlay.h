@@ -19,8 +19,8 @@
  *
  * The overlay's bounds block pointer input to the tree beneath it on the next
  * frame: while the pointer sits over an overlay the main pass sees a muted
- * cursor, so hit-test inside the callback with @c cheese->raw_mouse_x /
- * @c cheese->raw_mouse_y instead.
+ * cursor, so hit-test inside the callback with @ref cheese_mouse_raw_position
+ * instead.
  *
  * @param cheese The cheese context.
  * @param x,y The overlay's top-left position.
@@ -67,13 +67,14 @@ void cheese_overlay_passthrough(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
  * @brief Queue a modal overlay: a full-window scrim that occludes all input.
  * @details Like @ref cheese_overlay, but the queued draw is registered over the
  * whole window (so the tree beneath is fully blocked next frame) and a dimming
- * scrim is drawn first. @c x,y,w,h is the modal panel the callback should draw;
- * the callback receives a window-sized layout, and can use
- * @ref cheese_begin_container + widgets for its content.
+ * scrim is drawn first. @c x,y,w,h is the modal panel; the callback receives a
+ * window-sized layout and can read the panel through @ref cheese_modal_rect
+ * (or draw arbitrary content inside or outside it).
  *
- * The scrim resolves @ref CHEESEE_ROLE_NONE with @c classes, so a class
- * carrying @ref bg_color, and/or @ref bg/blur styles it (a backgrop-blurred
- * scrim included); With none it falls back to a flat half-transparent black.
+ * The scrim resolves @ref CHEESE_ROLE_NONE with @c classes, so a class
+ * carrying @ref bg_color, and/or @ref bg/blur styles it (a backdrop-blurred
+ * scrim included); with no background it falls back to a flat half-transparent
+ * black.
  *
  * @param cheese The cheese context.
  * @param classes The scrim's style classes, or null.
@@ -88,6 +89,21 @@ void cheese_overlay_passthrough(cheese_t *cheese, f32 x, f32 y, f32 w, f32 h,
 void cheese_overlay_modal(cheese_t *cheese, const cstr *classes, f32 x, f32 y,
                           f32 w, f32 h, cheese_overlay_draw_fn draw,
                           void *userdata);
+
+//
+//
+//
+
+/**
+ * @brief Read the current modal's panel rect.
+ * @details Valid while a modal overlay callback runs; returns an empty rect
+ * outside a modal callback.
+ *
+ * @param cheese The cheese context, or null.
+ *
+ * @return The topmost modal panel rect, or an empty rect.
+ */
+cheese_rect_t cheese_modal_rect(const cheese_t *cheese);
 
 //
 //
@@ -114,6 +130,22 @@ void cheese_popup_open(cheese_t *cheese, cheese_popup_t *popup);
  * @param popup The popup's state.
  */
 void cheese_popup_close(cheese_popup_t *popup);
+
+//
+//
+//
+
+/**
+ * @brief Close a popup from inside its overlay callback.
+ * @details Closes the popup and clears this frame's pointer block for the
+ * active overlay, so the next frame's click is not swallowed by a panel that
+ * just closed. Prefer this over @ref cheese_popup_close inside an overlay
+ * callback.
+ *
+ * @param cheese The cheese context, or null.
+ * @param popup The popup to close, or null.
+ */
+void cheese_popup_dismiss(cheese_t *cheese, cheese_popup_t *popup);
 
 //
 //

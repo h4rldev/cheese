@@ -7,6 +7,8 @@
 #include <htils/math.h>
 #include <htils/string.h>
 
+#include <cheese.h>
+
 #include "settings.h"
 
 /***********************************/
@@ -121,13 +123,11 @@ static void settings_row(cheese_t *cheese, const example_settings_t *s,
 static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
   example_settings_t *s = userdata;
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
-
-  const f32 pw = 380.0f;
-  const f32 ph = 176.0f;
-  f32 px = (win_w - pw) * 0.5f;
-  f32 py = (win_h - ph) * 0.5f;
+  cheese_rect_t panel = cheese_modal_rect(cheese);
+  f32 px = (f32)panel.x;
+  f32 py = (f32)panel.y;
+  f32 pw = (f32)panel.w;
+  f32 ph = (f32)panel.h;
 
   cheese_draw_bg(cheese, &s->styles.modal_panel, px, py, pw, ph,
                  s->styles.modal_panel.bg_color, 0, 1.0f);
@@ -161,12 +161,12 @@ static void settings_confirm_draw(cheese_t *cheese, void *userdata) {
     cheese_state_set_i32(s->theme, 0);
     cheese_state_set_f32(s->text_size, SETTINGS_TEXT_SIZE_DEFAULT);
     cheese_state_set_i32(s->density, 0);
-    cheese_popup_close(&s->confirm);
-  } else if (cancel) {
-    cheese_popup_close(&s->confirm);
-  } else {
+    cheese_popup_dismiss(cheese, &s->confirm);
+  } else if (cancel)
+    cheese_popup_dismiss(cheese, &s->confirm);
+  else {
     cheese_popup_dismissed(cheese, &s->confirm,
-                           (cheese_rect_t){(i32)px, (i32)py, (u32)pw, (u32)ph});
+                           cheese_rect_from_f32(cheese_rect_f(px, py, pw, ph)));
   }
 }
 
@@ -198,8 +198,8 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   settings_styles_update(cheese, s, pal, text_size);
 
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
 
   cheese_draw_bg(cheese, &s->styles.page, 0.0f, 0.0f, win_w, win_h,
                  pal->background, 0, 1.0f);
@@ -307,9 +307,14 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   if (reset)
     cheese_popup_open(cheese, &s->confirm);
 
-  if (s->confirm.open)
-    cheese_overlay_modal(cheese, "settings-scrim", 0.0f, 0.0f, win_w, win_h,
+  if (s->confirm.open) {
+    const f32 pw = 380.0f;
+    const f32 ph = 176.0f;
+    f32 px = (win_w - pw) * 0.5f;
+    f32 py = (win_h - ph) * 0.5f;
+    cheese_overlay_modal(cheese, "settings-scrim", px, py, pw, ph,
                          settings_confirm_draw, s);
+  }
 }
 
 void *settings_app_init(cheese_state_store_t *store, arena_t *persistent,

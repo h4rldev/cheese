@@ -182,8 +182,8 @@ static void viewport(cheese_t *cheese, arena_t *frame_arena,
   cheese_begin(cheese, frame_arena, null, &g_renderer, input, 0.016f);
 
   cheese_begin_scroll(cheese, null, (cheese_semantics_t){0}, 10.0f, 10.0f,
-                      cheese_px(100.0f), cheese_px(100.0f),
-                      cheese_val_f32(0.0f), cheese_val_state(offset));
+                      100.0f, 100.0f, cheese_val_f32(0.0f),
+                      cheese_val_state(offset));
 
   cheese_layout_t *flow = cheese_current_layout(cheese);
   flow->horizontal = false;

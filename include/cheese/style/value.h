@@ -82,6 +82,42 @@ void cheese_style_override(arena_t *arena, cheese_style_t *dest,
 //
 
 /**
+ * @brief Deep-copy a style into an explicit arena.
+ * @details Copies every set field and property into @p arena; a sized pointer
+ * payload is copied too, so the result never aliases the source's arena. Merge
+ * and override now allocate the result property array once per operation (or
+ * reuse the existing array when nothing changes), so a clone costs one array
+ * allocation plus one per sized pointer payload.
+ *
+ * @param arena The arena that will own the returned style's property storage.
+ * @param src The source style.
+ *
+ * @return The cloned style, or an empty style when either argument is null.
+ */
+cheese_style_t cheese_style_clone(arena_t *arena, const cheese_style_t *src);
+
+//
+//
+//
+
+/**
+ * @brief Move a style's property storage into an explicit arena in place.
+ * @details Replaces @p style with a deep clone owned by @p arena. Use after
+ * building a style table with the normal frame-arena setters, or directly with
+ * @ref cheese_style_prop_set_arena on a style that has no pointer props; a
+ * subsequent frame-arena setter on a persistent style is safe only for scalar
+ * or existing props, so rebuild and persist again after a PTR change.
+ *
+ * @param arena The arena that will own the style's property storage.
+ * @param style The style to persist in place.
+ */
+void cheese_style_persist(arena_t *arena, cheese_style_t *style);
+
+//
+//
+//
+
+/**
  * @brief Get the default style / begin a new style.
  * @details Every value starts as "inherit":
  * - colors (`bg`, `hover`, `pressed`, `disabled`, `focus`, `text`,
@@ -89,7 +125,7 @@ void cheese_style_override(arena_t *arena, cheese_style_t *dest,
  * - `corner_radius`, `padding`, `margin`: geometry wrappers with @c set False;
  * - `font_size`: `0`.
  *
- * The property bag starts empty; see @ref cheese_style_set_prop. A
+ * The property bag starts empty; see @ref cheese_style_prop_set. A
  * zero-initialized @ref cheese_style_t is equivalent to this sparse style, so
  * designated initializers can build styles directly. The core's own properties
  * (border, focus ring) are documented in @ref cheese_core_style_props_t.
@@ -527,6 +563,21 @@ void cheese_style_set_disabled_inherit(cheese_t *cheese, cheese_style_t *style);
  */
 void cheese_style_set_text_decoration(cheese_t *cheese, cheese_style_t *style,
                                       cheese_text_decoration_t decoration);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's text decoration flags.
+ * @details Removes the `"text/decoration"` core property, so an outer scope
+ * shows through again.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ */
+void cheese_style_set_text_decoration_inherit(cheese_t *cheese,
+                                              cheese_style_t *style);
 
 //
 //
@@ -1046,6 +1097,132 @@ void cheese_style_set_paint(cheese_t *cheese, cheese_style_t *style,
  * @param style The style to write.
  */
 void cheese_style_set_paint_inherit(cheese_t *cheese, cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's four-corner background gradient.
+ * @details Stored as the inherited core property `"bg/gradient"` (copied into
+ * the frame arena), used when `"bg/paint"` does not replace the fill. A
+ * solid-color gradient is a valid present value.
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param gradient The four corner colors.
+ */
+void cheese_style_set_bg_gradient(cheese_t *cheese, cheese_style_t *style,
+                                  cheese_gradient_t gradient);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's background gradient.
+ * @details Removes the `"bg/gradient"` core property, so an outer scope shows
+ * through again.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ */
+void cheese_style_set_bg_gradient_inherit(cheese_t *cheese,
+                                          cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's backdrop blur radius.
+ * @details Stored as the inherited core property `"bg/blur"` in logical
+ * pixels; a renderer with a backdrop-blur effect blurs what lies behind the
+ * background before drawing it.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ * @param blur The blur radius in logical pixels.
+ */
+void cheese_style_set_bg_blur(cheese_t *cheese, cheese_style_t *style,
+                              f32 blur);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's backdrop blur.
+ * @details Removes the `"bg/blur"` core property, so an outer scope shows
+ * through again.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ */
+void cheese_style_set_bg_blur_inherit(cheese_t *cheese, cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's fill opacity multiplier.
+ * @details Stored as the inherited core property `"opacity"` (F32). It scales
+ * the fill and any shadow drawn by @ref cheese_draw_bg; an explicit zero is a
+ * real fully transparent value.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ * @param opacity The fill opacity multiplier.
+ */
+void cheese_style_set_opacity(cheese_t *cheese, cheese_style_t *style,
+                              f32 opacity);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's fill opacity.
+ * @details Removes the `"opacity"` core property, so an outer scope or the
+ * default `1.0f` shows through again.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ */
+void cheese_style_set_opacity_inherit(cheese_t *cheese, cheese_style_t *style);
+
+//
+//
+//
+
+/**
+ * @brief Set the style's horizontal text alignment.
+ * @details Stored as the inherited core property `"text/align"` (an I32
+ * carrying a @ref cheese_alignment_t). Widgets that align labels read it, and
+ * @ref cheese_text_align_x lays text out from it.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ * @param align The horizontal alignment.
+ */
+void cheese_style_set_text_align(cheese_t *cheese, cheese_style_t *style,
+                                 cheese_alignment_t align);
+
+//
+//
+//
+
+/**
+ * @brief Clear the style's text alignment.
+ * @details Removes the `"text/align"` core property, so an outer scope or the
+ * widget's default alignment shows through again.
+ *
+ * @param cheese The cheese context (for the core id).
+ * @param style The style to write.
+ */
+void cheese_style_set_text_align_inherit(cheese_t *cheese,
+                                         cheese_style_t *style);
 
 //
 //

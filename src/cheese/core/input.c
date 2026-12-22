@@ -33,6 +33,34 @@ static b32 cheese_role_is_focusable(cheese_role_t role) {
 //
 //
 
+/**
+ * @brief Whether a semantics node can receive keyboard focus this frame.
+ *
+ * @param cheese The cheese context.
+ * @param index The node's position in the current tree.
+ * @param node The node to test.
+ *
+ * @return True if focusable, enabled, and inside the active modal if any.
+ */
+static b32 cheese_focus_node_allowed(const cheese_t *cheese, u64 index,
+                                     const cheese_semantics_node_t *node) {
+  if (!node || !cheese_role_is_focusable(node->role))
+    return false;
+
+  if (node->state & CHEESE_STATE_DISABLED)
+    return false;
+
+  if (cheese->modal_active &&
+      (index < cheese->modal_node_begin || index >= cheese->modal_node_end))
+    return false;
+
+  return true;
+}
+
+//
+//
+//
+
 b32 cheese_key_pressed(const cheese_t *cheese, cheese_key_t key) {
   if (!cheese)
     return false;
@@ -56,6 +84,133 @@ const cheese_key_event_t *cheese_key_event_at(const cheese_t *cheese,
   return &cheese->key_events[index];
 }
 
+f32 cheese_window_width(const cheese_t *cheese) {
+  if (!cheese || cheese->layout_stack_depth == 0)
+    return 0.0f;
+
+  return cheese->layout_stack[0].width;
+}
+
+f32 cheese_window_height(const cheese_t *cheese) {
+  if (!cheese || cheese->layout_stack_depth == 0)
+    return 0.0f;
+
+  return cheese->layout_stack[0].height;
+}
+
+f32 cheese_content_scale(const cheese_t *cheese) {
+  if (!cheese || cheese->content_scale <= 0.0f)
+    return 1.0f;
+
+  return cheese->content_scale;
+}
+
+f32 cheese_time(const cheese_t *cheese) { return cheese ? cheese->time : 0.0f; }
+
+f32 cheese_delta_time(const cheese_t *cheese) {
+  return cheese ? cheese->delta_time : 0.0f;
+}
+
+void cheese_mouse_position(const cheese_t *cheese, f32 *x, f32 *y) {
+  if (x)
+    *x = cheese ? cheese->mouse_x : 0.0f;
+  if (y)
+    *y = cheese ? cheese->mouse_y : 0.0f;
+}
+
+void cheese_mouse_raw_position(const cheese_t *cheese, f32 *x, f32 *y) {
+  if (x)
+    *x = cheese ? cheese->raw_mouse_x : 0.0f;
+  if (y)
+    *y = cheese ? cheese->raw_mouse_y : 0.0f;
+}
+
+u32 cheese_mouse_buttons(const cheese_t *cheese) {
+  return cheese ? cheese->mouse_buttons : 0;
+}
+
+u32 cheese_mouse_pressed_buttons(const cheese_t *cheese) {
+  return cheese ? cheese->mouse_buttons & ~cheese->mouse_prev_buttons : 0;
+}
+
+u32 cheese_mouse_released_buttons(const cheese_t *cheese) {
+  return cheese ? cheese->mouse_prev_buttons & ~cheese->mouse_buttons : 0;
+}
+
+b32 cheese_mouse_down(const cheese_t *cheese, u32 button) {
+  return cheese && (cheese->mouse_buttons & button) != 0;
+}
+
+b32 cheese_mouse_pressed(const cheese_t *cheese, u32 button) {
+  return cheese &&
+         (cheese->mouse_buttons & ~cheese->mouse_prev_buttons & button) != 0;
+}
+
+b32 cheese_mouse_released(const cheese_t *cheese, u32 button) {
+  return cheese &&
+         (cheese->mouse_prev_buttons & ~cheese->mouse_buttons & button) != 0;
+}
+
+u32 cheese_key_mods(const cheese_t *cheese) {
+  return cheese ? cheese->key_mods : 0;
+}
+
+u64 cheese_focus_id(const cheese_t *cheese) {
+  return cheese ? cheese->focus_id : 0;
+}
+
+u64 cheese_edit_id(const cheese_t *cheese) {
+  return cheese ? cheese->edit_id : 0;
+}
+
+void cheese_focus_request(cheese_t *cheese, u64 id) {
+  if (cheese)
+    cheese->focus_id = id;
+}
+
+void cheese_focus_clear(cheese_t *cheese) {
+  if (!cheese)
+    return;
+
+  cheese->focus_id = 0;
+  cheese->edit_id = 0;
+}
+
+void cheese_edit_request(cheese_t *cheese, u64 id) {
+  if (cheese)
+    cheese->edit_id = id;
+}
+
+void cheese_edit_end(cheese_t *cheese) {
+  if (cheese)
+    cheese->edit_id = 0;
+}
+
+b32 cheese_edit_active(const cheese_t *cheese) {
+  return cheese ? cheese->edit_active : false;
+}
+
+const cstr *cheese_edit_text(const cheese_t *cheese, u32 *len, u32 *cursor,
+                             u32 *anchor) {
+  if (!cheese || !cheese->edit_active || !cheese->edit_text) {
+    if (len)
+      *len = 0;
+    if (cursor)
+      *cursor = 0;
+    if (anchor)
+      *anchor = 0;
+    return null;
+  }
+
+  if (len)
+    *len = cheese->edit_text_len;
+  if (cursor)
+    *cursor = cheese->edit_cursor;
+  if (anchor)
+    *anchor = cheese->edit_anchor;
+  return cheese->edit_text;
+}
+
 void cheese_focus_move(cheese_t *cheese, i32 dir) {
   if (!cheese || !cheese->semantics_nodes)
     return;
@@ -69,7 +224,7 @@ void cheese_focus_move(cheese_t *cheese, i32 dir) {
   i64 prev_seen = -1;
 
   for (i64 i = 0; i < count; i++) {
-    if (!cheese_role_is_focusable(cheese->semantics_nodes[i].role))
+    if (!cheese_focus_node_allowed(cheese, (u64)i, &cheese->semantics_nodes[i]))
       continue;
 
     if (first < 0)
@@ -107,19 +262,19 @@ void cheese_focus_move_dir(cheese_t *cheese, cheese_focus_dir_t dir) {
 
   for (u64 i = 0; i < count; i++) {
     cheese_semantics_node_t *n = &cheese->semantics_nodes[i];
-    if (cheese_role_is_focusable(n->role) && n->id == cheese->focus_id) {
+    if (n->id == cheese->focus_id && cheese_focus_node_allowed(cheese, i, n)) {
       current = (i64)i;
       break;
     }
   }
 
   if (current < 0) {
-    for (u64 i = 0; i < count; i++) {
-      if (cheese_role_is_focusable(cheese->semantics_nodes[i].role)) {
+    for (u64 i = 0; i < count; i++)
+      if (cheese_focus_node_allowed(cheese, i, &cheese->semantics_nodes[i])) {
         cheese->focus_id = cheese->semantics_nodes[i].id;
         return;
       }
-    }
+
     return;
   }
 
@@ -135,7 +290,7 @@ void cheese_focus_move_dir(cheese_t *cheese, cheese_focus_dir_t dir) {
       continue;
 
     cheese_semantics_node_t *n = &cheese->semantics_nodes[i];
-    if (!cheese_role_is_focusable(n->role))
+    if (!cheese_focus_node_allowed(cheese, i, n))
       continue;
 
     f32 nx = (f32)n->bounds.x + (f32)n->bounds.w * 0.5f;

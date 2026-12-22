@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <assert.h>
+#include <math.h>
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
@@ -9,6 +10,7 @@
 
 #include <cheese/core/init.h>
 #include <cheese/core/layout.h>
+#include <cheese/core/transform.h>
 
 #include <cheese/widgets/container.h>
 
@@ -75,6 +77,24 @@ int main(void) {
   clamped.max = 50.0f;
   assert(cheese_size_resolve(clamped, 200.0f, 0.0f) == 50.0f && "max clamps");
 
+  cheese_rect_t rounded =
+      cheese_rect_from_f32(cheese_rect_f(10.4f, 20.6f, 30.2f, 40.1f));
+  assert(rounded.x == 10 && rounded.y == 20 && rounded.w == 31 &&
+         rounded.h == 41 && "rect conversion floors origin and ceils extent");
+  cheese_rect_f_t expanded = cheese_rect_to_f32((cheese_rect_t){3, 4, 5, 6});
+  assert(expanded.x == 3.0f && expanded.y == 4.0f && expanded.w == 5.0f &&
+         expanded.h == 6.0f && "rect conversion preserves integer bounds");
+
+  cheese_transform_t shift = cheese_transform_translate(0.4f, 0.6f);
+  f32 tx, ty, tw, th;
+  cheese_transform_aabb(shift, 10.0f, 20.0f, 30.0f, 40.0f, &tx, &ty, &tw, &th);
+  assert(fabsf(tx - 10.4f) < 0.001f && fabsf(ty - 20.6f) < 0.001f &&
+         fabsf(tw - 30.0f) < 0.001f && fabsf(th - 40.0f) < 0.001f &&
+         "transformed bounds keep fractional logical positions");
+  rounded = cheese_rect_from_f32(cheese_rect_f(tx, ty, tw, th));
+  assert(rounded.x == 10 && rounded.y == 20 && rounded.w == 31 &&
+         rounded.h == 41 && "transformed bounds round at the integer boundary");
+
   cheese_layout_t preset_row = cheese_layout_row(7.0f);
   assert(preset_row.horizontal && preset_row.spacing == 7.0f &&
          preset_row.cross_mode == CHEESE_SIZE_FIT &&
@@ -101,8 +121,6 @@ int main(void) {
   source.height = 120.0f;
   source.origin_x = 10.0f;
   source.origin_y = 20.0f;
-  source.container_w = 300.0f;
-  source.container_h = 120.0f;
   source.align_x = CHEESE_ALIGN_CENTER;
   source.align_y = CHEESE_ALIGN_END;
   source.wrap = true;
@@ -111,6 +129,19 @@ int main(void) {
   source.anchor_dx = 3.0f;
   source.anchor_dy = 4.0f;
 
+  cheese_layout_t boxed = cheese_layout_box(&source, 5.0f, 6.0f, 70.0f, 80.0f);
+  assert(boxed.x == 5.0f && boxed.y == 6.0f && boxed.width == 70.0f &&
+         boxed.height == 80.0f && boxed.origin_x == 5.0f &&
+         boxed.origin_y == 6.0f && boxed.line_cross == 0.0f &&
+         boxed.horizontal && boxed.wrap && boxed.columns == 2 &&
+         boxed.align_x == CHEESE_ALIGN_CENTER &&
+         boxed.align_y == CHEESE_ALIGN_END &&
+         boxed.anchor == CHEESE_ANCHOR_FLOW && boxed.anchor_dx == 0.0f &&
+         boxed.anchor_dy == 0.0f && "layout box resets geometry and anchor");
+  cheese_layout_t boxed_empty = cheese_layout_box(null, 1.0f, 2.0f, 3.0f, 4.0f);
+  assert(boxed_empty.width == 3.0f && boxed_empty.height == 4.0f &&
+         boxed_empty.spacing == 4.0f && "null base starts from defaults");
+
   cheese_layout_t derived_row = cheese_layout_row_from(&source, 8.0f);
   assert(derived_row.horizontal && derived_row.spacing == 8.0f &&
          derived_row.cross_mode == CHEESE_SIZE_FIT &&
@@ -118,8 +149,6 @@ int main(void) {
   assert(derived_row.x == 10.0f && derived_row.y == 20.0f &&
          derived_row.width == 300.0f && derived_row.height == 120.0f &&
          derived_row.origin_x == 10.0f && derived_row.origin_y == 20.0f &&
-         derived_row.container_w == 300.0f &&
-         derived_row.container_h == 120.0f &&
          derived_row.align_x == CHEESE_ALIGN_CENTER &&
          derived_row.align_y == CHEESE_ALIGN_END && derived_row.wrap &&
          derived_row.columns == 2 &&
@@ -174,6 +203,45 @@ int main(void) {
   cheese_layout_set_wrap(cheese_current_layout(&cheese), true);
   cheese_layout_place(&cheese, &w, &h, &x, &y);
   assert(x == 0.0f && y == 10.0f && "overflows onto the next line");
+
+  cheese_layout_t sized = cheese_layout_default();
+  sized.x = 0.0f;
+  sized.y = 0.0f;
+  sized.width = 200.0f;
+  sized.height = 100.0f;
+  sized.origin_x = 0.0f;
+  sized.origin_y = 0.0f;
+  sized.spacing = 0.0f;
+  cheese_push_layout(&cheese, sized);
+
+  f32 sw, sh, sx, sy;
+  cheese_layout_place_size(&cheese, cheese_fit(), cheese_px(20.0f), 30.0f,
+                           99.0f, &sw, &sh, &sx, &sy);
+  assert(sw == 30.0f && sh == 20.0f && sx == 0.0f && sy == 0.0f &&
+         "placed FIT uses intrinsic extents");
+  cheese_layout_place_size(&cheese, cheese_pct(0.5f), cheese_px(15.0f), 0.0f,
+                           0.0f, &sw, &sh, &sx, &sy);
+  assert(sw == 100.0f && sh == 15.0f && sx == 30.0f && sy == 0.0f &&
+         "placed PERCENT resolves against the layout extent");
+  cheese_layout_place_size(&cheese, cheese_px(40.0f), cheese_fill(), 0.0f, 0.0f,
+                           &sw, &sh, &sx, &sy);
+  assert(sw == 40.0f && sh == 100.0f && sx == 130.0f && sy == 0.0f &&
+         "placed FIXED and FILL resolve");
+  cheese_pop_layout(&cheese);
+
+  cheese_layout_t fill_box = cheese_layout_default();
+  fill_box.width = 200.0f;
+  fill_box.height = 100.0f;
+  fill_box.x = 0.0f;
+  fill_box.y = 0.0f;
+  fill_box.origin_x = 0.0f;
+  fill_box.origin_y = 0.0f;
+  cheese_push_layout(&cheese, fill_box);
+  cheese_layout_place_size(&cheese, cheese_fill(), cheese_pct(0.5f), 0.0f, 0.0f,
+                           &sw, &sh, &sx, &sy);
+  assert(sw == 200.0f && sh == 50.0f && sx == 0.0f && sy == 0.0f &&
+         "FILL spans the layout width");
+  cheese_pop_layout(&cheese);
 
   cheese_layout_t col = cheese_layout_default();
   col.horizontal = false;
@@ -341,8 +409,8 @@ int main(void) {
          "aligned box fill");
 
   cheese_begin_scroll(&cheese, null, (cheese_semantics_t){0}, 10.0f, 10.0f,
-                      cheese_px(100.0f), cheese_px(100.0f),
-                      cheese_val_f32(20.0f), cheese_val_f32(30.0f));
+                      100.0f, 100.0f, cheese_val_f32(20.0f),
+                      cheese_val_f32(30.0f));
   cheese_layout_t *scroll = cheese_current_layout(&cheese);
   assert(scroll->x == -10.0f && scroll->y == -20.0f &&
          "children are offset by -scroll");

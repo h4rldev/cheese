@@ -82,7 +82,7 @@ int main(void) {
   cheese_begin(&cheese, frame, null, &g_rect_renderer, input, 0.016f);
 
   cheese_push_clip_rounded(&cheese, 10.0f, 20.0f, 30.0f, 40.0f,
-                           (cheese_corners_t){1.0f, 2.0f, 3.0f, 4.0f});
+                           cheese_corners(1.0f, 2.0f, 3.0f, 4.0f));
   assert(g_rect_count == 1 && "no rounded slot falls back to push_clip");
   assert(g_rounded_count == 0);
   assert(g_rect_clip.x == 20.0f && g_rect_clip.y == 40.0f);
@@ -99,15 +99,15 @@ int main(void) {
   cheese_begin(&cheese, frame, null, &g_rounded_renderer, input, 0.016f);
 
   cheese_push_clip_rounded(&cheese, 10.0f, 20.0f, 30.0f, 40.0f,
-                           (cheese_corners_t){1.0f, 2.0f, 3.0f, 4.0f});
+                           cheese_corners(1.0f, 2.0f, 3.0f, 4.0f));
   assert(g_rounded_count == 1 && "a rounded slot is preferred");
   assert(g_rect_count == 0);
   assert(g_rounded_clip.x == 20.0f && g_rounded_clip.y == 40.0f);
   assert(g_rounded_clip.w == 60.0f && g_rounded_clip.h == 80.0f);
   assert(g_rounded_clip.radius.top_left == 2.0f);
   assert(g_rounded_clip.radius.top_right == 4.0f);
-  assert(g_rounded_clip.radius.bottom_left == 6.0f);
-  assert(g_rounded_clip.radius.bottom_right == 8.0f);
+  assert(g_rounded_clip.radius.bottom_right == 6.0f);
+  assert(g_rounded_clip.radius.bottom_left == 8.0f);
   cheese_pop_clip(&cheese);
   assert(g_pop_count == 1);
 

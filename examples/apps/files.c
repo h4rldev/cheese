@@ -9,6 +9,8 @@
 #include <htils/math.h>
 #include <htils/string.h>
 
+#include <cheese.h>
+
 #include "files.h"
 
 /***********************************/
@@ -236,16 +238,18 @@ static void files_row(cheese_t *cheese, cheese_list_row_t *row,
   i32 file_index = f->vis[index];
   example_file_t *file = &f->files[file_index];
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
+
   b32 selected = file_index == cheese_state_get_i32(f->selected);
   b32 hovered = row->widget->hovered;
+
   cheese_rect_t rect = row->rect;
-  const cstr *file_name = cheese_state_get_str(file->name);
+  const cstr *file_name = cheese_state_bind_str(file->name);
   if (!file_name)
     file_name = "";
   if (*file_name)
     row->name = file_name;
-  f32 x = (f32)rect.x, y = (f32)rect.y, w = (f32)rect.w, h = (f32)rect.h;
 
+  f32 x = (f32)rect.x, y = (f32)rect.y, w = (f32)rect.w, h = (f32)rect.h;
   files_row_skin(cheese, f, pal, x, y, w, h, selected, hovered);
 
   f32 right = x + w;
@@ -429,8 +433,8 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
 
   const cheese_theme_t *pal = cheese_theme_palette(cheese);
   files_styles_update(cheese, f, pal);
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
 
   cheese_draw_bg(cheese, &f->styles.page, 0.0f, 0.0f, win_w, win_h,
                  pal->background, 0, 1.0f);
@@ -452,8 +456,8 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
       snprintf(key, sizeof(key), "file-rename-%d", f->renaming);
       u64 id = cheese_semantics_peek_id(
           cheese, (cheese_semantics_t){.key = key}, CHEESE_ROLE_TEXT_INPUT);
-      cheese->focus_id = id;
-      cheese->edit_id = id;
+      cheese_focus_request(cheese, id);
+      cheese_edit_request(cheese, id);
     }
   }
 
@@ -484,7 +488,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
       f->folder_offsets, files_folder_row, f);
   if (clicked > 0) {
     cheese_state_set_i32(f->folder, clicked - 1);
-    cheese->edit_id = 0;
+    cheese_edit_end(cheese);
     f->renaming = -1;
     folder = clicked - 1;
   }
@@ -515,7 +519,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
       ex + ew - filter_w, 18.0f, filter_w, 34.0f, cheese_val_state(f->filter),
       &f->filter_state, cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, f->font);
 
-  const cstr *filter_text = cheese_state_get_str(f->filter);
+  const cstr *filter_text = cheese_state_bind_str(f->filter);
 
   f->vis_count = 0;
   u32 folder_total = 0;
@@ -523,9 +527,11 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     example_file_t *file = &f->files[i];
     if (!file->alive || file->folder != folder)
       continue;
+
     folder_total++;
-    if (!files_contains(cheese_state_get_str(file->name), filter_text))
+    if (!files_contains(cheese_state_bind_str(file->name), filter_text))
       continue;
+
     f->vis[f->vis_count++] = (i32)i;
   }
 
@@ -579,9 +585,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   if (cheese_state_bind_f32(f->list_scroll) > max_scroll)
     cheese_state_set_f32(f->list_scroll, max_scroll);
 
-  if (f->renaming >= 0 &&
-      ((cheese->mouse_buttons & ~cheese->mouse_prev_buttons) &
-       CHEESE_MOUSE_LEFT)) {
+  if (f->renaming >= 0 && cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT)) {
     f32 mx, my;
     cheese_mouse_local(cheese, &mx, &my);
 
@@ -601,10 +605,11 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     }
 
     if (!inside) {
-      const cstr *name = cheese_state_get_str(f->files[f->renaming].name);
+      const cstr *name = cheese_state_bind_str(f->files[f->renaming].name);
       snprintf(f->status, sizeof(f->status), "Renamed %s", name);
+
       f->renaming = -1;
-      cheese->edit_id = 0;
+      cheese_edit_end(cheese);
     }
   }
 
@@ -630,7 +635,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     if (clicked >= 0) {
       cheese_state_set_i32(f->selected, f->vis[clicked]);
       if (f->vis[clicked] != f->renaming)
-        cheese->edit_id = 0;
+        cheese_edit_end(cheese);
     }
 
     if ((f32)f->vis_count * FILES_LIST_ROW > list_h + 0.5f)
@@ -643,7 +648,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
 
   i32 picked = cheese_context_menu(
       cheese, null, &f->menu,
-      (cheese_rect_t){(i32)ex, (i32)list_y, (u32)table_w, (u32)list_h},
+      cheese_rect_from_f32(cheese_rect_f(ex, list_y, table_w, list_h)),
       files_menu_items, 3, f->font);
   i32 row = picked >= 0
                 ? files_row_at(f, list_y, list_h,
@@ -652,15 +657,15 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   if (row >= 0) {
     i32 file_index = f->vis[row];
     example_file_t *file = &f->files[file_index];
-    const cstr *name = cheese_state_get_str(file->name);
+    const cstr *name = cheese_state_bind_str(file->name);
 
-    if (picked == 0) {
+    if (picked == 0)
       snprintf(f->status, sizeof(f->status), "Opened %s", name);
-    } else if (picked == 1) {
+    else if (picked == 1) {
       f->renaming = file_index;
       f->rename_focus = true;
       f->rename_state = (cheese_text_input_t){0};
-      cheese->edit_id = 0;
+      cheese_edit_end(cheese);
       snprintf(f->status, sizeof(f->status),
                "Rename: type a name, Enter or click away to finish");
     } else if (picked == 2) {

@@ -143,7 +143,7 @@ static i32 list_impl(cheese_t *cheese, const cstr *classes,
   }
 
   cheese_semantics_begin_node(cheese, semantics, CHEESE_ROLE_CONTAINER, null,
-                              (cheese_rect_t){(i32)x, (i32)y, (u32)w, (u32)h});
+                              cheese_rect_from_f32(cheese_rect_f(x, y, w, h)));
 
   cheese_draw_bg(cheese, &style, x, y, w, h, style.bg_color, 0, alpha);
   cheese_draw_border(cheese, &style, x, y, w, h);

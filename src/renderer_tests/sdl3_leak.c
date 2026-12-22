@@ -18,8 +18,6 @@
 
 static atomic_size_t sdl_live;
 
-/***********************************/
-
 /** @brief Allocate a block and add it to the SDL live total. */
 static void *count_malloc(size_t n) {
   void *p = malloc(n);
@@ -107,7 +105,9 @@ static void draw_frame(cheese_t *cheese, arena_t *frame_arena,
   arena_clear(frame_arena);
 }
 
-/***********************************/
+//
+//
+//
 
 int main(void) {
   SDL_SetMemoryFunctions(count_malloc, count_calloc, count_realloc, count_free);
@@ -142,5 +142,6 @@ int main(void) {
   assert(after - warm < 64u * 1024u &&
          "settled: no SDL allocation per rendered frame");
 
+  cheese_destroy(&cheese);
   return 0;
 }

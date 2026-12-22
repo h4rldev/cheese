@@ -26,6 +26,8 @@
 
 #include <cheese/widgets/text.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }
@@ -609,7 +611,7 @@ int main(void) {
          g_auto_h > font->active_variant->line_height * 5.0f &&
          "auto sizing uses the lines and min width props");
 
-  cheese_font_destroy(&g_renderer, font);
+  cheese_font_destroy(font);
   cheese_font_system_destroy();
 
   arena_free(frame);

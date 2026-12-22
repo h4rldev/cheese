@@ -83,7 +83,9 @@ static void cheese_selection_mouse_local(const cheese_t *cheese,
 static u32 cheese_selection_caret(cheese_t *cheese,
                                   const cheese_text_run_t *run, f32 local_x) {
   if (run->layout && run->layout->line_count > 0)
-    return cheese_text_layout_caret_at(run->layout, 0, local_x);
+    return cheese_text_style_caret_from_x(cheese, &run->text_style, run->font,
+                                          (const cstr *)run->text->base, 0,
+                                          run->text->len, local_x);
 
   f32 spacing = run->font->metric_letter_spacing;
   run->font->metric_letter_spacing = run->letter_spacing;
@@ -492,9 +494,17 @@ static u32 cheese_text_select_at(const cheese_text_model_t *model, u32 at) {
 void cheese_selection_record(cheese_t *cheese, const string *text,
                              cheese_font_t *font, f32 x, f32 baseline,
                              const cheese_text_layout_t *layout,
-                             cheese_text_direction_t direction) {
+                             cheese_text_direction_t direction,
+                             const cheese_text_style_snapshot_t *text_style) {
   if (!cheese || !text || !font || text->len == 0)
     return;
+
+  cheese_text_style_snapshot_t resolved;
+  if (!text_style) {
+    resolved = cheese_text_style_snapshot(cheese, cheese_current_style(cheese),
+                                          font, direction);
+    text_style = &resolved;
+  }
 
   if (cheese->text_run_count == cheese->text_run_cap) {
     u32 cap = cheese->text_run_cap ? cheese->text_run_cap * 2 : 16;
@@ -509,10 +519,9 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
     cheese->text_run_cap = cap;
   }
 
-  f32 line_height =
-      cheese_text_line_height(cheese, cheese_current_style(cheese), font);
-  f32 top = baseline - cheese_text_baseline_offset(
-                           cheese, cheese_current_style(cheese), font);
+  f32 line_height = cheese_text_style_line_height(cheese, text_style, font);
+  f32 top =
+      baseline - cheese_text_style_baseline_offset(cheese, text_style, font);
   f32 bottom = top + line_height;
 
   u32 index = cheese->text_run_count;
@@ -523,7 +532,9 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
     flat_start = prev->flat_start + prev->text->len + 1;
   }
 
-  f32 width = layout ? layout->width : cheese_font_measure_text(font, text);
+  f32 width = layout
+                  ? layout->width
+                  : cheese_text_style_measure(cheese, text_style, font, text);
   if (direction == CHEESE_TEXT_DIRECTION_AUTO && layout)
     direction = layout->base;
 
@@ -534,8 +545,15 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
   string *held = arena_alloc(cheese->frame_arena, string, 1);
   held->base = copy;
   held->len = text->len;
-  if (layout)
-    ((cheese_text_layout_t *)layout)->text = (const cstr *)copy;
+
+  const cheese_text_layout_t *owned_layout = layout;
+  if (layout) {
+    cheese_text_layout_t *owned =
+        arena_alloc(cheese->frame_arena, cheese_text_layout_t, 1);
+    *owned = *layout;
+    owned->text = (const cstr *)copy;
+    owned_layout = owned;
+  }
 
   cheese->text_runs[index] = (cheese_text_run_t){
       .text = held,
@@ -545,9 +563,10 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
       .top = top,
       .bottom = bottom,
       .width = width,
-      .layout = layout,
+      .layout = owned_layout,
       .direction = direction,
-      .letter_spacing = font->metric_letter_spacing,
+      .letter_spacing = text_style->letter_spacing,
+      .text_style = *text_style,
       .transform = cheese->transform,
       .flat_start = flat_start,
   };
@@ -581,23 +600,25 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
   cheese_color_t color =
       style && style->focus_color ? style->focus_color : 0x803B82F6;
 
-  if (layout && layout->line_count > 0) {
-    for (u32 li = 0; li < layout->line_count; li++) {
-      const cheese_text_line_t *line = &layout->lines[li];
-      f32 lx = x + cheese_text_line_x(layout, li);
+  if (owned_layout && owned_layout->line_count > 0) {
+    for (u32 li = 0; li < owned_layout->line_count; li++) {
+      const cheese_text_line_t *line = &owned_layout->lines[li];
+      f32 lx = x + cheese_text_line_x(owned_layout, li);
       f32 ly = top + (f32)li * line_height;
 
       for (u32 i = 0; i < line->visual_count; i++) {
         const cheese_text_visual_t *visual =
-            &layout->visuals[line->visual_start + i];
+            &owned_layout->visuals[line->visual_start + i];
         u32 from = start > visual->start ? start : visual->start;
         u32 to = end < visual->end ? end : visual->end;
 
         if (from >= to)
           continue;
 
-        f32 oa = layout->advances[from] - layout->advances[visual->start];
-        f32 ob = layout->advances[to] - layout->advances[visual->start];
+        f32 oa = owned_layout->advances[from] -
+                 owned_layout->advances[visual->start];
+        f32 ob =
+            owned_layout->advances[to] - owned_layout->advances[visual->start];
         f32 a = (visual->level & 1) ? visual->x + visual->width - oa
                                     : visual->x + oa;
         f32 b = (visual->level & 1) ? visual->x + visual->width - ob
@@ -617,8 +638,10 @@ void cheese_selection_record(cheese_t *cheese, const string *text,
     return;
   }
 
-  f32 sx = x + cheese_text_prefix_w(font, (const cstr *)text->base, start);
-  f32 ex = x + cheese_text_prefix_w(font, (const cstr *)text->base, end);
+  f32 *prefix = arena_alloc_zeroed(cheese->frame_arena, f32, text->len + 1);
+  cheese_text_style_prefix_widths(text_style, font, held, prefix);
+  f32 sx = x + prefix[start];
+  f32 ex = x + prefix[end];
 
   cheese_draw_rect_solid(cheese, (cheese_corners_t){0, 0, 0, 0}, sx, top,
                          ex - sx, bottom - top, color);
@@ -813,6 +836,21 @@ void cheese_text_select_pointer(cheese_t *cheese,
   select->active = true;
 }
 
+b32 cheese_text_select_key(cheese_t *cheese, const cheese_text_model_t *model,
+                           cheese_text_select_t *select) {
+  if (!cheese || !model || !select)
+    return false;
+
+  b32 consumed = false;
+
+  for (u32 i = 0; i < cheese->key_event_count; i++)
+    if (cheese_text_select_key_event(cheese, model, select,
+                                     &cheese->key_events[i]))
+      consumed = true;
+
+  return consumed;
+}
+
 b32 cheese_text_select_key_event(cheese_t *cheese,
                                  const cheese_text_model_t *model,
                                  cheese_text_select_t *select,
@@ -862,21 +900,6 @@ b32 cheese_text_select_key_event(cheese_t *cheese,
   select->focus = model->caret_move(model->userdata, focus, direction, unit);
   select->active = true;
   return true;
-}
-
-b32 cheese_text_select_key(cheese_t *cheese, const cheese_text_model_t *model,
-                           cheese_text_select_t *select) {
-  if (!cheese || !model || !select)
-    return false;
-
-  b32 consumed = false;
-
-  for (u32 i = 0; i < cheese->key_event_count; i++)
-    if (cheese_text_select_key_event(cheese, model, select,
-                                     &cheese->key_events[i]))
-      consumed = true;
-
-  return consumed;
 }
 
 u32 cheese_text_select_start(const cheese_text_select_t *select) {

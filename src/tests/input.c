@@ -76,6 +76,31 @@ int main(void) {
   assert(cheese.key_mods == CHEESE_MOD_CTRL &&
          "the frame's modifier mask carries through");
 
+  cheese_clear_frame_needed(&cheese);
+  cheese_input_t key_a = {0};
+  key_a.key_event_count = 1;
+  key_a.key_events[0].key = CHEESE_KEY_TAB;
+  cheese_input(&cheese, key_a);
+  assert(cheese_needs_frame(&cheese) && "a key event wakes a frame");
+
+  cheese_clear_frame_needed(&cheese);
+  cheese_input_t key_b = key_a;
+  key_b.key_events[0].key = CHEESE_KEY_ESCAPE;
+  cheese_input(&cheese, key_b);
+  assert(cheese_needs_frame(&cheese) &&
+         "a different key with the same count wakes a frame");
+
+  cheese_clear_frame_needed(&cheese);
+  cheese_input(&cheese, key_b);
+  assert(!cheese_needs_frame(&cheese) && "the same key event is silent");
+
+  cheese_clear_frame_needed(&cheese);
+  cheese_input_t key_c = key_b;
+  key_c.key_events[0].codepoint = 'a';
+  cheese_input(&cheese, key_c);
+  assert(cheese_needs_frame(&cheese) &&
+         "a changed key codepoint wakes a frame");
+
   assert(cheese_value_b32(cheese_val_b32(true)) == true &&
          "a literal b32 value reads back");
   assert(cheese_value_i32(cheese_val_i32(-7)) == -7 &&
@@ -96,6 +121,82 @@ int main(void) {
   assert(cheese_state_get_f64(d) == 2.5 && "an f64 binding writes its state");
 
   cheese_end(&cheese);
+
+  cheese_input_t sized = {0};
+  sized.window_w = 800.0f;
+  sized.window_h = 400.0f;
+  sized.content_scale = 2.0f;
+  sized.mouse_x = 12.0f;
+  sized.mouse_y = 34.0f;
+  sized.mouse_buttons = CHEESE_MOUSE_LEFT;
+  sized.key_mods = CHEESE_MOD_SHIFT;
+  f32 before_time = cheese_time(&cheese);
+
+  cheese_begin(&cheese, frame, null, &renderer, sized, 0.25f);
+  assert(cheese_window_width(&cheese) == 400.0f &&
+         "logical width divides by content scale");
+  assert(cheese_window_height(&cheese) == 200.0f &&
+         "logical height divides by content scale");
+  assert(cheese_content_scale(&cheese) == 2.0f);
+  assert(cheese_delta_time(&cheese) == 0.25f);
+  assert(cheese_time(&cheese) > before_time && "time advances monotonically");
+  assert(cheese_key_mods(&cheese) == CHEESE_MOD_SHIFT);
+
+  f32 mx = 0.0f, my = 0.0f;
+  cheese_mouse_position(&cheese, &mx, &my);
+  assert(mx == 12.0f && my == 34.0f && "root pointer accessor");
+  cheese_mouse_raw_position(&cheese, &mx, &my);
+  assert(mx == 12.0f && my == 34.0f && "raw pointer accessor");
+  assert(cheese_mouse_buttons(&cheese) == CHEESE_MOUSE_LEFT);
+  assert(cheese_mouse_down(&cheese, CHEESE_MOUSE_LEFT));
+  assert(cheese_mouse_pressed(&cheese, CHEESE_MOUSE_LEFT) &&
+         "down edge is reported");
+  assert(!cheese_mouse_released(&cheese, CHEESE_MOUSE_LEFT));
+  assert(cheese_mouse_pressed_buttons(&cheese) == CHEESE_MOUSE_LEFT);
+  assert(cheese_mouse_released_buttons(&cheese) == 0);
+
+  cheese_focus_request(&cheese, 11);
+  assert(cheese_focus_id(&cheese) == 11);
+  cheese_edit_request(&cheese, 22);
+  assert(cheese_edit_id(&cheese) == 22);
+  assert(cheese_focus_id(&cheese) == 11 && "edit request leaves focus alone");
+  cheese_edit_end(&cheese);
+  assert(cheese_edit_id(&cheese) == 0 && cheese_focus_id(&cheese) == 11);
+  cheese_edit_request(&cheese, 22);
+  cheese_focus_clear(&cheese);
+  assert(cheese_focus_id(&cheese) == 0 && cheese_edit_id(&cheese) == 0 &&
+         "focus clear also ends editing");
+  cheese_end(&cheese);
+
+  sized.mouse_buttons = 0;
+  cheese_begin(&cheese, frame, null, &renderer, sized, 0.016f);
+  assert(!cheese_mouse_down(&cheese, CHEESE_MOUSE_LEFT));
+  assert(!cheese_mouse_pressed(&cheese, CHEESE_MOUSE_LEFT));
+  assert(cheese_mouse_released(&cheese, CHEESE_MOUSE_LEFT) &&
+         "up edge is reported");
+  assert(cheese_mouse_pressed_buttons(&cheese) == 0);
+  assert(cheese_mouse_released_buttons(&cheese) == CHEESE_MOUSE_LEFT);
+  cheese_end(&cheese);
+
+  assert(!cheese_edit_active(&cheese));
+  u32 edit_len = 7;
+  u32 edit_cursor = 7;
+  u32 edit_anchor = 7;
+  assert(cheese_edit_text(&cheese, &edit_len, &edit_cursor, &edit_anchor) ==
+             null &&
+         "edit text is null when not editing");
+  assert(edit_len == 0 && edit_cursor == 0 && edit_anchor == 0);
+  cheese.edit_active = true;
+  cheese.edit_text = "hi";
+  cheese.edit_text_len = 2;
+  cheese.edit_cursor = 1;
+  cheese.edit_anchor = 0;
+  const cstr *edit_text =
+      cheese_edit_text(&cheese, &edit_len, &edit_cursor, &edit_anchor);
+  assert(cheese_edit_active(&cheese));
+  assert(edit_text && strcmp(edit_text, "hi") == 0);
+  assert(edit_len == 2 && edit_cursor == 1 && edit_anchor == 0);
+  cheese.edit_active = false;
 
   arena_free(frame);
   return 0;

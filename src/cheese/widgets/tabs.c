@@ -48,8 +48,9 @@ static void cheese_tabs_props(cheese_t *cheese) {
 
   tabs_prop_selected_opacity = cheese_style_prop_register(
       cheese, "tabs/selected/opacity", CHEESE_PROP_F32);
-  tabs_prop_selected_gradient = cheese_style_prop_register(
-      cheese, "tabs/selected/gradient", CHEESE_PROP_PTR);
+  tabs_prop_selected_gradient = cheese_style_prop_register_sized(
+      cheese, "tabs/selected/gradient", CHEESE_PROP_PTR,
+      sizeof(cheese_gradient_t));
   tabs_prop_background_opacity = cheese_style_prop_register(
       cheese, "tabs/background/opacity", CHEESE_PROP_F32);
   tabs_prop_tab_min_width =
@@ -60,8 +61,9 @@ static void cheese_tabs_props(cheese_t *cheese) {
       cheese, "tabs/indicator/color", CHEESE_PROP_COLOR);
   tabs_prop_indicator_radius = cheese_style_prop_register(
       cheese, "tabs/indicator/radius", CHEESE_PROP_F32);
-  tabs_prop_indicator_painter = cheese_style_prop_register(
-      cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_PTR);
+  tabs_prop_indicator_painter = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_mark_painter_t));
 }
 
 //
@@ -83,6 +85,24 @@ static const cstr *cheese_tab_item_label(const cheese_tab_item_t *item) {
 //
 //
 //
+
+i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
+                   cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
+                   cheese_value_t selected, const cstr *const *labels,
+                   u32 count, cheese_font_t *font) {
+  if (!cheese || !cheese->renderer || count == 0)
+    return 0;
+  if (count > 0 && !labels)
+    return 0;
+
+  cheese_tab_item_t *items =
+      arena_alloc_zeroed(cheese->frame_arena, cheese_tab_item_t, count);
+  for (u32 i = 0; i < count; i++)
+    items[i].label = labels[i] ? labels[i] : "";
+
+  return cheese_tab_bar_ex(cheese, classes, semantics, x, y, w, h, selected,
+                           items, count, font);
+}
 
 i32 cheese_tab_bar_ex(cheese_t *cheese, const cstr *classes,
                       cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
@@ -247,24 +267,6 @@ i32 cheese_tab_bar_ex(cheese_t *cheese, const cstr *classes,
   }
 
   return sel;
-}
-
-i32 cheese_tab_bar(cheese_t *cheese, const cstr *classes,
-                   cheese_semantics_t semantics, f32 x, f32 y, f32 w, f32 h,
-                   cheese_value_t selected, const cstr *const *labels,
-                   u32 count, cheese_font_t *font) {
-  if (!cheese || !cheese->renderer || count == 0)
-    return 0;
-  if (count > 0 && !labels)
-    return 0;
-
-  cheese_tab_item_t *items =
-      arena_alloc_zeroed(cheese->frame_arena, cheese_tab_item_t, count);
-  for (u32 i = 0; i < count; i++)
-    items[i].label = labels[i] ? labels[i] : "";
-
-  return cheese_tab_bar_ex(cheese, classes, semantics, x, y, w, h, selected,
-                           items, count, font);
 }
 
 i32 cheese_tab_bar_auto(cheese_t *cheese, const cstr *classes,

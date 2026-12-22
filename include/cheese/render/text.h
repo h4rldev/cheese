@@ -65,14 +65,149 @@ u32 cheese_text_word_next(const cstr *s, u32 len, u32 i);
 //
 
 /**
+ * @brief Resolve one immutable snapshot of a style and font.
+ * @details Captures the logical size, weight, italic, letter spacing, line
+ * height multiplier, SDF scale and direction once. A zero style `font_size`
+ * falls back to the font's default size; absent weight and slant fall back to
+ * the font's current values. @p direction forces the snapshot direction when it
+ * is `_LTR` or `_RTL`; `AUTO` reads the style's `"text/direction"` property and
+ * leaves `AUTO` when absent.
+ *
+ * @param cheese The cheese context, or null for no core properties.
+ * @param style The resolved style, or null.
+ * @param font The font, or null for a zero snapshot.
+ * @param direction The paragraph direction, or `AUTO` to resolve from @p style.
+ *
+ * @return The immutable text style snapshot.
+ */
+cheese_text_style_snapshot_t
+cheese_text_style_snapshot(const cheese_t *cheese, const cheese_style_t *style,
+                           const cheese_font_t *font,
+                           cheese_text_direction_t direction);
+
+//
+//
+//
+
+/**
+ * @brief Line height for a resolved text style snapshot.
+ * @details Uses the natural line height of the snapshot's selected face and
+ * size (read-only for SDF fonts; raster fonts may lazily build the size
+ * variant), then applies @c style->line_height_scale. The font's active variant
+ * and style are restored before returning.
+ *
+ * @param cheese The cheese context, or null for no properties.
+ * @param style The resolved text style snapshot.
+ * @param font The font, or null for `0`.
+ *
+ * @return The effective line height in logical pixels.
+ */
+f32 cheese_text_style_line_height(const cheese_t *cheese,
+                                  const cheese_text_style_snapshot_t *style,
+                                  cheese_font_t *font);
+
+//
+//
+//
+
+/**
+ * @brief Baseline offset for a resolved text style snapshot.
+ * @details Three quarters of @ref cheese_text_style_line_height, raised to the
+ * selected face's ascender when it is taller. Restores the font's active
+ * variant and style before returning.
+ *
+ * @param cheese The cheese context, or null for no properties.
+ * @param style The resolved text style snapshot.
+ * @param font The font, or null for `0`.
+ *
+ * @return The baseline offset in logical pixels from the line box top.
+ */
+f32 cheese_text_style_baseline_offset(const cheese_t *cheese,
+                                      const cheese_text_style_snapshot_t *style,
+                                      cheese_font_t *font);
+
+//
+//
+//
+
+/**
+ * @brief Measure text with a resolved text style snapshot.
+ * @details Applies the snapshot's size, weight, italic, spacing and direction
+ * to the font temporarily, measures through @ref cheese_font_measure_text or a
+ * bidi layout when needed, and restores the font's active state. Measurement
+ * never leaves the font's active variant, size, style, spacing or direction
+ * changed.
+ *
+ * @param cheese The cheese context, owning the frame arena for a bidi layout.
+ * @param style The resolved text style snapshot.
+ * @param font The font to measure with.
+ * @param text The text to measure.
+ *
+ * @return The measured width in logical pixels.
+ */
+f32 cheese_text_style_measure(const cheese_t *cheese,
+                              const cheese_text_style_snapshot_t *style,
+                              cheese_font_t *font, const string *text);
+
+//
+//
+//
+
+/**
+ * @brief Measure every cumulative prefix width with a text style snapshot.
+ * @details Temporarily applies @p style to @p font, shapes @p text once through
+ * @ref cheese_font_prefix_widths, and restores the font. @p out receives
+ * `text->len + 1` logical widths.
+ *
+ * @param style The resolved text style snapshot.
+ * @param font The font to measure with.
+ * @param text The text to shape.
+ * @param out Receives the cumulative widths, in logical pixels.
+ *
+ * @pre @p out holds at least `text->len + 1` entries.
+ */
+void cheese_text_style_prefix_widths(const cheese_text_style_snapshot_t *style,
+                                     cheese_font_t *font, const string *text,
+                                     f32 *out);
+
+//
+//
+//
+
+/**
+ * @brief Map a local x position to a byte offset with a style snapshot.
+ * @details Uses @ref cheese_text_style_prefix_widths so caret hit-testing uses
+ * the same size, weight, spacing and script as the drawn run, then restores the
+ * font. Mirrors @ref cheese_text_caret_from_x for a stored run snapshot.
+ *
+ * @param cheese The cheese context, owning the temporary prefix array.
+ * @param style The resolved text style snapshot.
+ * @param font The font to shape with.
+ * @param s The source bytes.
+ * @param start First byte of the range.
+ * @param end One past the last byte of the range.
+ * @param local The x position relative to the range start.
+ *
+ * @return The closest byte offset in `[start, end]`.
+ */
+u32 cheese_text_style_caret_from_x(cheese_t *cheese,
+                                   const cheese_text_style_snapshot_t *style,
+                                   cheese_font_t *font, const cstr *s,
+                                   u32 start, u32 end, f32 local);
+
+//
+//
+//
+
+/**
  * @brief The line height for a style and font.
- * @details Reads the inherited core property `"text/line_height"` and
- * multiplies the font's natural line height by it. An absent property, a
- * non-positive multiplier, or no active font returns the natural height. Text
- * widgets use it for line boxes, caret/selection geometry, row heights, and
- * auto sizing, so a style can loosen or tighten line spacing without changing
- * the glyphs. The measurement runs at the style's `font_size` (or the font's
- * base size) and restores the font's previous active size.
+ * @details Resolves one @ref cheese_text_style_snapshot_t snapshot and reads
+ * the inherited core property `"text/line_height"` as a multiplier on the
+ * selected face's natural line height. An absent property, a non-positive
+ * multiplier, or a null font returns the natural height. Text widgets use it
+ * for line boxes, caret/selection geometry, row heights, and auto sizing, so a
+ * style can loosen or tighten line spacing without changing the glyphs. The
+ * font's active variant and style are restored before returning.
  *
  * @param cheese The cheese context (for the core property id).
  * @param style The resolved style.
@@ -81,7 +216,7 @@ u32 cheese_text_word_next(const cstr *s, u32 len, u32 i);
  * @return The effective line height in logical pixels.
  */
 f32 cheese_text_line_height(const cheese_t *cheese, const cheese_style_t *style,
-                            const cheese_font_t *font);
+                            cheese_font_t *font);
 
 //
 //
@@ -89,11 +224,13 @@ f32 cheese_text_line_height(const cheese_t *cheese, const cheese_style_t *style,
 
 /**
  * @brief The distance from a line box's top to its glyph baseline.
- * @details Three quarters of @ref cheese_text_line_height, raised to the active
- * variant's ascender when the font's ascent is taller than the line box, so
- * tall glyphs keep their ink inside the box. Line boxes advance by the line
- * height; this offset places a single line of text in one. The font's size,
- * weight and italic are borrowed from the style and restored afterwards.
+ * @details Three quarters of @ref cheese_text_style_line_height for the same
+ * snapshot, raised to the selected face's ascender when the font's ascent is
+ * taller than the line box, so tall glyphs keep their ink inside the box. Line
+ * boxes advance by the line height; this offset places a single line of text
+ * in one. Resolves the same @ref cheese_text_style_snapshot_t snapshot as
+ * @ref cheese_text_line_height and restores the font's active variant and
+ * style before returning.
  *
  * @param cheese The cheese context (for the core property ids).
  * @param style The resolved style.
@@ -103,7 +240,7 @@ f32 cheese_text_line_height(const cheese_t *cheese, const cheese_style_t *style,
  */
 f32 cheese_text_baseline_offset(const cheese_t *cheese,
                                 const cheese_style_t *style,
-                                const cheese_font_t *font);
+                                cheese_font_t *font);
 
 //
 //
@@ -204,22 +341,21 @@ cheese_text_direction_t cheese_text_direction(const cheese_t *cheese,
 //
 
 /**
- * @brief Measure text with a style's font size and letter spacing.
- * @details Sets the font to the style's `font_size` (or the font's base size),
- * temporarily applies `"text/letter_spacing"` to the font's metric field, calls
- * @ref cheese_font_measure_text, then restores both the previous spacing and
- * the previous active size. Use it wherever a widget measures text so its
- * layout matches the drawn run without leaking a size into later draws.
+ * @brief Measure text with a style's font size, weight, italic and spacing.
+ * @details Resolves one @ref cheese_text_style_snapshot_t snapshot and
+ * delegates to @ref cheese_text_style_measure, so measuring and drawing share
+ * one immutable set of size, weight, italic, spacing and direction values. The
+ * font's active state is restored before returning.
  *
- * @param cheese The cheese context (for the core property id).
+ * @param cheese The cheese context (for properties and a bidi layout).
  * @param style The resolved style.
  * @param font The font to measure with.
  * @param text The text to measure.
  *
  * @return The measured width in logical pixels.
  */
-f32 cheese_text_measure(const cheese_t *cheese, const cheese_style_t *style,
-                        const cheese_font_t *font, const string *text);
+f32 cheese_text_measure(cheese_t *cheese, const cheese_style_t *style,
+                        cheese_font_t *font, const string *text);
 
 //
 //

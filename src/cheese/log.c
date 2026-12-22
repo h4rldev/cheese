@@ -31,6 +31,7 @@ static thread_local cheese_log_entry_t history[CHEESE_LOG_HISTORY_SIZE] = {0};
 static thread_local u32 history_count = 0;
 static thread_local u64 last_hash = 0;
 static thread_local b32 line_active = false;
+static thread_local char format_buf[4096] = {0};
 static atomic_b32 log_atexit_once = false;
 
 //
@@ -72,13 +73,16 @@ static cheese_log_entry_t *cheese_log_find(u64 hash) {
     if (history[i].hash == hash)
       return &history[i];
   }
+
   u32 idx = history_count;
   if (idx >= CHEESE_LOG_HISTORY_SIZE)
     idx = 0;
+
   history[idx].hash = hash;
   history[idx].count = 0;
   if (idx == history_count)
     history_count++;
+
   return &history[idx];
 }
 
@@ -121,53 +125,53 @@ void cheese_log(cheese_log_level_t level, const cstr *fmt, ...) {
   if (!atomic_exchange(&log_atexit_once, true))
     cheese_log_register_atexit();
 
-  static cstr level_str[20] = {0};
-  static cstr fmt_str[4096] = {0};
-
+  const cstr *level_str;
   switch (level) {
   case CHEESE_LOG_DEBUG:
-    snprintf(level_str, 20, "%s[DEBUG]%s", COLOR_CYAN, COLOR_RESET);
+    level_str = COLOR_CYAN "[DEBUG]" COLOR_RESET;
     break;
   case CHEESE_LOG_INFO:
-    snprintf(level_str, 20, "%s[INFO]%s", COLOR_CYAN, COLOR_RESET);
+    level_str = COLOR_CYAN "[INFO]" COLOR_RESET;
     break;
   case CHEESE_LOG_WARNING:
-    snprintf(level_str, 20, "%s[WARN]%s", COLOR_YELLOW, COLOR_RESET);
+    level_str = COLOR_YELLOW "[WARN]" COLOR_RESET;
     break;
   case CHEESE_LOG_ERROR:
-    snprintf(level_str, 20, "%s[ERROR]%s", COLOR_RED, COLOR_RESET);
+    level_str = COLOR_RED "[ERROR]" COLOR_RESET;
     break;
   case CHEESE_LOG_FATAL:
-    snprintf(level_str, 20, "%s[FATAL]%s", COLOR_DARK_RED, COLOR_RESET);
+    level_str = COLOR_DARK_RED "[FATAL]" COLOR_RESET;
+    break;
+  default:
+    level_str = "";
     break;
   }
 
   va_list args;
   va_start(args, fmt);
-  vsnprintf(fmt_str, 4096, fmt, args);
+  vsnprintf(format_buf, sizeof(format_buf), fmt, args);
   va_end(args);
 
-  u64 hash = cheese_log_hash(level_str, fmt_str);
+  u64 hash = cheese_log_hash(level_str, format_buf);
   cheese_log_entry_t *entry = cheese_log_find(hash);
   entry->count++;
 
   if (hash == last_hash && line_active) {
     if (entry->count >= 2) {
-      fprintf(stderr, "\r[CHEESE] %s: %s [x%lu]", level_str, fmt_str,
-              entry->count);
+      char suffix[32];
+      snprintf(suffix, sizeof(suffix), " [x%lu]", entry->count);
+      fprintf(stderr, "\r[CHEESE] %s: %s%s", level_str, format_buf, suffix);
       fflush(stderr);
     }
     return;
   }
 
-  if (line_active)
-    fprintf(stderr, "\n");
+  char suffix[32] = "";
+  if (entry->count > 1)
+    snprintf(suffix, sizeof(suffix), " [x%lu]", entry->count);
 
-  if (entry->count == 1)
-    fprintf(stderr, "\r[CHEESE] %s: %s", level_str, fmt_str);
-  else
-    fprintf(stderr, "\r[CHEESE] %s: %s [x%lu]", level_str, fmt_str,
-            entry->count);
+  fprintf(stderr, "%s\r[CHEESE] %s: %s%s", line_active ? "\n" : "", level_str,
+          format_buf, suffix);
   fflush(stderr);
 
   last_hash = hash;

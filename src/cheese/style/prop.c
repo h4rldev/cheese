@@ -1,10 +1,8 @@
 /***********************************/
 
-#include <htils/arena.h>
 #include <htils/basictypes.h>
-#include <htils/string.h>
-#include <htils/stringmap.h>
 
+#include <cheese/log.h>
 #include <cheese/types.h>
 
 #include <cheese/style/internal.h>
@@ -12,26 +10,68 @@
 
 /***********************************/
 
+/**
+ * @brief Validate a property entry against the registry before storing it.
+ * @details Checks that @p prop is registered and that @p value's kind matches
+ * the registered kind (callback properties store a pointer payload); on success
+ * the value's id is set to @p prop.
+ *
+ * @param prop The property id.
+ * @param value The entry to validate and normalize.
+ *
+ * @return True when the entry may be stored.
+ */
+static b32 cheese_style_prop_validate(u32 prop, cheese_prop_t *value) {
+  if (prop == 0 || !value)
+    return false;
+
+  cheese_prop_kind_t kind;
+  if (!cheese_prop_registry_kind(prop, &kind)) {
+    cheese_log_error("cheese_style_prop_set: Unknown property %u", prop);
+    return false;
+  }
+
+  cheese_prop_kind_t expected =
+      kind == CHEESE_PROP_CALLBACK ? CHEESE_PROP_PTR : kind;
+  if (value->kind != (u8)expected) {
+    cheese_log_error("cheese_style_prop_set: Property %u expects kind %d, "
+                     "got %u",
+                     prop, (i32)expected, (u32)value->kind);
+    return false;
+  }
+
+  value->id = prop;
+  return true;
+}
+
+//
+//
+//
+
 u32 cheese_style_prop_register(cheese_t *cheese, const cstr *name,
                                cheese_prop_kind_t kind) {
+  return cheese_style_prop_register_sized(cheese, name, kind, 0);
+}
+
+u32 cheese_style_prop_register_sized(cheese_t *cheese, const cstr *name,
+                                     cheese_prop_kind_t kind, u32 size) {
   if (!cheese || !name || !*name)
     return 0;
 
-  if (!cheese->props) {
-    if (!cheese->arena)
-      return 0;
-
-    cheese->props = sm_new(cheese->arena, 16);
+  if (kind >= CHEESE_PROP_KIND_COUNT) {
+    cheese_log_error("cheese_style_prop_register: Invalid kind %d", (i32)kind);
+    return 0;
   }
 
-  string *key = string_from_cstr(cheese->arena, name);
-  cheese_style_prop_def_t *existing = sm_get(cheese->props, key);
-  if (existing)
-    return existing->id;
+  if (kind != CHEESE_PROP_PTR && kind != CHEESE_PROP_CALLBACK)
+    size = 0;
 
-  cheese_style_prop_def_t def = {.id = cheese->prop_next++, .kind = kind};
-  sm_insert(cheese->props, key, &def);
-  return def.id;
+  return cheese_prop_registry_register(name, kind, size);
+}
+
+b32 cheese_style_prop_is_callback(u32 prop) {
+  cheese_prop_kind_t kind;
+  return cheese_prop_registry_kind(prop, &kind) && kind == CHEESE_PROP_CALLBACK;
 }
 
 void cheese_style_prop_register_core(cheese_t *cheese) {
@@ -70,8 +110,9 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_BORDER_GAP, CHEESE_PROP_F32);
   cheese->core_props.border_dash_offset = cheese_style_prop_register(
       cheese, CHEESE_PROP_BORDER_DASH_OFFSET, CHEESE_PROP_F32);
-  cheese->core_props.border_painter = cheese_style_prop_register(
-      cheese, CHEESE_PROP_BORDER_PAINTER, CHEESE_PROP_PTR);
+  cheese->core_props.border_painter = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_BORDER_PAINTER, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_border_painter_t));
 
   cheese->core_props.focus_ring_color = cheese_style_prop_register(
       cheese, CHEESE_PROP_FOCUS_RING_COLOR, CHEESE_PROP_COLOR);
@@ -79,16 +120,18 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_FOCUS_RING_WIDTH, CHEESE_PROP_F32);
   cheese->core_props.focus_ring_offset = cheese_style_prop_register(
       cheese, CHEESE_PROP_FOCUS_RING_OFFSET, CHEESE_PROP_F32);
-  cheese->core_props.bg_gradient = cheese_style_prop_register(
-      cheese, CHEESE_PROP_BG_GRADIENT, CHEESE_PROP_PTR);
+  cheese->core_props.bg_gradient = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_BG_GRADIENT, CHEESE_PROP_PTR,
+      sizeof(cheese_gradient_t));
   cheese->core_props.bg_blur =
       cheese_style_prop_register(cheese, CHEESE_PROP_BG_BLUR, CHEESE_PROP_F32);
-  cheese->core_props.bg_paint =
-      cheese_style_prop_register(cheese, CHEESE_PROP_BG_PAINT, CHEESE_PROP_PTR);
+  cheese->core_props.bg_paint = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_BG_PAINT, CHEESE_PROP_PTR, sizeof(cheese_paint_t));
   cheese->core_props.opacity =
       cheese_style_prop_register(cheese, CHEESE_PROP_OPACITY, CHEESE_PROP_F32);
-  cheese->core_props.draw_filter = cheese_style_prop_register(
-      cheese, CHEESE_PROP_DRAW_FILTER, CHEESE_PROP_PTR);
+  cheese->core_props.draw_filter = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_DRAW_FILTER, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_primitive_filter_t));
   cheese->core_props.text_align = cheese_style_prop_register(
       cheese, CHEESE_PROP_TEXT_ALIGN, CHEESE_PROP_I32);
   cheese->core_props.text_decoration = cheese_style_prop_register(
@@ -103,8 +146,9 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_TEXT_STYLE, CHEESE_PROP_I32);
   cheese->core_props.text_direction = cheese_style_prop_register(
       cheese, CHEESE_PROP_TEXT_DIRECTION, CHEESE_PROP_I32);
-  cheese->core_props.text_glyph = cheese_style_prop_register(
-      cheese, CHEESE_PROP_TEXT_GLYPH, CHEESE_PROP_PTR);
+  cheese->core_props.text_glyph = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_TEXT_GLYPH, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_glyph_filter_t));
   cheese->core_props.cursor =
       cheese_style_prop_register(cheese, CHEESE_PROP_CURSOR, CHEESE_PROP_I32);
   cheese->core_props.selectable = cheese_style_prop_register(
@@ -135,11 +179,23 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
 
 void cheese_style_prop_set(cheese_t *cheese, cheese_style_t *style, u32 prop,
                            cheese_prop_t value) {
-  if (!cheese || !style || prop == 0)
+  if (!cheese || !style || !cheese->frame_arena)
+    return;
+  if (!cheese_style_prop_validate(prop, &value))
     return;
 
-  value.id = prop;
   cheese_style_prop_put(cheese->frame_arena, style, value);
+}
+
+void cheese_style_prop_set_arena(arena_t *arena, cheese_style_t *style,
+                                 u32 prop, cheese_prop_t value) {
+  if (!arena || !style)
+    return;
+  if (!cheese_style_prop_validate(prop, &value))
+    return;
+
+  value = cheese_style_prop_copy_payload(arena, value);
+  cheese_style_prop_put(arena, style, value);
 }
 
 void cheese_style_prop_set_color(cheese_t *cheese, cheese_style_t *style,
@@ -306,21 +362,32 @@ i32 cheese_style_prop_get_i32(const cheese_style_t *style, u32 prop,
 
 void cheese_style_prop_remove(cheese_t *cheese, cheese_style_t *style,
                               u32 prop) {
-  if (!cheese || !cheese->frame_arena || !style || prop == 0)
+  if (!cheese || !cheese->frame_arena)
+    return;
+  cheese_style_prop_remove_arena(cheese->frame_arena, style, prop);
+}
+
+void cheese_style_prop_remove_arena(arena_t *arena, cheese_style_t *style,
+                                    u32 prop) {
+  if (!arena || !style || prop == 0)
     return;
 
   u32 n = style->prop_count;
-  u32 out = 0;
+  b32 found = false;
   for (u32 i = 0; i < n; i++)
-    if (style->props[i].id == prop)
-      out++;
-  if (out == 0)
+    if (style->props[i].id == prop) {
+      found = true;
+      break;
+    }
+  if (!found)
     return;
 
   // A style is a value: copies share the prop array, so removal must not edit
   // it in place or it would strip the prop from every copy.
-  cheese_prop_t *trimmed = arena_alloc(cheese->frame_arena, cheese_prop_t, n);
-  out = 0;
+  cheese_prop_t *trimmed = arena_alloc(arena, cheese_prop_t, n);
+  if (!trimmed)
+    return;
+  u32 out = 0;
   for (u32 i = 0; i < n; i++) {
     if (style->props[i].id == prop)
       continue;

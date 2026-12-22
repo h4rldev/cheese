@@ -7,6 +7,8 @@
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+#include <cheese/core/input.h>
+#include <cheese/core/layout.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/transform.h>
 
@@ -213,10 +215,11 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     return -1;
 
   if (!cheese || !cheese->renderer || !col_x || count == 0) {
-    if (!cheese || !(cheese->mouse_buttons & CHEESE_MOUSE_LEFT)) {
+    if (!cheese_mouse_down(cheese, CHEESE_MOUSE_LEFT)) {
       state->pressed = -1;
       state->dragging = false;
     }
+
     return -1;
   }
 
@@ -253,9 +256,8 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
 
-  b32 held = (cheese->mouse_buttons & CHEESE_MOUSE_LEFT) != 0;
-  b32 clicked = ((cheese->mouse_buttons & ~cheese->mouse_prev_buttons) &
-                 CHEESE_MOUSE_LEFT) != 0;
+  b32 held = cheese_mouse_down(cheese, CHEESE_MOUSE_LEFT);
+  b32 clicked = cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT);
   b32 over = mx >= x && mx <= x + w && my >= y && my <= y + h;
 
   i32 hit = -1;
@@ -357,7 +359,7 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     } else {
       cheese_semantics_emit(cheese, (cheese_semantics_t){.name = label},
                             CHEESE_ROLE_LABEL, label, null, 0,
-                            (cheese_rect_t){(i32)cx, (i32)y, (u32)cw, (u32)h});
+                            cheese_rect_from_f32(cheese_rect_f(cx, y, cw, h)));
     }
 
     if (col && col->content) {

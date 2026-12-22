@@ -1,6 +1,7 @@
 /***********************************/
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <time.h>
@@ -570,8 +571,11 @@ static cheese_app_result_t app_start(cheese_t *cheese, void *userdata) {
 static cheese_app_result_t app_update(cheese_t *cheese, f32 dt,
                                       void *userdata) {
   (void)cheese;
-  (void)dt;
-  (void)userdata;
+
+  app_state_t *state = (app_state_t *)userdata;
+  if (state->example_app->tick)
+    state->example_app->tick(state->example_app_state, dt);
+
   return CHEESE_CONTINUE;
 }
 
@@ -648,13 +652,15 @@ static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
   add_debug_arena(state, "persistent", persistent_stats.used,
                   persistent_stats.peak);
   if (state->font) {
-    arena_stats_t stats = arena_get_stats(state->font->arena);
+    arena_stats_t stats = {0};
+    cheese_font_arena_stats(state->font, &stats, null, null);
     add_debug_arena(state, "font", stats.used, stats.peak);
-    stats = arena_get_stats(state->font->scratch);
+    cheese_font_arena_stats(state->font, null, &stats, null);
     add_debug_arena(state, "font scratch", stats.used, stats.peak);
-    stats = arena_get_stats(state->font->shape_arena);
+    cheese_font_arena_stats(state->font, null, null, &stats);
     add_debug_arena(state, "font shape", stats.used, stats.peak);
   }
+
   butter_memory_stats_t memory = {0};
   if (butter_get_memory_stats(state->butter, &memory)) {
     if (memory.swapchain.valid)
@@ -674,9 +680,6 @@ static void gather_metrics(app_state_t *state, cheese_debug_metrics_t *m) {
 
 static void app_render(cheese_t *cheese, void *userdata) {
   app_state_t *state = (app_state_t *)userdata;
-
-  if (state->example_app->tick)
-    state->example_app->tick(state->example_app_state, cheese->delta_time);
   state->example_app->draw(cheese, state->example_app_state);
 
   struct timespec now;
@@ -743,19 +746,24 @@ static void render_callback(vk_command_buffer_t cmd,
   state->ime_rect = cheese_ime_rect(&state->cheese);
   state->ime_dirty = true;
   state->surrounding[0] = '\0';
-  if (state->cheese.edit_active && state->cheese.edit_text) {
-    u32 n = state->cheese.edit_text_len;
+  u32 edit_len = 0;
+  u32 edit_cursor = 0;
+  u32 edit_anchor = 0;
+  const cstr *edit_text = cheese_edit_active(&state->cheese)
+                              ? cheese_edit_text(&state->cheese, &edit_len,
+                                                 &edit_cursor, &edit_anchor)
+                              : null;
+  if (edit_text) {
+    u32 n = edit_len;
     if (n > 4000)
       n = 4000;
 
     if (n > 0)
-      memcpy(state->surrounding, state->cheese.edit_text, n);
+      memcpy(state->surrounding, edit_text, n);
 
     state->surrounding[n] = '\0';
-    state->surrounding_cursor =
-        state->cheese.edit_cursor < n ? state->cheese.edit_cursor : n;
-    state->surrounding_anchor =
-        state->cheese.edit_anchor < n ? state->cheese.edit_anchor : n;
+    state->surrounding_cursor = edit_cursor < n ? edit_cursor : n;
+    state->surrounding_anchor = edit_anchor < n ? edit_anchor : n;
 
     u64 hash = 1469598103934665603ull;
     for (u32 i = 0; i < n; i++)
@@ -1016,7 +1024,7 @@ int main(void) {
 
   if (state.example_app->destroy)
     state.example_app->destroy(&state.cheese, state.example_app_state);
-  cheese_font_destroy(&renderer, font);
+  cheese_font_destroy(font);
   cheese_font_system_destroy();
   cheese_destroy_butter_renderer(&renderer);
 
@@ -1024,6 +1032,7 @@ int main(void) {
   bread_window_destroy(&window);
 
   htils_mutex_destroy(&state.ime_lock);
+  cheese_destroy(&state.cheese);
 
   arena_free(frame_arena);
   arena_free(perm_arena);

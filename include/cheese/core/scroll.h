@@ -53,9 +53,12 @@ f32 cheese_scroll_apply(cheese_t *cheese, cheese_value_t offset, f32 desired,
  * @details Does nothing when a widget already took the wheel or when the wheel
  * reports no movement. Each bound axis with wheel input moves by
  * `wheel * step` toward the start (a positive notch scrolls back), through
- * @ref cheese_scroll_apply, and a successful move marks the frame's wheel as
- * consumed so an outer view does not scroll too. The caller owns the hover
- * test and the step size, because those are widget anatomy.
+ * @ref cheese_scroll_apply; wheel magnitude is preserved, so multi-notch and
+ * fractional deltas move proportionally. If any axis moves, the view marks the
+ * frame's wheel as consumed so an outer view does not scroll too, and records
+ * no overscroll. If every axis with input is blocked, the signed blocked
+ * distance is recorded for @ref cheese_scroll_overscroll. The caller owns the
+ * hover test and the step size, because those are widget anatomy.
  *
  * @param cheese The cheese context.
  * @param x The horizontal offset binding; a literal axis is left alone.
@@ -76,12 +79,13 @@ void cheese_scroll_wheel(cheese_t *cheese, cheese_value_t x, cheese_value_t y,
 /**
  * @brief The wheel distance a view's clamp blocked this frame.
  * @details Frame state, reset every @ref cheese_begin. When this frame's wheel
- * input could not move a view because it already sat at its start or its end,
- * the blocked distance is reported here as signed logical pixels: positive
- * past the end, negative past the start. The hint itself is consumer-owned,
- * and the core only reports the distance. A view further out that takes the
- * notch in the same frame overwrites its axes, so only an overscroll at the
- * outermost view survives to the end of the frame.
+ * input could not move any axis of a view because every input axis already sat
+ * at its start or its end, the blocked distance is reported here as signed
+ * logical pixels: positive past the end, negative past the start. A view that
+ * moved on one axis reports no overscroll on its other blocked axis. The hint
+ * itself is consumer-owned, and the core only reports the distance. A view
+ * further out that takes the wheel in the same frame overwrites its axes, so
+ * only an overscroll at the outermost view survives to the end of the frame.
  *
  * @param cheese The cheese context; null reports 0.
  * @param offset The binding the caller owns, matched by identity.

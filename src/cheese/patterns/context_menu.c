@@ -8,6 +8,7 @@
 
 #include <cheese/core/init.h>
 #include <cheese/core/input.h>
+#include <cheese/core/layout.h>
 #include <cheese/core/overlay.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
@@ -185,8 +186,7 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
 
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
-  b32 clicked =
-      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
+  b32 clicked = cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT);
 
   i32 active = ctx->state->active;
   if (active < -1 || (u32)active >= ctx->count ||
@@ -243,7 +243,7 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
                                         ctx->classes, extra_state, &row_style);
 
     if (row_hovered) {
-      b32 has_layer = style.state_layer_color && style.bg_color;
+      b32 has_layer = style.state_layer_color != 0;
       cheese_color_t flat =
           style.hover_color ? hover : (has_layer ? row_style.bg_color : hover);
       cheese_widget_draw_bg(cheese, &scope, &row_style, flat, row_state);
@@ -291,14 +291,14 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
 
     if (!key_chosen && row_hovered && clicked) {
       ctx->state->picked = i + 1;
-      cheese_popup_close(&ctx->state->popup);
+      cheese_popup_dismiss(cheese, &ctx->state->popup);
       ctx->state->active = -1;
     }
   }
 
   if (cheese_popup_dismissed(
           cheese, &ctx->state->popup,
-          (cheese_rect_t){(i32)ctx->x, (i32)ctx->y, (u32)ctx->w, (u32)panel_h}))
+          cheese_rect_from_f32(cheese_rect_f(ctx->x, ctx->y, ctx->w, panel_h))))
     ctx->state->active = -1;
 
   cheese_pop_style(cheese);
@@ -307,18 +307,6 @@ static void cheese_context_menu_overlay(cheese_t *cheese, void *userdata) {
 //
 //
 //
-
-void cheese_context_menu_open(cheese_t *cheese, cheese_context_menu_t *state,
-                              f32 x, f32 y) {
-  if (!cheese || !state)
-    return;
-
-  state->x = x;
-  state->y = y;
-  state->picked = 0;
-  state->active = -1;
-  cheese_popup_open(cheese, &state->popup);
-}
 
 i32 cheese_context_menu_ex(cheese_t *cheese, const cstr *classes,
                            cheese_context_menu_t *state, cheese_rect_t anchor,
@@ -339,8 +327,7 @@ i32 cheese_context_menu_ex(cheese_t *cheese, const cstr *classes,
   f32 mx, my;
   cheese_mouse_local(cheese, &mx, &my);
 
-  u32 pressed = cheese->mouse_buttons & ~cheese->mouse_prev_buttons;
-  if (pressed & CHEESE_MOUSE_RIGHT) {
+  if (cheese_mouse_pressed(cheese, CHEESE_MOUSE_RIGHT)) {
     b32 inside_anchor = context_menu_inside(
         mx, my, (f32)anchor.x, (f32)anchor.y, (f32)anchor.w, (f32)anchor.h);
     if (inside_anchor) {
@@ -395,8 +382,8 @@ i32 cheese_context_menu_ex(cheese_t *cheese, const cstr *classes,
   f32 row_h = line_height + row_pad * 2.0f;
   f32 h = pad * 2.0f + (f32)count * row_h;
 
-  f32 win_w = cheese->layout_stack[0].width;
-  f32 win_h = cheese->layout_stack[0].height;
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
   f32 margin = cheese_style_get_margin_left(&style);
   if (cheese_style_get_margin_top(&style) > margin)
     margin = cheese_style_get_margin_top(&style);
@@ -459,6 +446,18 @@ i32 cheese_context_menu(cheese_t *cheese, const cstr *classes,
 
   return cheese_context_menu_ex(cheese, classes, state, anchor, rows, count,
                                 font);
+}
+
+void cheese_context_menu_open(cheese_t *cheese, cheese_context_menu_t *state,
+                              f32 x, f32 y) {
+  if (!cheese || !state)
+    return;
+
+  state->x = x;
+  state->y = y;
+  state->picked = 0;
+  state->active = -1;
+  cheese_popup_open(cheese, &state->popup);
 }
 
 void cheese_context_menu_set_pad(cheese_t *cheese, cheese_style_t *style,

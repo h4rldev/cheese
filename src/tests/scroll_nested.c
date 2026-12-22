@@ -114,13 +114,13 @@ static void frame(cheese_t *cheese, arena_t *frame_arena, cheese_state_t *outer,
   cheese_begin(cheese, frame_arena, null, &g_renderer, input, 0.016f);
 
   cheese_begin_scroll(cheese, null, (cheese_semantics_t){0}, 10.0f, 10.0f,
-                      cheese_px(100.0f), cheese_px(100.0f),
-                      cheese_val_f32(0.0f), cheese_val_state(outer));
+                      100.0f, 100.0f, cheese_val_f32(0.0f),
+                      cheese_val_state(outer));
   rows(cheese, 5, 60.0f);
 
   cheese_begin_scroll(cheese, null, (cheese_semantics_t){0}, 10.0f, 60.0f,
-                      cheese_px(100.0f), cheese_px(100.0f),
-                      cheese_val_f32(0.0f), cheese_val_state(inner));
+                      100.0f, 100.0f, cheese_val_f32(0.0f),
+                      cheese_val_state(inner));
   rows(cheese, 3, 120.0f);
   if (reveal_y > 0.0f)
     cheese_scroll_into_view(cheese, 10.0f, reveal_y, 100.0f, 20.0f);

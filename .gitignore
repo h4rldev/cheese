@@ -109,6 +109,13 @@ text_box
 toggle
 theme_rules
 tooltip
+debug_monitor
+log
+state_store
+style_color
+style_persist
+text_style
+utf8
 
 butter-x11
 butter-wayland

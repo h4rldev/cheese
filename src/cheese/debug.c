@@ -1,5 +1,7 @@
 /***********************************/
 
+#include <stdio.h>
+
 #include <htils/arena.h>
 #include <htils/darray.h>
 #include <htils/string.h>
@@ -11,8 +13,10 @@
 
 #include <cheese/render/draw.h>
 #include <cheese/render/font.h>
+#include <cheese/render/text.h>
 
 #include <cheese/style/theme.h>
+#include <cheese/style/value.h>
 
 /***********************************/
 
@@ -125,17 +129,13 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
       rows[i] = string_from_cstr(cheese->frame_arena, row_buf[i]);
   }
 
-  f32 s = font->scale > 0.0f ? font->scale : 1.0f;
-  f32 asc = (f32)font->base_ascender * s;
-  f32 desc = (f32)font->base_descender * s;
-  f32 line_h = (f32)font->base_line_height * s;
+  cheese_style_t text_style = cheese_style_new();
+  f32 line_h = cheese_text_line_height(cheese, &text_style, font);
   if (line_h <= 0.0f)
     line_h = 16.0f;
-  if (asc <= 0.0f)
-    asc = line_h;
 
   for (u32 i = 0; i < count; i++) {
-    f32 w = cheese_font_measure_text(font, rows[i]);
+    f32 w = cheese_text_measure(cheese, &text_style, font, rows[i]);
     if (w > max_w)
       max_w = w;
   }
@@ -143,10 +143,10 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   b32 arenas_page = page == CHEESE_DEBUG_PAGE_ARENAS;
   const cstr *title_text = arenas_page ? "Arenas (2/2)" : "Overview (1/2)";
   string *title = string_from_cstr(cheese->frame_arena, title_text);
-  f32 title_w = cheese_font_measure_text(font, title);
+  f32 title_w = cheese_text_measure(cheese, &text_style, font, title);
   f32 title_pad_x = 8.0f;
   f32 title_pad_y = 4.0f;
-  f32 title_h = asc - desc + title_pad_y * 2.0f;
+  f32 title_h = line_h + title_pad_y * 2.0f;
   f32 title_box_w = title_w + title_pad_x * 2.0f;
 
   f32 pad_x = arenas_page ? 12.0f : 8.0f;
@@ -155,7 +155,7 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   f32 row_step = line_h + row_gap;
   f32 header_gap = 6.0f;
   f32 content_w = title_box_w > max_w ? title_box_w : max_w;
-  f32 rows_h = asc - desc + (f32)(count - 1) * row_step;
+  f32 rows_h = line_h + (f32)(count - 1) * row_step;
   f32 w = content_w + pad_x * 2.0f;
   f32 h = pad_y * 2.0f + title_h + header_gap + rows_h;
 
@@ -199,11 +199,11 @@ void cheese_debug_monitor(cheese_t *cheese, cheese_font_t *font, f32 x, f32 y,
   f32 title_y = py + pad_y;
   cheese_draw_rect_solid(cheese, (cheese_corners_t){4.0f, 4.0f, 4.0f, 4.0f},
                          px + pad_x, title_y, title_box_w, title_h, title_bg);
-  cheese_draw_text(cheese, px + pad_x + title_pad_x,
-                   title_y + title_pad_y + asc, title, font, title_fg, 1.0f);
+  cheese_draw_label(cheese, &text_style, px + pad_x + title_pad_x,
+                    title_y + title_pad_y, title, font, title_fg);
 
-  f32 baseline = title_y + title_h + header_gap + asc;
+  f32 rows_top = title_y + title_h + header_gap;
   for (u32 i = 0; i < count; i++)
-    cheese_draw_text(cheese, px + pad_x, baseline + (f32)i * row_step, rows[i],
-                     font, text_color, 1.0f);
+    cheese_draw_label(cheese, &text_style, px + pad_x,
+                      rows_top + (f32)i * row_step, rows[i], font, text_color);
 }

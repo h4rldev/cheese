@@ -65,7 +65,9 @@ void cheese_pop_style(cheese_t *cheese);
 /**
  * @brief Register a named style class for this frame.
  * @details Containers push a scope carrying classes that cascade to children;
- * widgets can also name a class. Re-registering a name replaces it.
+ * widgets can also name a class. Re-registering a name replaces it. The map is
+ * cleared each @ref cheese_begin; use @ref cheese_style_class_register_persistent
+ * for setup-time classes that survive frames.
  *
  * @param cheese The cheese context.
  * @param name The class name.
@@ -73,6 +75,61 @@ void cheese_pop_style(cheese_t *cheese);
  */
 void cheese_style_class_register(cheese_t *cheese, const cstr *name,
                                  cheese_style_t style);
+
+//
+//
+//
+
+/**
+ * @brief Register a class that persists across frames.
+ * @details Deep-copies @p style (including sized pointer payloads) into the
+ * context's persistent arena and stores it in the persistent class map.
+ * Re-registering a name replaces it for later resolves; the previous copy
+ * stays allocated in the arena, so use this for setup or rare replacement
+ * rather than per-frame edits. Resolution order is frame classes, then
+ * persistent classes, then built-in theme classes, so a per-frame registration
+ * overrides a persistent one and a persistent one overrides a built-in.
+ *
+ * @param cheese The cheese context.
+ * @param name The class name.
+ * @param style The style to copy and register.
+ *
+ * @pre @c cheese must have a persistent arena from @ref cheese_default.
+ */
+void cheese_style_class_register_persistent(cheese_t *cheese, const cstr *name,
+                                            cheese_style_t style);
+
+//
+//
+//
+
+/**
+ * @brief Remove a persistent class registration.
+ * @details A missing name is a no-op; the next resolve falls back to the theme
+ * class or misses. Storage already allocated in the arena is not reclaimed
+ * until the arena is freed.
+ *
+ * @param cheese The cheese context.
+ * @param name The class name.
+ *
+ * @return True when the class was removed, False otherwise.
+ */
+b32 cheese_style_class_unregister_persistent(cheese_t *cheese,
+                                             const cstr *name);
+
+//
+//
+//
+
+/**
+ * @brief Clear every persistent class and role registration.
+ * @details Per-frame registrations, scope stack and built-in theme classes are
+ * untouched. The map is replaced with an empty one in the persistent arena and
+ * all persistent role flags are cleared.
+ *
+ * @param cheese The cheese context.
+ */
+void cheese_style_persistent_clear(cheese_t *cheese);
 
 //
 //
@@ -114,10 +171,14 @@ b32 cheese_style_apply_class(cheese_t *cheese, cheese_style_t *style,
 //
 
 /**
- * @brief Overlay the interaction-state background onto a resolved style.
+ * @brief Apply one interaction state to a resolved style's flat background.
  * @details Priority disabled > pressed > hover > focus; a `0` state color is
- * skipped. Without one, the style layer is blended at that state's alpha from
- * @ref cheese_style_state_layer_alpha, so a style or theme can tone it down.
+ * skipped. Without one, `state_layer_color` is blended over `bg_color` at that
+ * state's alpha from @ref cheese_style_state_layer_alpha, including over a
+ * transparent background, so a style or theme can tone it down. This is a
+ * single-pass transform: apply it once to a freshly resolved style (passing the
+ * same @p state to @ref cheese_draw_bg so gradient and paint fills receive it
+ * too); calling it twice layers the state again.
  *
  * @param cheese The cheese context (for the state-alpha properties).
  * @param style The style to modify in place.
@@ -176,7 +237,8 @@ void cheese_style_resolve_scoped(cheese_t *cheese, cheese_style_t *out,
 /**
  * @brief Register a typed default style for a role (this frame).
  * @details The role default, parallel to the string role classes. Re-
- * registering replaces it; cleared each frame like the class map.
+ * registering replaces it; cleared each frame like the class map. Use
+ * @ref cheese_style_role_register_persistent for a value that survives frames.
  *
  * @param cheese The cheese context.
  * @param role The role (@c CHEESE_ROLE_NONE and out-of-range are ignored).
@@ -184,5 +246,40 @@ void cheese_style_resolve_scoped(cheese_t *cheese, cheese_style_t *out,
  */
 void cheese_style_role_register(cheese_t *cheese, cheese_role_t role,
                                 cheese_style_t style);
+
+//
+//
+//
+
+/**
+ * @brief Register a role default that persists across frames.
+ * @details Deep-copies @p style into the context's persistent arena. Resolution
+ * order for a role is built-in theme role, persistent role, then per-frame role
+ * registration, so a per-frame role overrides a persistent one and a persistent
+ * one overrides the built-in theme role.
+ *
+ * @param cheese The cheese context.
+ * @param role The role (@c CHEESE_ROLE_NONE and out-of-range are ignored).
+ * @param style The default style to copy and register.
+ *
+ * @pre @c cheese must have a persistent arena from @ref cheese_default.
+ */
+void cheese_style_role_register_persistent(cheese_t *cheese, cheese_role_t role,
+                                           cheese_style_t style);
+
+//
+//
+//
+
+/**
+ * @brief Remove a persistent role default.
+ *
+ * @param cheese The cheese context.
+ * @param role The role to clear.
+ *
+ * @return True when a persistent role was removed, False otherwise.
+ */
+b32 cheese_style_role_unregister_persistent(cheese_t *cheese,
+                                            cheese_role_t role);
 
 #endif // !CHEESE_STYLE_RESOLVE_H

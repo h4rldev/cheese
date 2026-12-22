@@ -195,9 +195,9 @@ cheese_transform_t cheese_current_transform(const cheese_t *cheese);
 
 /**
  * @brief Map the frame's mouse position into the current local space.
- * @details Widgets use this instead of reading @c cheese->mouse_x/y directly
- * so hit testing stays correct under a transform. When no transform is
- * pushed, the output equals the window-space mouse.
+ * @details Widgets use this instead of reading the root pointer directly so
+ * hit testing stays correct under a transform. When no transform is pushed,
+ * the output equals the root-space pointer from @ref cheese_mouse_position.
  *
  * @param cheese The cheese context.
  * @param out_x Output for the local x.

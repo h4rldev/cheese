@@ -16,6 +16,7 @@
 
 /***********************************/
 
+#include "cheese/core/input.h"
 #include <math.h>
 
 #include <htils/arena.h>
@@ -95,7 +96,7 @@ static inline void cheese_anim_hover_fade_init(cheese_anim_hover_fade_t *fade,
  *
  * @param cheese The cheese context.
  * @param ctx The paint context (logical rect, radius, state, alpha).
- * @param userdata The @ref cheese_anim_hover_fade_t.
+ * @param userdata The \ref cheese_anim_hover_fade_t.
  *
  * @return True, always (this callback draws the fill).
  */
@@ -108,7 +109,7 @@ static b32 cheese_anim_hover_fade_paint(cheese_t *cheese,
 
   f32 target = (ctx->state & CHEESE_STATE_HOVERED) ? 1.0f : 0.0f;
   cheese_anim_f32_to(&fade->mix, target);
-  cheese_anim_f32_tick(cheese, &fade->mix, cheese->delta_time);
+  cheese_anim_f32_tick(cheese, &fade->mix, cheese_delta_time(cheese));
 
   cheese_color_t color =
       cheese_color_lerp(fade->from, fade->to, fade->mix.current);
@@ -183,7 +184,7 @@ cheese_anim_press_scale_init(cheese_anim_press_scale_t *press,
  * @brief Begin a press-scaled widget: retarget the scale and push a transform.
  * @details Tests the pointer against the caller-provided logical rect, so the
  * transform must wrap an explicit-rect widget. The matching
- * @ref cheese_anim_press_scale_end pops it.
+ * \ref cheese_anim_press_scale_end pops it.
  *
  * @param cheese The cheese context.
  * @param press The persistent press state.
@@ -201,10 +202,10 @@ cheese_anim_press_scale_begin(cheese_t *cheese,
   cheese_mouse_local(cheese, &mx, &my);
 
   b32 hovered = mx >= x && mx < x + w && my >= y && my < y + h;
-  b32 down = (cheese->mouse_buttons & CHEESE_MOUSE_LEFT) != 0;
+  b32 down = cheese_mouse_down(cheese, CHEESE_MOUSE_LEFT);
 
   cheese_anim_f32_to(&press->scale, hovered && down ? press->pressed : 1.0f);
-  cheese_anim_f32_tick(cheese, &press->scale, cheese->delta_time);
+  cheese_anim_f32_tick(cheese, &press->scale, cheese_delta_time(cheese));
 
   f32 s = press->scale.current;
   cheese_push_transform(cheese,
@@ -250,7 +251,7 @@ typedef struct {
 /**
  * @brief Press ripple state: expanding rings from the press point.
  * @details The preset tests the pointer against a caller-provided rect, so it
- * wraps an explicit-rect widget like @ref cheese_anim_press_scale_t. Ripples
+ * wraps an explicit-rect widget like \ref cheese_anim_press_scale_t. Ripples
  * are bounded slots overwritten round-robin; a spent slot is static, so an
  * idle button draws no motion.
  */
@@ -315,8 +316,9 @@ static inline void cheese_anim_ripple_begin(cheese_t *cheese,
   if (!cheese || !ripple)
     return;
 
-  f32 step =
-      ripple->duration > 0.0f ? cheese->delta_time / ripple->duration : 1.0f;
+  f32 step = ripple->duration > 0.0f
+                 ? cheese_delta_time(cheese) / ripple->duration
+                 : 1.0f;
 
   for (u32 i = 0; i < 4; i++) {
     if (ripple->drops[i].progress >= 1.0f)
@@ -333,7 +335,7 @@ static inline void cheese_anim_ripple_begin(cheese_t *cheese,
   cheese_mouse_local(cheese, &mx, &my);
 
   b32 hovered = mx >= x && mx < x + w && my >= y && my < y + h;
-  b32 down = (cheese->mouse_buttons & CHEESE_MOUSE_LEFT) != 0;
+  b32 down = cheese_mouse_down(cheese, CHEESE_MOUSE_LEFT);
 
   if (down && !ripple->was_down && hovered && w > 0.0f && h > 0.0f) {
     cheese_anim_ripple_drop_t *drop = &ripple->drops[ripple->next % 4];
@@ -360,7 +362,7 @@ static inline void cheese_anim_ripple_begin(cheese_t *cheese,
  *
  * @param cheese The cheese context.
  * @param ctx The paint context.
- * @param userdata The @ref cheese_anim_ripple_t.
+ * @param userdata The \ref cheese_anim_ripple_t.
  *
  * @return True, always (this callback draws the fill).
  */
@@ -446,8 +448,8 @@ static inline void cheese_anim_ripple_apply(cheese_t *cheese,
 /**
  * @brief Error shake state: a one-shot decaying horizontal wobble.
  * @details Triggered from any consumer event (an invalid action, a rejected
- * input); @ref cheese_anim_shake_begin wraps the widget in the resulting
- * transform and @ref cheese_anim_shake_end pops it. Idle state pushes the
+ * input); \ref cheese_anim_shake_begin wraps the widget in the resulting
+ * transform and \ref cheese_anim_shake_end pops it. Idle state pushes the
  * identity transform, so an untriggered widget draws and hit-tests normally.
  */
 typedef struct {
@@ -463,7 +465,7 @@ typedef struct {
 
 /**
  * @brief Initialise error shake state.
- * @details The state starts idle; call @ref cheese_anim_shake_start to trigger.
+ * @details The state starts idle; call \ref cheese_anim_shake_start to trigger.
  *
  * @param shake The state to initialise.
  * @param amplitude Peak horizontal offset in logical pixels.
@@ -519,7 +521,7 @@ static inline void cheese_anim_shake_begin(cheese_t *cheese,
 
   f32 dx = 0.0f;
   if (shake && shake->duration > 0.0f && shake->elapsed < shake->duration) {
-    shake->elapsed += cheese->delta_time;
+    shake->elapsed += cheese_delta_time(cheese);
     if (shake->elapsed >= shake->duration)
       shake->elapsed = shake->duration;
     else
@@ -538,7 +540,7 @@ static inline void cheese_anim_shake_begin(cheese_t *cheese,
 //
 
 /**
- * @brief Pop the transform pushed by @ref cheese_anim_shake_begin.
+ * @brief Pop the transform pushed by \ref cheese_anim_shake_begin.
  *
  * @param cheese The cheese context.
  */
@@ -606,7 +608,7 @@ static inline void cheese_anim_rect_init(cheese_anim_rect_t *rect,
  *
  * @param cheese The cheese context.
  * @param primitive The primitive offered to the filter.
- * @param userdata The @ref cheese_anim_rect_t state.
+ * @param userdata The \ref cheese_anim_rect_t state.
  *
  * @return Always False: the helper draws the mutated (or untouched) rect.
  */
@@ -656,7 +658,7 @@ static inline b32 cheese_anim_rect_filter(cheese_t *cheese,
   }
 
   if (rect->elapsed < rect->duration) {
-    rect->elapsed += cheese->delta_time;
+    rect->elapsed += cheese_delta_time(cheese);
     if (rect->elapsed < rect->duration)
       cheese_request_frame(cheese);
     else
@@ -706,7 +708,7 @@ static inline void cheese_anim_rect_set_animate(cheese_anim_rect_t *rect,
 
 /**
  * @brief Push the style that installs the transition filter.
- * @details Pair with @ref cheese_anim_rect_end around the widget draw.
+ * @details Pair with \ref cheese_anim_rect_end around the widget draw.
  *
  * @param cheese The cheese context.
  * @param rect The persistent transition state.
@@ -726,7 +728,7 @@ static inline void cheese_anim_rect_begin(cheese_t *cheese,
 //
 
 /**
- * @brief Pop the style pushed by @ref cheese_anim_rect_begin.
+ * @brief Pop the style pushed by \ref cheese_anim_rect_begin.
  *
  * @param cheese The cheese context.
  */
@@ -743,8 +745,8 @@ static inline void cheese_anim_rect_end(cheese_t *cheese) {
 
 /**
  * @brief Panel reveal state: slides and scales a panel into place.
- * @details A 0..1 progress drives the effect. @ref cheese_anim_panel_set picks
- * the target, and @ref cheese_anim_panel_begin / @ref cheese_anim_panel_end
+ * @details A 0..1 progress drives the effect. \ref cheese_anim_panel_set picks
+ * the target, and \ref cheese_anim_panel_begin / \ref cheese_anim_panel_end
  * wrap the panel in a clip and a transform. The panel travels @c offset
  * logical pixels along y and scales from @c scale toward 1; both settle exactly
  * at the identity transform. Frames are requested while it moves. Draw-only:
@@ -819,7 +821,7 @@ static inline void cheese_anim_panel_set(cheese_anim_panel_t *panel, b32 open) {
 
 /**
  * @brief Advance the reveal and wrap the panel in its clip and transform.
- * @details Pair with @ref cheese_anim_panel_end around the panel's draws.
+ * @details Pair with \ref cheese_anim_panel_end around the panel's draws.
  *
  * @param cheese The cheese context.
  * @param panel The persistent reveal state.
@@ -831,7 +833,7 @@ static inline void cheese_anim_panel_begin(cheese_t *cheese,
   if (!cheese || !panel)
     return;
 
-  cheese_anim_f32_tick(cheese, &panel->progress, cheese->delta_time);
+  cheese_anim_f32_tick(cheese, &panel->progress, cheese_delta_time(cheese));
 
   f32 t = panel->progress.current;
   f32 s = f32_lerp(panel->scale, 1.0f, t);
@@ -851,7 +853,7 @@ static inline void cheese_anim_panel_begin(cheese_t *cheese,
 //
 
 /**
- * @brief Pop the clip and transform pushed by @ref cheese_anim_panel_begin.
+ * @brief Pop the clip and transform pushed by \ref cheese_anim_panel_begin.
  *
  * @param cheese The cheese context.
  */
@@ -869,8 +871,8 @@ static inline void cheese_anim_panel_end(cheese_t *cheese) {
 
 /**
  * @brief Spinner state: a rotating arc drawn with the core arc primitive.
- * @details The consumer advances the angle with @ref cheese_anim_spinner_tick
- * and paints with @ref cheese_anim_spinner_draw. Not calling @c tick keeps the
+ * @details The consumer advances the angle with \ref cheese_anim_spinner_tick
+ * and paints with \ref cheese_anim_spinner_draw. Not calling @c tick keeps the
  * arc still, which is the reduced-motion path.
  */
 typedef struct {
@@ -944,7 +946,7 @@ static inline void cheese_anim_spinner_tick(cheese_t *cheese,
 
 /**
  * @brief Draw the spinner's track ring and arc.
- * @details Pure draw; the caller advances the angle with @ref
+ * @details Pure draw; the caller advances the angle with \ref
  * cheese_anim_spinner_tick. The arc never collapses below its own band width,
  * which keeps ever backend's arc validation happy.
  *
@@ -978,9 +980,9 @@ cheese_anim_spinner_draw(cheese_t *cheese, const cheese_anim_spinner_t *spinner,
 
 /**
  * @brief Wave text state: a travelling sine offset applied to every glyph.
- * @details @c amplitude is logical pixels; the hook multiplies by
- * `cheese->content_scale` because glyph quads are device pixels. The wave is
- * silent unless the last begun widget is pressed (or holds pointer capture);
+ * @details @c amplitude is logical pixels; the hook multiplies by content-scale
+ * because glyph quads are device pixels. The wave is silent unless the last
+ * begun widget is pressed (or holds pointer capture);
  * @c mix smooths that gate so the text eases into and out of the wave.
  */
 typedef struct {
@@ -1029,7 +1031,7 @@ static inline void cheese_anim_wave_text_init(cheese_anim_wave_text_t *wave,
  * @param quad The glyph quad, in device pixels.
  * @param index The glyph index within the run.
  * @param count The number of glyphs in the run.
- * @param userdata The @ref cheese_anim_wave_text_t.
+ * @param userdata The \ref cheese_anim_wave_text_t.
  */
 static void cheese_anim_wave_text_glyph(cheese_t *cheese,
                                         cheese_glyph_quad_t *quad, u32 index,
@@ -1044,7 +1046,7 @@ static void cheese_anim_wave_text_glyph(cheese_t *cheese,
     cheese_interaction_t it = cheese_interaction(cheese);
     b32 active = it.pressed || it.held;
     cheese_anim_f32_to(&wave->mix, active ? 1.0f : 0.0f);
-    cheese_anim_f32_tick(cheese, &wave->mix, cheese->delta_time);
+    cheese_anim_f32_tick(cheese, &wave->mix, cheese_delta_time(cheese));
     if (active || wave->mix.current > 0.001f)
       cheese_request_frame(cheese);
   }
@@ -1053,8 +1055,8 @@ static void cheese_anim_wave_text_glyph(cheese_t *cheese,
   if (fabsf(amplitude) <= 0.0001f)
     return;
 
-  f32 phase = cheese->time * wave->speed + (f32)index * wave->frequency;
-  quad->y += sinf(phase) * amplitude * cheese->content_scale;
+  f32 phase = cheese_time(cheese) * wave->speed + (f32)index * wave->frequency;
+  quad->y += sinf(phase) * amplitude * cheese_content_scale(cheese);
 }
 
 //
@@ -1164,13 +1166,13 @@ cheese_anim_moving_gradient_sample(const cheese_anim_moving_gradient_t *grad,
  * @brief Custom `"bg/paint"` callback: a horizontally scrolling gradient.
  * @details Subdivides the rect into short vertical segments and emits them as
  * one per-vertex-colored triangle list, clipped to the rounded rect. The
- * palette position advances linearly with `cheese->time`, so the bands travel
- * at a constant speed. Requests a frame every painted frame while @c speed is
- * non-zero.
+ * palette position advances linearly with `cheese_time(cheese)`, so the bands
+ * travel at a constant speed. Requests a frame every painted frame while @c
+ * speed is non-zero.
  *
  * @param cheese The cheese context.
  * @param ctx The paint context.
- * @param userdata The @ref cheese_anim_moving_gradient_t.
+ * @param userdata The \ref cheese_anim_moving_gradient_t.
  *
  * @return True, always (this callback draws the fill).
  */
@@ -1187,7 +1189,7 @@ static b32 cheese_anim_moving_gradient_paint(cheese_t *cheese,
   enum { SEGMENTS = 24 };
   cheese_vertex_t verts[SEGMENTS * 6];
   u32 n = 0;
-  f32 phase = cheese->time * grad->speed;
+  f32 phase = cheese_time(cheese) * grad->speed;
   f32 bottom = ctx->y + ctx->h;
 
   cheese_push_clip_rounded(cheese, ctx->x, ctx->y, ctx->w, ctx->h, ctx->radius);
@@ -1256,7 +1258,7 @@ typedef struct {
 /**
  * @brief Consumer-owned toast animation state.
  * @details Bounded slots keyed by toast id; the toast pattern supplies target
- * geometry through @ref cheese_toast_transform_fn, and this state owns all
+ * geometry through \ref cheese_toast_transform_fn, and this state owns all
  * easing. Slots not seen in a draw epoch are pruned.
  */
 typedef struct {
@@ -1363,7 +1365,7 @@ cheese_anim_toast_slot(cheese_anim_toast_state_t *state, u64 id) {
  * @param w Panel width.
  * @param h Panel height.
  * @param alpha Fade alpha.
- * @param userdata The @ref cheese_anim_toast_state_t.
+ * @param userdata The \ref cheese_anim_toast_state_t.
  *
  * @return The panel transform.
  */
@@ -1394,7 +1396,7 @@ cheese_anim_toast_transform(cheese_t *cheese, const cheese_toast_t *toast,
     slot->target_y = y;
   }
 
-  cheese_anim_transform_tick(cheese, &slot->reflow, cheese->delta_time);
+  cheese_anim_transform_tick(cheese, &slot->reflow, cheese_delta_time(cheese));
 
   f32 age = htils_max(0.0f, toast->duration - toast->remaining);
 
@@ -1484,8 +1486,8 @@ typedef struct {
  * caller adds the offset to the draw geometry, so layout, hit testing, and
  * semantics keep the target position.
  *
- * Call @ref cheese_anim_flip_begin once per frame, then
- * @ref cheese_anim_flip_offset for every item. A slot not requested for a full
+ * Call \ref cheese_anim_flip_begin once per frame, then
+ * \ref cheese_anim_flip_offset for every item. A slot not requested for a full
  * frame is dropped, so a windowed list stays bounded.
  *
  * shortcut: 64 tracked items; past that the oldest slot is reused. Use an
@@ -1626,7 +1628,7 @@ static inline f32 cheese_anim_flip_offset(cheese_t *cheese,
   }
 
   if (slot->moving) {
-    slot->elapsed += cheese->delta_time;
+    slot->elapsed += cheese_delta_time(cheese);
     if (slot->elapsed >= flip->duration) {
       slot->elapsed = flip->duration;
       slot->offset = 0.0f;
@@ -1648,11 +1650,11 @@ static inline f32 cheese_anim_flip_offset(cheese_t *cheese,
 /**
  * @brief Marquee state: one line of text scrolled inside a clipped box.
  * @details Holds only the motion. The consumer measures the text, ticks the
- * state once per frame, and draws the run with @ref cheese_anim_marquee_draw
+ * state once per frame, and draws the run with \ref cheese_anim_marquee_draw
  * inside its own clip; the preset draws a second copy `text width + gap` apart
  * while the text overflows, so the wrap is seamless. Layout, measurement, and
  * hit testing never change. Reduced motion is the consumer's call: skip
- * @ref cheese_anim_marquee_tick (or re-@ref cheese_anim_marquee_init) and the
+ * \ref cheese_anim_marquee_tick (or re-\ref cheese_anim_marquee_init) and the
  * text stays still.
  */
 typedef struct {
@@ -1713,7 +1715,7 @@ static inline f32 cheese_anim_marquee_tick(cheese_t *cheese,
   }
 
   marquee->active = true;
-  marquee->offset += marquee->speed * cheese->delta_time;
+  marquee->offset += marquee->speed * cheese_delta_time(cheese);
   marquee->offset = fmodf(marquee->offset, period);
   if (marquee->offset < 0.0f)
     marquee->offset += period;
@@ -1763,11 +1765,11 @@ cheese_anim_marquee_draw(cheese_t *cheese, const cheese_anim_marquee_t *marquee,
 /**
  * @brief Palette transition state: an eased crossfade between two themes.
  * @details Holds both palettes, the eased 0..1 progress and the interpolated
- * result. Call @ref cheese_anim_palette_set when the target changes, tick once
- * per frame, and apply the returned palette with @ref cheese_theme_apply. The
- * theme's role classes are registered at @ref cheese_begin, so a palette
+ * result. Call \ref cheese_anim_palette_set when the target changes, tick once
+ * per frame, and apply the returned palette with \ref cheese_theme_apply. The
+ * theme's role classes are registered at \ref cheese_begin, so a palette
  * applied during a frame reaches the widgets on the next one. Reduced motion is
- * the consumer's call: apply @ref cheese_anim_palette_at instead of ticking.
+ * the consumer's call: apply \ref cheese_anim_palette_at instead of ticking.
  */
 typedef struct {
   cheese_theme_t dark;        /**< Palette at progress 0. */
@@ -1882,14 +1884,14 @@ static inline void cheese_anim_palette_set(cheese_anim_palette_t *palette,
  * @param cheese The cheese context.
  * @param palette The state.
  *
- * @return The palette to apply with @ref cheese_theme_apply, or null.
+ * @return The palette to apply with \ref cheese_theme_apply, or null.
  */
 static inline const cheese_theme_t *
 cheese_anim_palette_tick(cheese_t *cheese, cheese_anim_palette_t *palette) {
   if (!cheese || !palette)
     return null;
 
-  cheese_anim_f32_tick(cheese, &palette->progress, cheese->delta_time);
+  cheese_anim_f32_tick(cheese, &palette->progress, cheese_delta_time(cheese));
   cheese_anim_palette_lerp(&palette->current, &palette->dark, &palette->light,
                            palette->progress.current);
   return &palette->current;
@@ -2014,7 +2016,7 @@ cheese_anim_scroll_slot(cheese_anim_scroll_t *scroll, cheese_value_t offset) {
  * @param current The offset the widget displays now.
  * @param desired The offset the wheel asked for.
  * @param max The largest offset the content allows.
- * @param userdata The @ref cheese_anim_scroll_t state.
+ * @param userdata The \ref cheese_anim_scroll_t state.
  *
  * @return The offset to store, which is @p current so the tick owns the motion.
  */
@@ -2102,7 +2104,8 @@ static inline void cheese_anim_scroll_tick(cheese_t *cheese,
       continue;
     }
 
-    b32 moving = cheese_anim_f32_tick(cheese, &slot->anim, cheese->delta_time);
+    b32 moving =
+        cheese_anim_f32_tick(cheese, &slot->anim, cheese_delta_time(cheese));
     f32 value = htils_min(slot->max, htils_max(0.0f, slot->anim.current));
     slot->anim.current = value;
     if (value != slot->written) {
@@ -2123,8 +2126,8 @@ static inline void cheese_anim_scroll_tick(cheese_t *cheese,
  * @brief Overscroll nudge state: a displacement a blocked scroll pushes and the
  * ease pulls back.
  * @details A blocked scroll (a viewport already at its clamp) reports the
- * distance it could not take through @ref cheese_scroll_overscroll. Feeding
- * that into @ref cheese_anim_overscroll_tick moves the content by a fraction of
+ * distance it could not take through \ref cheese_scroll_overscroll. Feeding
+ * that into \ref cheese_anim_overscroll_tick moves the content by a fraction of
  * it and eases it back to rest, which is the visible half of the overscroll
  * signal. The motion is a plain translation pushed by the consumer, so it is
  * not layout and not hit testing; it wakes a frame while it moves.
@@ -2187,7 +2190,7 @@ static inline f32 cheese_anim_overscroll_tick(cheese_t *cheese,
     nudge->anim.current = f32_clamp(next, -nudge->limit, nudge->limit);
   }
 
-  cheese_anim_f32_tick(cheese, &nudge->anim, cheese->delta_time);
+  cheese_anim_f32_tick(cheese, &nudge->anim, cheese_delta_time(cheese));
   return nudge->anim.current;
 }
 

@@ -8,6 +8,7 @@
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+#include <cheese/core/layout.h>
 #include <cheese/core/state.h>
 
 #include <cheese/style/resolve.h>
@@ -75,7 +76,7 @@ static b32 test_indicator(cheese_t *cheese, const cheese_mark_ctx_t *ctx,
   assert(userdata == (void *)0x2);
   g_indicator_calls++;
   g_indicator_rect =
-      (cheese_rect_t){(i32)ctx->x, (i32)ctx->y, (u32)ctx->w, (u32)ctx->h};
+      cheese_rect_from_f32(cheese_rect_f(ctx->x, ctx->y, ctx->w, ctx->h));
   g_indicator_color = ctx->color;
   g_indicator_active = ctx->active;
   return true;

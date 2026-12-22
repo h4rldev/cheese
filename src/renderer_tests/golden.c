@@ -300,7 +300,7 @@ static i32 golden_run(cheese_renderer_t *renderer) {
     if (app && app->destroy)
       app->destroy(&cheese, app_state);
 
-    cheese_font_destroy(renderer, font);
+    cheese_font_destroy(font);
     arena_free(frame_arena);
     arena_free(scene_arena);
 
@@ -343,7 +343,9 @@ static i32 golden_run(cheese_renderer_t *renderer) {
   return failures == 0 ? 0 : 1;
 }
 
-/***********************************/
+//
+//
+//
 
 int main(void) {
   if (access(GOLDEN_FONT, R_OK) != 0) {

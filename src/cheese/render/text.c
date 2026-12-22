@@ -29,71 +29,21 @@ typedef struct {
   u8 level;  /**< Resolved bidi embedding level; odd means right-to-left. */
 } cheese_text_slice_t;
 
-//
-//
-//
-
 /**
- * @brief Decode one UTF-8 codepoint.
- * @details An invalid or truncated sequence decodes as U+FFFD and consumes one
- * byte, so the walk always advances.
- *
- * @param s The bytes to decode.
- * @param avail Bytes available from @p s.
- * @param units Receives the number of bytes consumed.
- *
- * @return The decoded codepoint.
+ * @brief Saved font fields restored after a temporary style application.
+ * @details Records the active variant, style, spacing, direction and scale so
+ * a measurement helper can switch to a snapshot and put every field back.
  */
-static u32 cheese_text_decode(const u8 *s, u32 avail, u32 *units) {
-  u32 lead = s[0];
-  u32 need;
-  u32 cp;
-  u32 min;
-
-  if (lead < 0x80) {
-    *units = 1;
-    return lead;
-  }
-
-  if ((lead & 0xE0) == 0xC0) {
-    need = 1;
-    cp = lead & 0x1F;
-    min = 0x80;
-  } else if ((lead & 0xF0) == 0xE0) {
-    need = 2;
-    cp = lead & 0x0F;
-    min = 0x800;
-  } else if ((lead & 0xF8) == 0xF0) {
-    need = 3;
-    cp = lead & 0x07;
-    min = 0x10000;
-  } else {
-    *units = 1;
-    return 0xFFFD;
-  }
-
-  if (1 + need > avail) {
-    *units = 1;
-    return 0xFFFD;
-  }
-
-  for (u32 k = 1; k <= need; k++) {
-    if ((s[k] & 0xC0) != 0x80) {
-      *units = 1;
-      return 0xFFFD;
-    }
-
-    cp = (cp << 6) | (s[k] & 0x3F);
-  }
-
-  if (cp < min || cp > 0x10FFFF) {
-    *units = 1;
-    return 0xFFFD;
-  }
-
-  *units = need + 1;
-  return cp;
-}
+typedef struct {
+  cheese_font_size_variant_t *active_variant;
+  u32 logical_size;
+  f32 scale;
+  f32 weight;
+  b32 italic;
+  f32 metric_letter_spacing;
+  f32 letter_spacing;
+  cheese_text_direction_t direction;
+} cheese_text_font_state_t;
 
 //
 //
@@ -119,7 +69,7 @@ static u32 cheese_text_decode_range(const u8 *s, u32 len, FriBidiChar *cps,
 
   while (i < len) {
     u32 units;
-    u32 cp = cheese_text_decode(s + i, len - i, &units);
+    u32 cp = cheese_utf8_decode((const cstr *)s, len, i, &units);
 
     if (cps)
       cps[n] = (FriBidiChar)cp;
@@ -161,7 +111,7 @@ static b32 cheese_text_needs_bidi(const cstr *s, u32 len) {
     }
 
     u32 units;
-    u32 cp = cheese_text_decode((const u8 *)s + i, len - i, &units);
+    u32 cp = cheese_utf8_decode(s, len, i, &units);
     FriBidiCharType type = fribidi_get_bidi_type((FriBidiChar)cp);
 
     if (FRIBIDI_IS_RTL(type) || type == FRIBIDI_TYPE_AN ||
@@ -192,7 +142,7 @@ static cheese_text_direction_t cheese_text_paragraph_dir(const cstr *s,
 
   while (i < len) {
     u32 units;
-    u32 cp = cheese_text_decode((const u8 *)s + i, len - i, &units);
+    u32 cp = cheese_utf8_decode(s, len, i, &units);
     FriBidiCharType type = fribidi_get_bidi_type((FriBidiChar)cp);
 
     if (FRIBIDI_IS_STRONG(type))
@@ -354,6 +304,154 @@ static b32 cheese_text_is_word(u8 c) {
 //
 //
 
+/**
+ * @brief Save every font field a style snapshot may temporarily change.
+ * @param font The font to read.
+ * @param state Receives the saved field values.
+ */
+static void cheese_text_font_save(const cheese_font_t *font,
+                                  cheese_text_font_state_t *state) {
+  *state = (cheese_text_font_state_t){
+      .active_variant = font->active_variant,
+      .logical_size = font->logical_size,
+      .scale = font->scale,
+      .weight = font->weight,
+      .italic = font->italic,
+      .metric_letter_spacing = font->metric_letter_spacing,
+      .letter_spacing = font->letter_spacing,
+      .direction = font->direction,
+  };
+}
+
+//
+//
+//
+
+/**
+ * @brief Restore font fields saved by @ref cheese_text_font_save.
+ * @param font The font to restore, or null.
+ * @param state The saved field values, or null.
+ */
+static void cheese_text_font_restore(cheese_font_t *font,
+                                     const cheese_text_font_state_t *state) {
+  if (!font || !state)
+    return;
+
+  font->active_variant = state->active_variant;
+  font->logical_size = state->logical_size;
+  font->scale = state->scale;
+  font->weight = state->weight;
+  font->italic = state->italic;
+  font->metric_letter_spacing = state->metric_letter_spacing;
+  font->letter_spacing = state->letter_spacing;
+  font->direction = state->direction;
+}
+
+//
+//
+//
+
+/**
+ * @brief Apply a text style snapshot to a font for measurement or shaping.
+ * @param font The font to configure.
+ * @param style The snapshot to apply.
+ * @return True when a matching variant was selected.
+ */
+static b32 cheese_text_style_apply(cheese_font_t *font,
+                                   const cheese_text_style_snapshot_t *style) {
+  if (!font || !style)
+    return false;
+
+  cheese_font_size_variant_t *variant = null;
+  f32 scale = 1.0f;
+  u32 size = style->font_size ? style->font_size : font->default_size;
+  if (!cheese_font_style_variant(font, size, style->weight, style->italic,
+                                 &variant, &scale))
+    return false;
+
+  font->active_variant = variant;
+  font->logical_size = size;
+  font->scale = scale;
+  font->weight = style->weight;
+  font->italic = style->italic;
+  font->metric_letter_spacing = style->letter_spacing;
+  font->letter_spacing = style->letter_spacing;
+  font->direction = style->direction;
+  return true;
+}
+
+//
+//
+//
+
+/**
+ * @brief Resolve ascender and natural line height for a style snapshot.
+ * @details Uses the base SDF metrics for SDF fonts and a temporarily selected
+ * raster variant otherwise, restoring the font before returning.
+ * @param style The snapshot to measure.
+ * @param font The font providing metrics.
+ * @param ascender Receives the ascender, or null.
+ * @param line_height Receives the natural line height, or null.
+ */
+static void cheese_text_style_metrics(const cheese_text_style_snapshot_t *style,
+                                      cheese_font_t *font, f32 *ascender,
+                                      f32 *line_height) {
+  if (ascender)
+    *ascender = 0.0f;
+  if (line_height)
+    *line_height = 0.0f;
+  if (!style || !font)
+    return;
+
+  if (font->sdf) {
+    u32 base = font->base_size;
+    if (!base)
+      base = font->default_size > 48 ? font->default_size : 48;
+    f32 scale = base > 0 ? (f32)style->font_size / (f32)base : font->scale;
+    if (scale <= 0.0f)
+      scale = 1.0f;
+
+    if (ascender)
+      *ascender = (f32)(i32)((f32)font->base_ascender * scale + 0.5f);
+    if (line_height)
+      *line_height = (f32)(i32)((f32)font->base_line_height * scale + 0.5f);
+
+    return;
+  }
+
+  u32 faces = font->faces ? (u32)da_len(font->faces) : 0;
+  if (faces == 0) {
+    if (font->active_variant) {
+      if (ascender)
+        *ascender = (f32)font->active_variant->ascender;
+      if (line_height)
+        *line_height = (f32)font->active_variant->line_height;
+    }
+
+    return;
+  }
+
+  cheese_text_font_state_t state;
+  cheese_text_font_save(font, &state);
+  cheese_font_size_variant_t *variant = null;
+  f32 scale = 1.0f;
+  u32 size = style->font_size ? style->font_size : font->default_size;
+  if (cheese_font_style_variant(font, size, style->weight, style->italic,
+                                &variant, &scale) &&
+      variant) {
+    if (ascender)
+      *ascender = (f32)variant->ascender;
+    if (line_height)
+      *line_height = (f32)variant->line_height;
+  }
+
+  cheese_text_font_restore(font, &state);
+}
+
+//
+//
+//
+
 f32 cheese_text_prefix_w(cheese_font_t *font, const cstr *base, u32 len) {
   if (!font || len == 0)
     return 0.0f;
@@ -382,59 +480,152 @@ u32 cheese_text_word_next(const cstr *s, u32 len, u32 i) {
   return i;
 }
 
+cheese_text_style_snapshot_t
+cheese_text_style_snapshot(const cheese_t *cheese, const cheese_style_t *style,
+                           const cheese_font_t *font,
+                           cheese_text_direction_t direction) {
+  cheese_text_style_snapshot_t out = {0};
+  if (!font)
+    return out;
+
+  out.font_size =
+      style && style->font_size ? style->font_size : font->default_size;
+  out.weight = cheese_text_weight(cheese, style, font->weight);
+  out.italic = cheese_text_italic(cheese, style, font->italic);
+  out.letter_spacing = cheese_text_letter_spacing(cheese, style);
+  out.line_height_scale =
+      cheese && style ? cheese_style_prop_get_f32(
+                            style, cheese->core_props.text_line_height, 1.0f)
+                      : 1.0f;
+  if (out.line_height_scale <= 0.0f)
+    out.line_height_scale = 1.0f;
+
+  if (font->sdf) {
+    u32 base = font->base_size;
+    out.scale = base > 0 ? (f32)out.font_size / (f32)base
+                         : (font->scale > 0.0f ? font->scale : 1.0f);
+  } else {
+    out.scale = 1.0f;
+  }
+
+  out.direction =
+      direction != CHEESE_TEXT_DIRECTION_AUTO
+          ? direction
+          : cheese_text_direction(cheese, style, CHEESE_TEXT_DIRECTION_AUTO);
+  return out;
+}
+
+f32 cheese_text_style_line_height(const cheese_t *cheese,
+                                  const cheese_text_style_snapshot_t *style,
+                                  cheese_font_t *font) {
+  (void)cheese;
+  if (!style || !font)
+    return 0.0f;
+
+  f32 natural = 0.0f;
+  cheese_text_style_metrics(style, font, null, &natural);
+  if (natural <= 0.0f)
+    return 0.0f;
+  return natural * style->line_height_scale;
+}
+
+f32 cheese_text_style_baseline_offset(const cheese_t *cheese,
+                                      const cheese_text_style_snapshot_t *style,
+                                      cheese_font_t *font) {
+  (void)cheese;
+  if (!style || !font)
+    return 0.0f;
+
+  f32 ascender = 0.0f;
+  f32 natural = 0.0f;
+  cheese_text_style_metrics(style, font, &ascender, &natural);
+  f32 offset = natural * style->line_height_scale * 0.75f;
+  return ascender > offset ? ascender : offset;
+}
+
+f32 cheese_text_style_measure(const cheese_t *cheese,
+                              const cheese_text_style_snapshot_t *style,
+                              cheese_font_t *font, const string *text) {
+  if (!style || !font)
+    return 0.0f;
+
+  cheese_text_font_state_t state;
+  cheese_text_font_save(font, &state);
+  f32 width = 0.0f;
+  if (cheese_text_style_apply(font, style)) {
+    cheese_text_direction_t direction = style->direction;
+    if (direction == CHEESE_TEXT_DIRECTION_RTL ||
+        (direction == CHEESE_TEXT_DIRECTION_AUTO && text &&
+         cheese_text_has_bidi((const cstr *)text->base, (u32)text->len))) {
+      cheese_text_layout_t *layout = cheese_text_layout(
+          (cheese_t *)cheese, font, text ? (const cstr *)text->base : null,
+          text ? (u32)text->len : 0, 0.0f, direction);
+      width = layout->width;
+    } else {
+      width = cheese_font_measure_text(font, text);
+    }
+  }
+  cheese_text_font_restore(font, &state);
+  return width;
+}
+
+void cheese_text_style_prefix_widths(const cheese_text_style_snapshot_t *style,
+                                     cheese_font_t *font, const string *text,
+                                     f32 *out) {
+  if (!style || !font || !text || !out)
+    return;
+
+  cheese_text_font_state_t state;
+  cheese_text_font_save(font, &state);
+  if (cheese_text_style_apply(font, style))
+    cheese_font_prefix_widths(font, text, out);
+  cheese_text_font_restore(font, &state);
+}
+
+u32 cheese_text_style_caret_from_x(cheese_t *cheese,
+                                   const cheese_text_style_snapshot_t *style,
+                                   cheese_font_t *font, const cstr *s,
+                                   u32 start, u32 end, f32 local) {
+  if (!cheese || !style || !font || local <= 0.0f || end <= start)
+    return start;
+
+  u32 n = end - start;
+  f32 *cumulative_a = arena_alloc_zeroed(cheese->frame_arena, f32, n + 1);
+  string_slice full = string_slice_from_cstr((u8 *)(s + start), n);
+  cheese_text_style_prefix_widths(style, font, &full, cumulative_a);
+
+  u32 i = start;
+  f32 prev = 0.0f;
+  while (i < end) {
+    u32 next = cheese_utf8_next(s, end, i);
+    f32 w = cumulative_a[next - start];
+    if (local < (prev + w) * 0.5f)
+      break;
+    prev = w;
+    i = next;
+  }
+  return i;
+}
+
 f32 cheese_text_line_height(const cheese_t *cheese, const cheese_style_t *style,
-                            const cheese_font_t *font) {
+                            cheese_font_t *font) {
   if (!font)
     return 0.0f;
 
-  cheese_font_t *mutable_font = (cheese_font_t *)font;
-  u32 prev = cheese_font_get_size(mutable_font);
-  f32 prev_weight = cheese_font_get_weight(mutable_font);
-  b32 prev_italic = cheese_font_is_italic(mutable_font);
-  u32 target = (style && style->font_size) ? style->font_size
-                                           : mutable_font->default_size;
-  cheese_font_set_style(mutable_font, target,
-                        cheese_text_weight(cheese, style, prev_weight),
-                        cheese_text_italic(cheese, style, prev_italic));
-
-  f32 natural = mutable_font->active_variant
-                    ? (f32)mutable_font->active_variant->line_height
-                    : 0.0f;
-  f32 result = natural;
-  if (cheese && style && natural > 0.0f) {
-    f32 multiplier = cheese_style_prop_get_f32(
-        style, cheese->core_props.text_line_height, 1.0f);
-    if (multiplier > 0.0f)
-      result = natural * multiplier;
-  }
-
-  cheese_font_set_style(mutable_font, prev, prev_weight, prev_italic);
-  return result;
+  cheese_text_style_snapshot_t snapshot = cheese_text_style_snapshot(
+      cheese, style, font, CHEESE_TEXT_DIRECTION_AUTO);
+  return cheese_text_style_line_height(cheese, &snapshot, font);
 }
 
 f32 cheese_text_baseline_offset(const cheese_t *cheese,
                                 const cheese_style_t *style,
-                                const cheese_font_t *font) {
+                                cheese_font_t *font) {
   if (!font)
     return 0.0f;
 
-  f32 offset = cheese_text_line_height(cheese, style, font) * 0.75f;
-
-  cheese_font_t *mutable_font = (cheese_font_t *)font;
-  u32 prev = cheese_font_get_size(mutable_font);
-  f32 prev_weight = cheese_font_get_weight(mutable_font);
-  b32 prev_italic = cheese_font_is_italic(mutable_font);
-  u32 target = (style && style->font_size) ? style->font_size
-                                           : mutable_font->default_size;
-  cheese_font_set_style(mutable_font, target,
-                        cheese_text_weight(cheese, style, prev_weight),
-                        cheese_text_italic(cheese, style, prev_italic));
-  f32 ascent = mutable_font->active_variant
-                   ? (f32)mutable_font->active_variant->ascender
-                   : 0.0f;
-  cheese_font_set_style(mutable_font, prev, prev_weight, prev_italic);
-
-  return ascent > offset ? ascent : offset;
+  cheese_text_style_snapshot_t snapshot = cheese_text_style_snapshot(
+      cheese, style, font, CHEESE_TEXT_DIRECTION_AUTO);
+  return cheese_text_style_baseline_offset(cheese, &snapshot, font);
 }
 
 f32 cheese_text_letter_spacing(const cheese_t *cheese,
@@ -483,46 +674,14 @@ cheese_text_direction(const cheese_t *cheese, const cheese_style_t *style,
   return direction < 0 ? fallback : (cheese_text_direction_t)direction;
 }
 
-f32 cheese_text_measure(const cheese_t *cheese, const cheese_style_t *style,
-                        const cheese_font_t *font, const string *text) {
+f32 cheese_text_measure(cheese_t *cheese, const cheese_style_t *style,
+                        cheese_font_t *font, const string *text) {
   if (!font)
     return 0.0f;
 
-  cheese_font_t *mutable_font = (cheese_font_t *)font;
-  u32 prev_size = cheese_font_get_size(mutable_font);
-  f32 prev_weight = cheese_font_get_weight(mutable_font);
-  b32 prev_italic = cheese_font_is_italic(mutable_font);
-  u32 target = (style && style->font_size) ? style->font_size
-                                           : mutable_font->default_size;
-
-  cheese_font_set_style(mutable_font, target,
-                        cheese_text_weight(cheese, style, prev_weight),
-                        cheese_text_italic(cheese, style, prev_italic));
-
-  f32 old = mutable_font->metric_letter_spacing;
-  mutable_font->metric_letter_spacing =
-      cheese_text_letter_spacing(cheese, style);
-
-  cheese_text_direction_t direction =
-      cheese_text_direction(cheese, style, CHEESE_TEXT_DIRECTION_AUTO);
-
-  f32 width;
-  if (direction == CHEESE_TEXT_DIRECTION_RTL ||
-      (direction == CHEESE_TEXT_DIRECTION_AUTO && text &&
-       cheese_text_has_bidi((const cstr *)text->base, (u32)text->len))) {
-    cheese_text_layout_t *layout =
-        cheese_text_layout((cheese_t *)cheese, mutable_font,
-                           text ? (const cstr *)text->base : null,
-                           text ? (u32)text->len : 0, 0.0f, direction);
-    width = layout->width;
-  } else {
-    width = cheese_font_measure_text(font, text);
-  }
-
-  mutable_font->metric_letter_spacing = old;
-
-  cheese_font_set_style(mutable_font, prev_size, prev_weight, prev_italic);
-  return width;
+  cheese_text_style_snapshot_t snapshot = cheese_text_style_snapshot(
+      cheese, style, font, CHEESE_TEXT_DIRECTION_AUTO);
+  return cheese_text_style_measure(cheese, &snapshot, font, text);
 }
 
 cheese_text_layout_t *cheese_text_layout(cheese_t *cheese, cheese_font_t *font,

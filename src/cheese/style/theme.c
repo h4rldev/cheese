@@ -1,5 +1,7 @@
 /***********************************/
 
+#include <string.h>
+
 #include <htils/basictypes.h>
 
 #include <cheese/log.h>
@@ -343,8 +345,8 @@ static void cheese_theme_build_rule(cheese_t *cheese, cheese_style_t *style,
   if (rule->flags & THEME_RULE_FOCUS_RING_OFFSET)
     cheese_style_set_focus_ring_offset(cheese, style, rule->focus_ring_offset);
   if (rule->flags & THEME_RULE_TEXT_ALIGN)
-    cheese_style_prop_set_i32(cheese, style, cheese->core_props.text_align,
-                              rule->text_align);
+    cheese_style_set_text_align(cheese, style,
+                                (cheese_alignment_t)rule->text_align);
   if (rule->flags & THEME_RULE_CURSOR)
     cheese_style_set_cursor(cheese, style, (cheese_cursor_t)rule->cursor);
 }
@@ -362,27 +364,16 @@ static void cheese_theme_build_rule(cheese_t *cheese, cheese_style_t *style,
  *
  * @param cheese The cheese context (for the core property ids).
  * @param style The style to inspect.
- * @param checkbox_check The interned `"checkbox/check"` property id.
- * @param radio_dot The interned `"radio/dot"` property id.
- * @param dropdown_chevron The interned `"dropdown/chevron"` property id.
- * @param tabs_indicator_painter The interned `"tabs/indicator/painter"` id.
  *
  * @return True when a callback property is present.
  */
 static b32 cheese_theme_rule_has_callback(const cheese_t *cheese,
-                                          const cheese_style_t *style,
-                                          u32 checkbox_check, u32 radio_dot,
-                                          u32 dropdown_chevron,
-                                          u32 tabs_indicator_painter) {
+                                          const cheese_style_t *style) {
   for (u32 i = 0; i < style->prop_count; i++) {
     const cheese_prop_t *prop = &style->props[i];
     const u32 id = prop->id;
 
-    if (id && (id == cheese->core_props.border_painter ||
-               id == cheese->core_props.text_glyph ||
-               id == cheese->core_props.draw_filter || id == checkbox_check ||
-               id == radio_dot || id == dropdown_chevron ||
-               id == tabs_indicator_painter))
+    if (id && cheese_style_prop_is_callback(id))
       return true;
 
     if (id && id == cheese->core_props.bg_paint &&
@@ -411,6 +402,29 @@ static b32 cheese_theme_rule_has_callback(const cheese_t *cheese,
 
 static void cheese_theme_register_classes(cheese_t *cheese,
                                           const cheese_theme_t *theme) {
+  if (cheese->theme_arena) {
+    arena_free(cheese->theme_arena);
+    cheese->theme_arena = null;
+  }
+  cheese->theme_class_styles = null;
+  cheese->theme_root_style = cheese_style_new();
+  for (u32 i = 0; i < CHEESE_ROLE_MAX; i++)
+    cheese->theme_role_set[i] = false;
+  cheese->theme_built = false;
+
+  cheese->theme_arena = arena_new(MiB(4), MiB(1));
+  if (!cheese->theme_arena) {
+    cheese_log_error("cheese_theme_register_classes: Out of memory");
+    return;
+  }
+
+  cheese->theme_class_styles = sm_new(cheese->theme_arena, 32);
+  if (!cheese->theme_class_styles)
+    return;
+
+  arena_t *saved = cheese->frame_arena;
+  cheese->frame_arena = cheese->theme_arena;
+
   for (u64 i = 0; i < sizeof(cheese_theme_table_rules) /
                           sizeof(cheese_theme_table_rules[0]);
        i++) {
@@ -419,15 +433,23 @@ static void cheese_theme_register_classes(cheese_t *cheese,
     cheese_theme_build_rule(cheese, &style, theme, rule);
 
     if (!rule->class_name) {
-      cheese->scope_stack[0].style = style;
-      cheese->style_dirty = true;
+      cheese->theme_root_style = style;
       continue;
     }
 
-    cheese_style_class_register(cheese, rule->class_name, style);
-    if (rule->role != CHEESE_ROLE_NONE)
-      cheese_style_role_register(cheese, rule->role, style);
+    string key = string_slice_from_cstr((u8 *)rule->class_name,
+                                        strlen(rule->class_name));
+    sm_insert(cheese->theme_class_styles, &key, &style);
+    if (rule->role != CHEESE_ROLE_NONE && rule->role > CHEESE_ROLE_NONE &&
+        rule->role < CHEESE_ROLE_MAX) {
+      cheese->theme_role_styles[rule->role] = style;
+      cheese->theme_role_set[rule->role] = true;
+    }
   }
+
+  cheese->frame_arena = saved;
+  cheese->theme_built_palette = *theme;
+  cheese->theme_built = true;
 }
 
 //
@@ -513,21 +535,10 @@ void cheese_theme_apply_rules(cheese_t *cheese,
     return;
   }
 
-  u32 checkbox_check = cheese_style_prop_register(
-      cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_PTR);
-  u32 radio_dot = cheese_style_prop_register(cheese, CHEESE_PROP_RADIO_DOT,
-                                             CHEESE_PROP_PTR);
-  u32 dropdown_chevron = cheese_style_prop_register(
-      cheese, CHEESE_PROP_DROPDOWN_CHEVRON, CHEESE_PROP_PTR);
-  u32 tabs_indicator_painter = cheese_style_prop_register(
-      cheese, CHEESE_PROP_TABS_INDICATOR_PAINTER, CHEESE_PROP_PTR);
-
   for (u32 i = 0; i < count; i++) {
     const cheese_theme_rule_t *rule = &rules[i];
 
-    if (cheese_theme_rule_has_callback(cheese, &rule->style, checkbox_check,
-                                       radio_dot, dropdown_chevron,
-                                       tabs_indicator_painter)) {
+    if (cheese_theme_rule_has_callback(cheese, &rule->style)) {
       cheese_log_error("cheese_theme_apply_rules: rule %u sets a callback "
                        "property; a theme carries values, not behaviour",
                        i);
@@ -550,5 +561,13 @@ void cheese_theme_frame_begin(cheese_t *cheese) {
   if (!cheese || !cheese->theme_applied || !cheese->frame_arena)
     return;
 
-  cheese_theme_register_classes(cheese, &cheese->theme_palette);
+  if (!cheese->theme_built ||
+      memcmp(&cheese->theme_built_palette, &cheese->theme_palette,
+             sizeof(cheese_theme_t)) != 0)
+    cheese_theme_register_classes(cheese, &cheese->theme_palette);
+
+  if (cheese->theme_built && cheese->scope_depth > 0) {
+    cheese->scope_stack[0].style = cheese->theme_root_style;
+    cheese->style_dirty = true;
+  }
 }

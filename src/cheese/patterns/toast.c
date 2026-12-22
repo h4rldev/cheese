@@ -9,6 +9,8 @@
 
 #include <cheese/types.h>
 
+#include <cheese/core/input.h>
+#include <cheese/core/layout.h>
 #include <cheese/core/overlay.h>
 #include <cheese/core/semantics.h>
 #include <cheese/core/state.h>
@@ -187,8 +189,7 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
 
     // Content sits on the panel, so it must not cast the panel's shadow.
     cheese_style_set_shadow_inherit(cheese, &content_style);
-    cheese_style_prop_set_f32(cheese, &content_style,
-                              cheese->core_props.opacity, base * ctx->alpha);
+    cheese_style_set_opacity(cheese, &content_style, base * ctx->alpha);
     cheese_push_style(cheese, content_style);
     ctx->content(cheese, ctx->id, ctx->text, ctx->x, ctx->y, ctx->w, ctx->h,
                  &content_style, ctx->content_userdata);
@@ -199,7 +200,7 @@ static void cheese_toast_overlay(cheese_t *cheese, void *userdata) {
   cheese_semantics_emit(
       cheese, (cheese_semantics_t){.name = ctx->text}, CHEESE_ROLE_LABEL,
       ctx->text, null, 0,
-      (cheese_rect_t){(i32)ctx->x, (i32)ctx->y, (u32)ctx->w, (u32)ctx->h});
+      cheese_rect_from_f32(cheese_rect_f(ctx->x, ctx->y, ctx->w, ctx->h)));
 
   if (!ctx->font || !ctx->text || ctx->text[0] == '\0')
     return;
@@ -288,6 +289,19 @@ void cheese_toast_stack_init(cheese_toast_stack_t *stack, arena_t *arena,
   }
 }
 
+void cheese_toast_push(cheese_toast_stack_t *stack, const cstr *text,
+                       f32 duration) {
+  cheese_toast_desc_t desc = {
+      .text = text,
+      .duration = duration,
+      .width = 0.0f,
+      .height = 0.0f,
+      .content = null,
+      .userdata = null,
+  };
+  cheese_toast_push_ex(stack, &desc);
+}
+
 void cheese_toast_push_ex(cheese_toast_stack_t *stack,
                           const cheese_toast_desc_t *desc) {
   if (!stack || !desc || !desc->text || stack->capacity == 0 || !stack->items ||
@@ -322,19 +336,6 @@ void cheese_toast_push_ex(cheese_toast_stack_t *stack,
   cheese_toast_fill(toast, desc);
 }
 
-void cheese_toast_push(cheese_toast_stack_t *stack, const cstr *text,
-                       f32 duration) {
-  cheese_toast_desc_t desc = {
-      .text = text,
-      .duration = duration,
-      .width = 0.0f,
-      .height = 0.0f,
-      .content = null,
-      .userdata = null,
-  };
-  cheese_toast_push_ex(stack, &desc);
-}
-
 void cheese_toast_tick(cheese_toast_stack_t *stack, f32 delta_time) {
   if (!stack)
     return;
@@ -360,24 +361,6 @@ void cheese_toast_tick(cheese_toast_stack_t *stack, f32 delta_time) {
     toast.remaining = toast.duration;
     stack->items[stack->count++] = toast;
   }
-}
-
-b32 cheese_toast_dismiss(cheese_toast_stack_t *stack, u64 id) {
-  if (!stack || id == 0)
-    return false;
-
-  f32 fade = stack->fade;
-  for (u32 i = 0; i < stack->count; i++)
-    if (stack->items[i].id == id) {
-      if (fade <= 0.0f)
-        stack->items[i].remaining = 0.0f;
-      else if (stack->items[i].remaining > fade)
-        stack->items[i].remaining = fade;
-
-      return true;
-    }
-
-  return false;
 }
 
 void cheese_toast_draw(cheese_t *cheese, const cstr *classes,
@@ -416,7 +399,7 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
     shadow_pad = shadow_blur + 2.0f + (ox > oy ? ox : oy);
   }
 
-  f32 win_w = cheese->layout_stack[0].width;
+  f32 win_w = cheese_window_width(cheese);
   f32 margin = cheese_style_prop_get_f32(&style, toast_prop_margin, 16.0f);
   f32 gap = cheese_style_prop_get_f32(&style, toast_prop_gap, 8.0f);
   f32 pad_x = cheese_style_prop_get_f32(&style, toast_prop_pad_x, 14.0f);
@@ -556,6 +539,24 @@ void cheese_toast_draw_ex(cheese_t *cheese, const cstr *classes,
                    cheese_toast_overlay, ctx);
     cheese_pop_transform(cheese);
   }
+}
+
+b32 cheese_toast_dismiss(cheese_toast_stack_t *stack, u64 id) {
+  if (!stack || id == 0)
+    return false;
+
+  f32 fade = stack->fade;
+  for (u32 i = 0; i < stack->count; i++)
+    if (stack->items[i].id == id) {
+      if (fade <= 0.0f)
+        stack->items[i].remaining = 0.0f;
+      else if (stack->items[i].remaining > fade)
+        stack->items[i].remaining = fade;
+
+      return true;
+    }
+
+  return false;
 }
 
 void cheese_toast_set_margin(cheese_t *cheese, cheese_style_t *style,

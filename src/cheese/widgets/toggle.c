@@ -48,10 +48,12 @@ static void cheese_toggle_props(cheese_t *cheese) {
       cheese_style_prop_register(cheese, "toggle/gap", CHEESE_PROP_F32);
   toggle_prop_indicator_scale = cheese_style_prop_register(
       cheese, "toggle/indicator/scale", CHEESE_PROP_F32);
-  toggle_prop_checkbox_check = cheese_style_prop_register(
-      cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_PTR);
-  toggle_prop_radio_dot = cheese_style_prop_register(
-      cheese, CHEESE_PROP_RADIO_DOT, CHEESE_PROP_PTR);
+  toggle_prop_checkbox_check = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_CHECKBOX_CHECK, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_mark_painter_t));
+  toggle_prop_radio_dot = cheese_style_prop_register_sized(
+      cheese, CHEESE_PROP_RADIO_DOT, CHEESE_PROP_CALLBACK,
+      sizeof(cheese_mark_painter_t));
 }
 
 //

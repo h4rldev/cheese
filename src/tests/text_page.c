@@ -127,7 +127,7 @@ int main(void) {
   assert(cheese_state_get_f32(scroll) < after_down &&
          "pageup scrolls the viewport back up");
 
-  cheese_font_destroy(&g_renderer, font);
+  cheese_font_destroy(font);
   cheese_font_system_destroy();
 
   arena_free(frame);

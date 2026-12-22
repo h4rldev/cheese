@@ -18,6 +18,8 @@
 #include <cheese/style/resolve.h>
 #include <cheese/style/value.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }
@@ -182,7 +184,7 @@ int main(void) {
       assert(x5[1] - x0[1] == 5.0f && x5[2] - x0[2] == 10.0f &&
              "the drawn pen advances by the spacing after each cluster");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
       cheese_font_system_destroy();
     }
 

@@ -90,9 +90,7 @@ void cheese_drag_reorder_row(cheese_t *cheese, cheese_drag_reorder_t *state,
 
   cheese_cursor_request(cheese, CHEESE_CURSOR_HAND);
 
-  u32 clicked =
-      (cheese->mouse_buttons & ~cheese->mouse_prev_buttons) & CHEESE_MOUSE_LEFT;
-  if (!clicked)
+  if (!cheese_mouse_pressed(cheese, CHEESE_MOUSE_LEFT))
     return;
 
   state->source = index;
@@ -183,9 +181,7 @@ b32 cheese_drag_reorder_frame(cheese_t *cheese, cheese_drag_reorder_t *state,
     }
   }
 
-  b32 released = !(cheese->mouse_buttons & CHEESE_MOUSE_LEFT) &&
-                 (cheese->mouse_prev_buttons & CHEESE_MOUSE_LEFT);
-  if (!released)
+  if (!cheese_mouse_released(cheese, CHEESE_MOUSE_LEFT))
     return false;
 
   i32 from = state->source;

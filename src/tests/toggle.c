@@ -229,7 +229,7 @@ int main(void) {
                              toggle.baseline_offset &&
              "the label draws inside the full-height widget box");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
     }
 
     arena_free(font_arena);

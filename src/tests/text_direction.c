@@ -13,6 +13,8 @@
 
 #include <cheese/render/font.h>
 
+#include <cheese/render/internal.h>
+
 /***********************************/
 
 static void stub(void *userdata) { (void)userdata; }
@@ -193,7 +195,7 @@ int main(void) {
       assert(g_quad_count == 4 &&
              "restoring left-to-right restores the legacy shape");
 
-      cheese_font_destroy(&g_renderer, font);
+      cheese_font_destroy(font);
       cheese_font_system_destroy();
     }
 

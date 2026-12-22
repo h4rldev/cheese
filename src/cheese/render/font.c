@@ -19,8 +19,8 @@
 
 #include <cheese/core/utf8.h>
 
-#include <cheese/render/atlas.h>
 #include <cheese/render/font.h>
+#include <cheese/render/internal.h>
 
 /***********************************/
 
@@ -86,6 +86,17 @@ static int compare_glyph_height_desc(const void *a, const void *b) {
 //
 //
 //
+
+/**
+ * @brief Find a cached glyph entry by glyph id in a size variant.
+ * @details Binary-searches the sorted glyph array first, then falls back to a
+ * linear scan when the entries are not ordered by id.
+ *
+ * @param variant The size variant to search.
+ * @param id The glyph id.
+ *
+ * @return The matching entry, or null when absent.
+ */
 
 static cheese_glyph_entry_t *
 cheese_variant_find_entry(cheese_font_size_variant_t *variant, u32 id) {
@@ -1442,44 +1453,248 @@ void cheese_font_system_destroy(void) {
   cheese_log_debug("Font system destroyed");
 }
 
-void cheese_font_rebuild_atlas(cheese_font_t *font) {
-  if (!font || !font->renderer || !font->scratch || g_atlas_rebuilding)
-    return;
+cheese_font_t *cheese_load_font(cheese_renderer_t *renderer, arena_t *arena,
+                                const string *path, u32 font_size) {
+  if (!g_font_system_initialized || !g_ft_library) {
+    cheese_log_info("cheese_load_font: Font system not initialized before "
+                    "loading font, starting it");
+    cheese_font_system_init();
+  }
 
-  g_atlas_rebuilding = true;
-  for (u64 i = 0; i < da_len(font->variants); i++)
-    cheese_font_rebuild_variant(font, font->variants[i]);
-  g_atlas_rebuilding = false;
+  ft_face_t ft_face;
+  cstr *path_cstr = string_to_cstr(path);
+  ft_error_t error;
+
+  cheese_log_debug("cheese_load_font: Loading font with path '%s'", path_cstr);
+
+  cheese_log_debug("cheese_load_font: Creating font face");
+  if ((error = FT_New_Face(g_ft_library, path_cstr, 0, &ft_face)) != 0) {
+    cheese_log_error("cheese_load_font: Failed to load font: %s",
+                     FT_Error_String(error));
+    return null;
+  }
+
+  cheese_log_debug("cheese_load_font: Setting font size");
+  if ((error = FT_Set_Pixel_Sizes(ft_face, 0, font_size)) != 0) {
+    cheese_log_error("cheese_load_font: Failed to set font size: %s",
+                     FT_Error_String(error));
+    return null;
+  }
+
+  cheese_log_debug("cheese_load_font: Creating font");
+  cheese_font_t *font = arena_alloc_zeroed(arena, cheese_font_t, 1);
+  font->renderer = renderer;
+  font->ft_face = ft_face;
+  font->arena = arena;
+  font->scratch = arena_new(GiB(1), MiB(1));
+  font->shape_arena = arena_new(MiB(8), MiB(1));
+  font->width_cache = arena_alloc_zeroed(arena, cheese_font_width_entry_t,
+                                         CHEESE_FONT_WIDTH_CACHE_SLOTS);
+  font->default_size = font_size;
+  font->scale = 1.0f;
+  font->direction = CHEESE_TEXT_DIRECTION_LTR;
+  font->sdf = renderer ? renderer->sdf_text : false;
+
+  da_new(arena, font->variants, 4);
+  da_new(arena, font->faces, 4);
+  da_append(arena, font->faces, ((cheese_font_face_t){ft_face, 400.0f, false}));
+  font->weight = 400.0f;
+  FT_Set_Pixel_Sizes(ft_face, 0, font_size);
+  font->notdef_glyph_id = FT_Get_Char_Index(ft_face, 0);
+
+  cheese_font_set_size(font, font_size);
+
+  cheese_log_debug("cheese_load_font: Loaded font '%s' with size %u", path_cstr,
+                   font_size);
+  return font;
 }
 
-void cheese_font_repopulate_default_glyphs(cheese_font_t *font) {
-  cheese_font_size_variant_t *variant = font->active_variant;
+b32 cheese_font_add_face(cheese_font_t *font, const string *path, f32 weight,
+                         b32 italic) {
+  if (!font || !path || !g_ft_library)
+    return false;
+
+  cstr *path_cstr = string_to_cstr(path);
+  ft_error_t error;
+  ft_face_t face;
+  if ((error = FT_New_Face(g_ft_library, path_cstr, 0, &face)) != 0) {
+    cheese_log_error("cheese_font_add_face: Failed to load '%s': %s", path_cstr,
+                     FT_Error_String(error));
+    return false;
+  }
+
+  da_append(font->arena, font->faces,
+            ((cheese_font_face_t){face, weight, italic}));
+  u32 face_index = cheese_font_face_count(font) - 1;
+
+  u64 count = da_len(font->variants);
+  for (u64 i = 0; i < count; i++) {
+    cheese_font_size_variant_t *primary = font->variants[i];
+    if (primary->face_index != 0)
+      continue;
+    if (cheese_font_variant_at(font, face_index, primary->font_size))
+      continue;
+    cheese_font_variant_create(font, face_index, primary->font_size,
+                               primary->sdf);
+  }
+
+  cheese_font_shape_cache_clear(font);
+  cheese_log_debug("cheese_font_add_face: Added face %u from '%s'", face_index,
+                   path_cstr);
+  return true;
+}
+
+void cheese_font_set_style(cheese_font_t *font, u32 pixel_size, f32 weight,
+                           b32 italic) {
+  if (!font)
+    return;
+
+  font->weight = weight;
+  font->italic = italic;
+
+  u32 face_index = cheese_font_pick_face(font, weight, italic);
+
+  if (font->sdf) {
+    if (!font->active_variant)
+      cheese_font_build_sdf_variant(font);
+    if (!font->active_variant)
+      return;
+
+    cheese_font_size_variant_t *variant =
+        cheese_font_variant_at(font, face_index, font->base_size);
+    if (!variant)
+      variant =
+          cheese_font_variant_create(font, face_index, font->base_size, true);
+    if (!variant)
+      return;
+
+    font->active_variant = variant;
+    font->logical_size = pixel_size;
+    font->scale = (f32)pixel_size / (f32)font->base_size;
+    return;
+  }
+
+  font->scale = 1.0f;
+
+  if (font->active_variant && font->active_variant->face_index == face_index &&
+      font->active_variant->font_size == pixel_size)
+    return; // Already on this face's variant.
+
+  u32 face_count = cheese_font_face_count(font);
+  for (u32 i = 0; i < face_count; i++)
+    if (!cheese_font_variant_at(font, i, pixel_size))
+      cheese_font_variant_create(font, i, pixel_size, false);
+
+  cheese_font_size_variant_t *variant =
+      cheese_font_variant_at(font, face_index, pixel_size);
   if (!variant)
     return;
 
-  font->notdef_glyph_id = FT_Get_Char_Index(font->ft_face, 0);
-  cheese_variant_load_and_cache_glyph(variant, font->ft_face, font->arena,
-                                      font->scratch, font->notdef_glyph_id,
-                                      true);
-
-  for (u32 code_point = 32; code_point <= 255; code_point++) {
-    u32 gid = FT_Get_Char_Index(font->ft_face, code_point);
-    cheese_log_debug(
-        "cheese_font_repopulate_default_glyphs: Loading glyph with id %d", gid);
-    if (gid)
-      cheese_variant_load_and_cache_glyph(variant, font->ft_face, font->arena,
-                                          font->scratch, gid, false);
-  }
+  font->active_variant = variant;
+  if (variant->atlas_dirty)
+    cheese_font_rebuild_atlas(font);
 }
 
-void cheese_font_shape_cache_clear(cheese_font_t *font) {
-  if (!font || !font->shape_arena)
+b32 cheese_font_style_variant(cheese_font_t *font, u32 pixel_size, f32 weight,
+                              b32 italic,
+                              cheese_font_size_variant_t **out_variant,
+                              f32 *out_scale) {
+  if (!font || pixel_size == 0)
+    return false;
+
+  u32 face_index = cheese_font_pick_face(font, weight, italic);
+
+  if (font->sdf) {
+    if (!font->active_variant)
+      cheese_font_build_sdf_variant(font);
+    u32 base = font->base_size;
+    if (!base)
+      base = font->default_size > CHEESE_SDF_BASE_SIZE ? font->default_size
+                                                       : CHEESE_SDF_BASE_SIZE;
+    cheese_font_size_variant_t *variant =
+        cheese_font_variant_at(font, face_index, base);
+    if (!variant)
+      variant = cheese_font_variant_create(font, face_index, base, true);
+    if (!variant)
+      return false;
+    if (out_variant)
+      *out_variant = variant;
+    if (out_scale)
+      *out_scale = (f32)pixel_size / (f32)base;
+    return true;
+  }
+
+  u32 face_count = cheese_font_face_count(font);
+  for (u32 i = 0; i < face_count; i++)
+    if (!cheese_font_variant_at(font, i, pixel_size))
+      cheese_font_variant_create(font, i, pixel_size, false);
+
+  cheese_font_size_variant_t *variant =
+      cheese_font_variant_at(font, face_index, pixel_size);
+  if (!variant)
+    return false;
+  if (out_variant)
+    *out_variant = variant;
+  if (out_scale)
+    *out_scale = 1.0f;
+  return true;
+}
+
+f32 cheese_font_get_weight(const cheese_font_t *font) {
+  return font ? font->weight : 0.0f;
+}
+
+b32 cheese_font_is_italic(const cheese_font_t *font) {
+  return font ? font->italic : false;
+}
+
+b32 cheese_font_add_fallback(cheese_font_t *font, const string *path) {
+  return cheese_font_add_face(font, path, 400.0f, false);
+}
+
+void cheese_font_destroy(cheese_font_t *font) {
+  if (!font)
     return;
 
-  arena_clear(font->shape_arena);
-  font->width_cache_count = 0;
-  font->width_cache_next = 0;
-  font->width_cache_bytes = 0;
+  cheese_renderer_t *renderer = font->renderer;
+  for (u64 i = 0; i < da_len(font->variants); i++) {
+    cheese_font_size_variant_t *var = font->variants[i];
+    if (var->atlas_texture_id && renderer && renderer->delete_texture)
+      renderer->delete_texture(renderer->userdata, var->atlas_texture_id);
+    if (var->hb_font)
+      hb_font_destroy(var->hb_font);
+  }
+
+  if (font->ft_face)
+    FT_Done_Face(font->ft_face);
+
+  for (u64 i = 1; i < da_len(font->faces); i++)
+    if (font->faces[i].ft_face)
+      FT_Done_Face(font->faces[i].ft_face);
+
+  if (font->scratch)
+    arena_free(font->scratch);
+
+  if (font->shape_arena)
+    arena_free(font->shape_arena);
+}
+
+void cheese_font_set_size(cheese_font_t *font, u32 pixel_size) {
+  if (!font)
+    return;
+
+  cheese_font_set_style(font, pixel_size, font->weight, font->italic);
+}
+
+u32 cheese_font_get_size(const cheese_font_t *font) {
+  if (!font)
+    return 0;
+
+  if (font->sdf)
+    return font->logical_size ? font->logical_size : font->default_size;
+
+  return font->active_variant ? font->active_variant->font_size
+                              : font->default_size;
 }
 
 f32 cheese_font_measure_text(const cheese_font_t *font, const string *label) {
@@ -1494,6 +1709,75 @@ f32 cheese_font_measure_text(const cheese_font_t *font, const string *label) {
                (f32)cheese_font_cluster_count(e->info, e->glyph_count);
 
   return cheese_font_shape_widths((cheese_font_t *)font, label, null);
+}
+
+b32 cheese_font_active_atlas(const cheese_font_t *font, u32 *texture_id,
+                             b32 *sdf) {
+  if (texture_id)
+    *texture_id = 0;
+  if (sdf)
+    *sdf = false;
+  if (!font || !font->active_variant)
+    return false;
+
+  cheese_font_size_variant_t *variant = font->active_variant;
+  if (texture_id)
+    *texture_id = variant->atlas_texture_id;
+  if (sdf)
+    *sdf = variant->sdf;
+  return variant->atlas_texture_id != 0 && !variant->atlas_dirty;
+}
+
+b32 cheese_font_get_metrics(const cheese_font_t *font, f32 *scale,
+                            i32 *ascender, i32 *descender, i32 *line_height) {
+  if (scale)
+    *scale = 0.0f;
+  if (ascender)
+    *ascender = 0;
+  if (descender)
+    *descender = 0;
+  if (line_height)
+    *line_height = 0;
+  if (!font)
+    return false;
+
+  if (scale)
+    *scale = font->scale;
+  if (!font->active_variant)
+    return false;
+
+  cheese_font_size_variant_t *variant = font->active_variant;
+  if (ascender)
+    *ascender = variant->ascender;
+  if (descender)
+    *descender = variant->descender;
+  if (line_height)
+    *line_height = variant->line_height;
+  return true;
+}
+
+void cheese_font_arena_stats(const cheese_font_t *font,
+                             arena_stats_t *persistent, arena_stats_t *scratch,
+                             arena_stats_t *shape) {
+  if (persistent)
+    *persistent =
+        font && font->arena ? arena_get_stats(font->arena) : (arena_stats_t){0};
+  if (scratch)
+    *scratch = font && font->scratch ? arena_get_stats(font->scratch)
+                                     : (arena_stats_t){0};
+  if (shape)
+    *shape = font && font->shape_arena ? arena_get_stats(font->shape_arena)
+                                       : (arena_stats_t){0};
+}
+
+void cheese_font_shape_cache_clear(cheese_font_t *font) {
+  if (!font || !font->shape_arena)
+    return;
+
+  arena_clear(font->shape_arena);
+  font->width_cache_count = 0;
+  font->width_cache_next = 0;
+  font->width_cache_bytes = 0;
 }
 
 void cheese_font_prefix_widths(const cheese_font_t *font, const string *text,
@@ -1627,224 +1911,12 @@ void cheese_font_prepare_text(cheese_font_t *font, const cstr *text, u32 len,
     cheese_font_set_size(font, logical);
 }
 
-void cheese_font_set_style(cheese_font_t *font, u32 pixel_size, f32 weight,
-                           b32 italic) {
-  if (!font)
+void cheese_font_rebuild_atlas(cheese_font_t *font) {
+  if (!font || !font->renderer || !font->scratch || g_atlas_rebuilding)
     return;
 
-  font->weight = weight;
-  font->italic = italic;
-
-  u32 face_index = cheese_font_pick_face(font, weight, italic);
-
-  if (font->sdf) {
-    if (!font->active_variant)
-      cheese_font_build_sdf_variant(font);
-    if (!font->active_variant)
-      return;
-
-    cheese_font_size_variant_t *variant =
-        cheese_font_variant_at(font, face_index, font->base_size);
-    if (!variant)
-      variant =
-          cheese_font_variant_create(font, face_index, font->base_size, true);
-    if (!variant)
-      return;
-
-    font->active_variant = variant;
-    font->logical_size = pixel_size;
-    font->scale = (f32)pixel_size / (f32)font->base_size;
-
-    // shortcut: SDF styled faces share the primary's base line metrics; store
-    // per-face base metrics when SDF line heights need to differ by style.
-    variant->ascender = (i32)((f32)font->base_ascender * font->scale + 0.5f);
-    variant->descender = (i32)((f32)font->base_descender * font->scale + 0.5f);
-    variant->line_height =
-        (i32)((f32)font->base_line_height * font->scale + 0.5f);
-    return;
-  }
-
-  font->scale = 1.0f;
-
-  if (font->active_variant && font->active_variant->face_index == face_index &&
-      font->active_variant->font_size == pixel_size)
-    return; // Already on this face's variant.
-
-  u32 face_count = cheese_font_face_count(font);
-  for (u32 i = 0; i < face_count; i++)
-    if (!cheese_font_variant_at(font, i, pixel_size))
-      cheese_font_variant_create(font, i, pixel_size, false);
-
-  cheese_font_size_variant_t *variant =
-      cheese_font_variant_at(font, face_index, pixel_size);
-  if (!variant)
-    return;
-
-  font->active_variant = variant;
-  if (variant->atlas_dirty)
-    cheese_font_rebuild_atlas(font);
-}
-
-void cheese_font_set_size(cheese_font_t *font, u32 pixel_size) {
-  if (!font)
-    return;
-
-  cheese_font_set_style(font, pixel_size, font->weight, font->italic);
-}
-
-u32 cheese_font_get_size(const cheese_font_t *font) {
-  if (!font)
-    return 0;
-
-  if (font->sdf)
-    return font->logical_size ? font->logical_size : font->default_size;
-
-  return font->active_variant ? font->active_variant->font_size
-                              : font->default_size;
-}
-
-cheese_glyph_t *cheese_font_get_glyph(cheese_font_t *font, u32 glyph_id) {
-  if (!font || !font->active_variant)
-    return null;
-
-  cheese_glyph_entry_t *entry = cheese_font_entry_face(font, 0, glyph_id);
-  return entry ? &entry->glyph : null;
-}
-
-cheese_font_t *cheese_load_font(cheese_renderer_t *renderer, arena_t *arena,
-                                const string *path, u32 font_size) {
-  if (!g_font_system_initialized || !g_ft_library) {
-    cheese_log_info("cheese_load_font: Font system not initialized before "
-                    "loading font, starting it");
-    cheese_font_system_init();
-  }
-
-  ft_face_t ft_face;
-  cstr *path_cstr = string_to_cstr(path);
-  ft_error_t error;
-
-  cheese_log_debug("cheese_load_font: Loading font with path '%s'", path_cstr);
-
-  cheese_log_debug("cheese_load_font: Creating font face");
-  if ((error = FT_New_Face(g_ft_library, path_cstr, 0, &ft_face)) != 0) {
-    cheese_log_error("cheese_load_font: Failed to load font: %s",
-                     FT_Error_String(error));
-    return null;
-  }
-
-  cheese_log_debug("cheese_load_font: Setting font size");
-  if ((error = FT_Set_Pixel_Sizes(ft_face, 0, font_size)) != 0) {
-    cheese_log_error("cheese_load_font: Failed to set font size: %s",
-                     FT_Error_String(error));
-    return null;
-  }
-
-  cheese_log_debug("cheese_load_font: Creating font");
-  cheese_font_t *font = arena_alloc_zeroed(arena, cheese_font_t, 1);
-  font->renderer = renderer;
-  font->ft_face = ft_face;
-  font->arena = arena;
-  font->scratch = arena_new(GiB(1), MiB(1));
-  font->shape_arena = arena_new(MiB(8), MiB(1));
-  font->width_cache = arena_alloc_zeroed(arena, cheese_font_width_entry_t,
-                                         CHEESE_FONT_WIDTH_CACHE_SLOTS);
-  font->default_size = font_size;
-  font->scale = 1.0f;
-  font->direction = CHEESE_TEXT_DIRECTION_LTR;
-  font->sdf = renderer ? renderer->sdf_text : false;
-
-  da_new(arena, font->variants, 4);
-  da_new(arena, font->faces, 4);
-  da_append(arena, font->faces, ((cheese_font_face_t){ft_face, 400.0f, false}));
-  font->weight = 400.0f;
-  FT_Set_Pixel_Sizes(ft_face, 0, font_size);
-  font->notdef_glyph_id = FT_Get_Char_Index(ft_face, 0);
-
-  cheese_font_set_size(font, font_size);
-
-  cheese_log_debug("cheese_load_font: Loaded font '%s' with size %u", path_cstr,
-                   font_size);
-  return font;
-}
-
-b32 cheese_font_add_face(cheese_font_t *font, const string *path, f32 weight,
-                         b32 italic) {
-  if (!font || !path || !g_ft_library)
-    return false;
-
-  cstr *path_cstr = string_to_cstr(path);
-  ft_error_t error;
-  ft_face_t face;
-  if ((error = FT_New_Face(g_ft_library, path_cstr, 0, &face)) != 0) {
-    cheese_log_error("cheese_font_add_face: Failed to load '%s': %s", path_cstr,
-                     FT_Error_String(error));
-    return false;
-  }
-
-  da_append(font->arena, font->faces,
-            ((cheese_font_face_t){face, weight, italic}));
-  u32 face_index = cheese_font_face_count(font) - 1;
-
-  u64 count = da_len(font->variants);
-  for (u64 i = 0; i < count; i++) {
-    cheese_font_size_variant_t *primary = font->variants[i];
-    if (primary->face_index != 0)
-      continue;
-    if (cheese_font_variant_at(font, face_index, primary->font_size))
-      continue;
-    cheese_font_variant_create(font, face_index, primary->font_size,
-                               primary->sdf);
-  }
-
-  cheese_font_shape_cache_clear(font);
-  cheese_log_debug("cheese_font_add_face: Added face %u from '%s'", face_index,
-                   path_cstr);
-  return true;
-}
-
-b32 cheese_font_add_fallback(cheese_font_t *font, const string *path) {
-  return cheese_font_add_face(font, path, 400.0f, false);
-}
-
-void cheese_font_set_face_style(cheese_font_t *font, u32 face_index, f32 weight,
-                                b32 italic) {
-  if (!font || face_index >= cheese_font_face_count(font))
-    return;
-
-  font->faces[face_index].weight = weight;
-  font->faces[face_index].italic = italic;
-}
-
-f32 cheese_font_get_weight(const cheese_font_t *font) {
-  return font ? font->weight : 0.0f;
-}
-
-b32 cheese_font_is_italic(const cheese_font_t *font) {
-  return font ? font->italic : false;
-}
-
-void cheese_font_destroy(cheese_renderer_t *renderer, cheese_font_t *font) {
-  if (!font)
-    return;
-
-  for (u64 i = 0; i < da_len(font->variants); i++) {
-    cheese_font_size_variant_t *var = font->variants[i];
-    if (var->atlas_texture_id)
-      renderer->delete_texture(renderer->userdata, var->atlas_texture_id);
-    if (var->hb_font)
-      hb_font_destroy(var->hb_font);
-  }
-
-  if (font->ft_face)
-    FT_Done_Face(font->ft_face);
-
-  for (u64 i = 1; i < da_len(font->faces); i++)
-    if (font->faces[i].ft_face)
-      FT_Done_Face(font->faces[i].ft_face);
-
-  if (font->scratch)
-    arena_free(font->scratch);
-
-  if (font->shape_arena)
-    arena_free(font->shape_arena);
+  g_atlas_rebuilding = true;
+  for (u64 i = 0; i < da_len(font->variants); i++)
+    cheese_font_rebuild_variant(font, font->variants[i]);
+  g_atlas_rebuilding = false;
 }

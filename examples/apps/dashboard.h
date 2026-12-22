@@ -66,7 +66,6 @@ typedef struct {
   cheese_popup_t detail_popup; /**< The gauge detail modal's open state. */
   cheese_popup_t accent_popup; /**< The accent dropdown's open state. */
   cheese_toast_stack_t toasts; /**< Transient notices. */
-  cheese_rect_t panel;         /**< The detail modal's panel rect. */
   cheese_anim_color_t accent_anim; /**< The accent color's transition. */
   cheese_anim_f32_t live_anim;     /**< The smoothed request rate. */
   u32 accent_prop;                 /**< The `"dashboard/accent"` property id. */
@@ -102,7 +101,7 @@ void dashboard_init(example_dashboard_t *s, cheese_state_store_t *store,
 /**
  * @brief Advance the simulated request stream.
  * @details Every 0.4 seconds, while live updates are on, it writes a new
- * request rate and spend total, then dispatches the store's subscriptions.
+ * request rate and spend total; the host dispatches the store's subscriptions.
  * Toasts keep ticking either way. Safe to call while no frame is open.
  *
  * @param s The dashboard state to advance.

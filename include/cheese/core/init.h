@@ -22,6 +22,20 @@ cheese_t cheese_default(arena_t *persistent);
 //
 
 /**
+ * @brief Release resources owned by a cheese context.
+ * @details Destroys the context's default state store (see
+ * @ref cheese_state_store_destroy). Call once when finished, before freeing the
+ * persistent arena; the arenas themselves are not freed.
+ *
+ * @param cheese The context, or null.
+ */
+void cheese_destroy(cheese_t *cheese);
+
+//
+//
+//
+
+/**
  * @brief Set the cursor-output callback.
  * @details The callback is invoked on the render thread during a frame with the
  * cursor a hovered widget wants; the consumer marshals it to whichever thread

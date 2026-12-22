@@ -373,6 +373,7 @@ project {
         
         sdl3_leak {
           src "src/renderer_tests/sdl3_leak.c" "renderers/sdl3.c"
+          env { LSAN_OPTIONS ":" }
           ld_flags -lSDL3 -lm
         }
 
@@ -432,6 +433,7 @@ project {
 
         sdl3_leak {
           src "src/renderer_tests/sdl3_leak.c" "renderers/sdl3.c"
+          env { LSAN_OPTIONS ":" }          
           ld_flags -lSDL3 -lm
         }
 

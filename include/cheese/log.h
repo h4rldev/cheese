@@ -3,6 +3,7 @@
 
 /***********************************/
 
+#include <htils/atomic_types.h>
 #include <htils/basictypes.h>
 
 #include <cheese/types.h>
@@ -39,17 +40,17 @@ void cheese_log(cheese_log_level_t level, const cstr *fmt, ...);
 
 /**
  * @brief Log a warning once per call site.
- * @details Each expansion owns a block-scope flag, so the first time a given
- * call site hits it logs, and every later hit is silent - no per-frame spam.
+ * @details Each expansion owns a block-scope atomic flag, so the first caller
+ * of a given call site logs, and every later hit - including from other threads
+ * - is silent - no per-frame spam.
  *
  * @param fmt The printf-style format string.
  * @param ... The format arguments.
  */
 #define cheese_log_warn_once(fmt, ...)                                         \
   do {                                                                         \
-    static b32 cheese_warned_once = false;                                     \
-    if (!cheese_warned_once) {                                                 \
-      cheese_warned_once = true;                                               \
+    static atomic_b32 cheese_warned_once = false;                              \
+    if (!atomic_exchange(&cheese_warned_once, true)) {                         \
       cheese_log(CHEESE_LOG_WARNING, fmt, ##__VA_ARGS__);                      \
     }                                                                          \
   } while (0)
