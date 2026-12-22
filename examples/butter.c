@@ -56,6 +56,7 @@ typedef struct {
 
   f32 pending_w, pending_h;
   b32 resize_dirty;
+  b32 resize_frame;
 
   htils_mutex_t ime_lock;
   char preedit[256];
@@ -967,6 +968,7 @@ int main(void) {
       butter_set_pending_resize(state.butter, state.pending_w * scale,
                                 state.pending_h * scale);
       state.resize_dirty = false;
+      state.resize_frame = true;
       cheese_request_frame(&state.cheese);
     }
 
@@ -983,7 +985,6 @@ int main(void) {
     last_s = now_s;
 
     cheese_app_update(&state.cheese, &state.app, state.delta_time);
-
     if (frame_in_flight && butter_frame_completed(butter)) {
       frame_in_flight = false;
       arena_clear(frame_arena);
@@ -1001,8 +1002,11 @@ int main(void) {
       cheese_request_frame(&state.cheese);
     focused_last = focused;
 
-    if (!frame_in_flight && focused && cheese_needs_frame(&state.cheese)) {
+    // A resize draws even unfocused; the focus gate only stops idle redraws.
+    if (!frame_in_flight && (focused || state.resize_frame) &&
+        cheese_needs_frame(&state.cheese)) {
       cheese_clear_frame_needed(&state.cheese);
+      state.resize_frame = false;
       butter_request_frame(butter);
       frame_in_flight = true;
     }

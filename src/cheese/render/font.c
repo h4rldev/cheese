@@ -19,6 +19,7 @@
 
 #include <cheese/core/utf8.h>
 
+#include <cheese/render/draw.h>
 #include <cheese/render/font.h>
 #include <cheese/render/internal.h>
 
@@ -529,7 +530,8 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
 
   i32 texture_id = renderer->create_texture(
       renderer->userdata, atlas_width, atlas_height,
-      variant->sdf ? CHEESE_TEXTURE_R8 : CHEESE_TEXTURE_RGBA8, atlas_data);
+      variant->sdf ? CHEESE_TEXTURE_R8 : CHEESE_TEXTURE_RGBA8, atlas_data,
+      false);
   if (texture_id <= 0) {
     cheese_log_error("cheese_build_atlas: Failed to create font atlas texture "
                      "with size %ux%u",
@@ -539,7 +541,7 @@ static b32 cheese_build_atlas(cheese_renderer_t *renderer,
 
   if (renderer->set_texture_filter)
     renderer->set_texture_filter(renderer->userdata, (u32)texture_id,
-                                 CHEESE_TEXTURE_FILTER_LINEAR);
+                                 cheese_texture_filter_linear());
 
   variant->free_rects = null;
   da_new(variant->arena, variant->free_rects, 16);

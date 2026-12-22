@@ -34,6 +34,14 @@
 #define FILES_SIZE_W 84.0f
 /** @brief Width of the modified column, in logical pixels. */
 #define FILES_MOD_W 112.0f
+/** @brief Style class of the filter and rename fields. */
+#define FILES_CLASS_FIELD "files-field"
+/** @brief Style class of the file scrollbar. */
+#define FILES_CLASS_BAR "files-bar"
+/** @brief Style class of the folder and file lists. */
+#define FILES_CLASS_LIST "files-list"
+/** @brief Style class of the context menu panel. */
+#define FILES_CLASS_MENU "files-menu"
 
 //
 //
@@ -66,6 +74,10 @@ typedef struct {
   cheese_style_t empty;        /**< Empty folder message. */
   cheese_style_t row_selected; /**< Selected row fill. */
   cheese_style_t row_hover;    /**< Hovered row fill. */
+  cheese_style_t field;        /**< Filter and rename field class. */
+  cheese_style_t bar;          /**< File scrollbar class. */
+  cheese_style_t list;         /**< List wheel-step class. */
+  cheese_style_t menu;         /**< Context menu panel class. */
 } example_files_styles_t;
 
 //

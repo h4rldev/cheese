@@ -1,13 +1,19 @@
 /***********************************/
 
 #include <assert.h>
+#include <math.h>
+#include <unistd.h>
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/string.h>
 
 #include <cheese/types.h>
 
 #include <cheese/core/init.h>
+
+#include <cheese/render/font.h>
+#include <cheese/render/text.h>
 
 #include <cheese/style/resolve.h>
 #include <cheese/style/value.h>
@@ -76,6 +82,52 @@ static void stub_line(void *userdata, f32 x1, f32 y1, f32 x2, f32 y2,
 //
 //
 
+static f32 g_line_y1, g_line_y2, g_line_thickness;
+static f32 g_text_x;
+static b32 g_text_drawn;
+static u32 g_cell_calls;
+
+static void stub_text(void *userdata, f32 x, f32 y, const string *text,
+                      cheese_font_t *font, cheese_color_t color, f32 scale) {
+  (void)userdata;
+  (void)y;
+  (void)text;
+  (void)font;
+  (void)color;
+  (void)scale;
+  g_text_x = x;
+  g_text_drawn = true;
+}
+
+//
+//
+//
+
+static i32 stub_create_texture(void *userdata, u32 width, u32 height,
+                               cheese_texture_format_t format, const u8 *data,
+                               b32 mipmaps) {
+  (void)userdata;
+  (void)width;
+  (void)height;
+  (void)format;
+  (void)data;
+  (void)mipmaps;
+  return 1;
+}
+
+//
+//
+//
+
+static void stub_delete_texture(void *userdata, u32 texture_id) {
+  (void)userdata;
+  (void)texture_id;
+}
+
+//
+//
+//
+
 static void stub_clip(void *userdata, f32 x, f32 y, f32 w, f32 h) {
   (void)userdata;
   (void)x;
@@ -93,6 +145,9 @@ static cheese_renderer_t g_renderer = {
     .flush_draws = stub,
     .draw_rect = stub_rect,
     .draw_line = stub_line,
+    .draw_text = stub_text,
+    .create_texture = stub_create_texture,
+    .delete_texture = stub_delete_texture,
     .push_clip = stub_clip,
     .pop_clip = stub,
 };
@@ -310,6 +365,64 @@ int main(void) {
          "the content hook gets the padded inner cell rect");
   assert(g_line_y1 == 52.0f && g_line_y2 == 56.0f && g_line_thickness == 3.0f &&
          "the divider props control inset and thickness");
+
+  const cstr *font_path =
+      "/run/current-system/sw/share/X11/fonts/DejaVuSans.ttf";
+  if (access(font_path, R_OK) == 0) {
+    arena_t *font_arena = arena_new(MiB(32), MiB(1));
+    cheese_font_t *font = cheese_load_font(
+        &g_renderer, font_arena, string_from_cstr(font_arena, font_path), 20);
+    if (font) {
+      const f32 align_col_x[2] = {0.0f, 300.0f};
+      cheese_table_col_t align_col = {.label = "One"};
+      cheese_table_t align_state = {0};
+      const string *label = string_from_cstr(arena, "One");
+      cheese_style_t measure_style = cheese_style_new();
+      f32 text_w = cheese_text_measure(&cheese, &measure_style, font, label);
+      cheese_style_t centered = cheese_style_new();
+      cheese_style_set_text_align(&cheese, &centered, CHEESE_ALIGN_CENTER);
+
+      g_text_drawn = false;
+      cheese_begin(&cheese, arena, null, &g_renderer, base, 0.016f);
+      cheese_push_style(&cheese, centered);
+      (void)cheese_table_header(&cheese, null, &align_state, 100.0f, 50.0f,
+                                300.0f, 30.0f, align_col_x, 1, &align_col, null,
+                                font);
+      cheese_pop_style(&cheese);
+      cheese_end(&cheese);
+      assert(g_text_drawn && "a labelled column draws its text");
+      assert(fabsf(g_text_x - (108.0f + (284.0f - text_w) * 0.5f)) < 0.01f &&
+             "an absent align_x follows the header text/align");
+
+      align_col.align_x = cheese_align(CHEESE_ALIGN_START);
+      g_text_drawn = false;
+      cheese_begin(&cheese, arena, null, &g_renderer, base, 0.016f);
+      cheese_push_style(&cheese, centered);
+      (void)cheese_table_header(&cheese, null, &align_state, 100.0f, 50.0f,
+                                300.0f, 30.0f, align_col_x, 1, &align_col, null,
+                                font);
+      cheese_pop_style(&cheese);
+      cheese_end(&cheese);
+      assert(g_text_drawn && fabsf(g_text_x - 108.0f) < 0.01f &&
+             "an explicit START align_x wins over a centered text/align");
+
+      align_col.align_x = cheese_align(CHEESE_ALIGN_END);
+      g_text_drawn = false;
+      cheese_begin(&cheese, arena, null, &g_renderer, base, 0.016f);
+      cheese_push_style(&cheese, centered);
+      (void)cheese_table_header(&cheese, null, &align_state, 100.0f, 50.0f,
+                                300.0f, 30.0f, align_col_x, 1, &align_col, null,
+                                font);
+      cheese_pop_style(&cheese);
+      cheese_end(&cheese);
+      assert(g_text_drawn &&
+             fabsf(g_text_x - (108.0f + 284.0f - text_w)) < 0.01f &&
+             "an explicit END align_x right-aligns the label");
+
+      cheese_font_destroy(font);
+    }
+    arena_free(font_arena);
+  }
 
   arena_free(arena);
   return 0;

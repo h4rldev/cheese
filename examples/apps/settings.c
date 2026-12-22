@@ -56,12 +56,22 @@ static void settings_styles_update(cheese_t *cheese, example_settings_t *s,
       .font_size = (u32)(SETTINGS_TEXT_MIN +
                          text_size * (SETTINGS_TEXT_MAX - SETTINGS_TEXT_MIN)),
   };
+
   styles->row = (cheese_style_t){
       .bg_color = pal->surface,
       .corner_radius = cheese_style_radii_uniform(10.0f),
   };
+
+  cheese_style_set_shadow_color(cheese, &styles->row, 0x40000000);
+  cheese_style_set_shadow_blur(cheese, &styles->row, 8.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->row, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->row, 0.0f, 3.0f);
   styles->modal_panel = styles->row;
   styles->modal_panel.corner_radius = cheese_style_radii_uniform(12.0f);
+  cheese_style_set_shadow_color(cheese, &styles->modal_panel, 0x66000000);
+  cheese_style_set_shadow_blur(cheese, &styles->modal_panel, 24.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->modal_panel, 2.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->modal_panel, 0.0f, 8.0f);
   styles->slider = (cheese_style_t){0};
   cheese_slider_set_track_color(cheese, &styles->slider, pal->surface_variant);
   cheese_slider_set_fill_gradient(
@@ -73,6 +83,9 @@ static void settings_styles_update(cheese_t *cheese, example_settings_t *s,
   cheese_slider_set_thumb_color(cheese, &styles->slider, pal->on_surface);
   cheese_slider_set_thumb_radius(cheese, &styles->slider, 6.0f);
   cheese_slider_set_thumb_size(cheese, &styles->slider, 28.0f);
+  cheese_slider_set_thumb_width(cheese, &styles->slider, 22.0f);
+  cheese_slider_set_thumb_height(cheese, &styles->slider, 28.0f);
+  cheese_slider_set_step(cheese, &styles->slider, 0.0625f);
   cheese_slider_set_track_opacity(cheese, &styles->slider, 0.6f);
   cheese_slider_set_fill_opacity(cheese, &styles->slider, 0.9f);
   styles->destructive = (cheese_style_t){
@@ -81,6 +94,17 @@ static void settings_styles_update(cheese_t *cheese, example_settings_t *s,
       .text_color = pal->on_error,
   };
   styles->scrim = (cheese_style_t){.bg_color = 0x99000000};
+
+  styles->radio = (cheese_style_t){0};
+  cheese_toggle_set_gap(cheese, &styles->radio, 7.0f);
+  cheese_toggle_set_indicator_scale(cheese, &styles->radio, 0.76f);
+  cheese_style_class_register(cheese, "settings-radio", styles->radio);
+
+  styles->dropdown = (cheese_style_t){0};
+  cheese_dropdown_set_panel_pad(cheese, &styles->dropdown, 6.0f);
+  cheese_dropdown_set_row_pad(cheese, &styles->dropdown, 6.0f);
+  cheese_dropdown_set_panel_max_height(cheese, &styles->dropdown, 180.0f);
+  cheese_style_class_register(cheese, "settings-dropdown", styles->dropdown);
 }
 
 //
@@ -236,10 +260,11 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
     dw = 200.0f;
   cheese_push_style(cheese, s->styles.control);
 
-  i32 picked = cheese_dropdown(
-      cheese, null, (cheese_semantics_t){.name = "theme"}, control_x,
-      y + (row_h - 34.0f) * 0.5f, dw, 34.0f, cheese_val_state(s->theme),
-      settings_theme_names, 2, &s->theme_popup, s->font);
+  i32 picked = cheese_dropdown(cheese, "settings-dropdown",
+                               (cheese_semantics_t){.name = "theme"}, control_x,
+                               y + (row_h - 34.0f) * 0.5f, dw, 34.0f,
+                               cheese_val_state(s->theme), settings_theme_names,
+                               2, &s->theme_popup, s->font);
   cheese_pop_style(cheese);
   if (picked >= 0 && picked < 2)
     cheese_state_set_i32(s->theme, picked);
@@ -275,18 +300,19 @@ void settings_draw(cheese_t *cheese, example_settings_t *s) {
   f32 radio_y = y + (row_h - radio_h) * 0.5f;
 
   string_slice comfort_label = HTILS_STR_SLICE("Comfortable");
-  cheese_radio(cheese, null, (cheese_semantics_t){.name = "comfortable rows"},
-               control_x, radio_y, cheese_val_state(s->density), 0,
+  cheese_radio(cheese, "settings-radio",
+               (cheese_semantics_t){.name = "comfortable rows"}, control_x,
+               radio_y, cheese_val_state(s->density), 0,
                cheese_val_str("Comfortable"), s->font);
 
   f32 comfort_w =
-      radio_h * 0.8f + 8.0f +
+      radio_h * 0.76f + 7.0f +
       cheese_text_measure(cheese, &s->styles.control, s->font, &comfort_label);
 
-  cheese_radio(cheese, null, (cheese_semantics_t){.name = "compact rows"},
-               control_x + comfort_w + 24.0f, radio_y,
-               cheese_val_state(s->density), 1, cheese_val_str("Compact"),
-               s->font);
+  cheese_radio(
+      cheese, "settings-radio", (cheese_semantics_t){.name = "compact rows"},
+      control_x + comfort_w + 24.0f, radio_y, cheese_val_state(s->density), 1,
+      cheese_val_str("Compact"), s->font);
   cheese_pop_style(cheese);
   y += row_h + 8.0f;
 

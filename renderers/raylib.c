@@ -1100,9 +1100,50 @@ static void raylib_pop_clip(void *userdata) {
 //
 //
 
+static i32 raylib_min_filter(cheese_texture_filter_t filter) {
+  b32 linear = filter.min_filter == CHEESE_TEXTURE_FILTER_LINEAR;
+  if (filter.mip_filter == CHEESE_TEXTURE_MIP_NONE)
+    return linear ? RL_TEXTURE_FILTER_LINEAR : RL_TEXTURE_FILTER_NEAREST;
+
+  b32 mip_linear = filter.mip_filter == CHEESE_TEXTURE_MIP_LINEAR;
+  if (linear && mip_linear)
+    return RL_TEXTURE_FILTER_MIP_LINEAR;
+  if (linear)
+    return RL_TEXTURE_FILTER_LINEAR_MIP_NEAREST;
+  if (mip_linear)
+    return RL_TEXTURE_FILTER_NEAREST_MIP_LINEAR;
+  return RL_TEXTURE_FILTER_MIP_NEAREST;
+}
+
+//
+//
+//
+
+static void raylib_set_texture_filter(void *userdata, u32 texture_id,
+                                      cheese_texture_filter_t filter) {
+  raylib_renderer_t *renderer = (raylib_renderer_t *)userdata;
+  raylib_texture_t *entry = raylib_find_texture(renderer, texture_id);
+  if (!entry)
+    return;
+
+  rlTextureParameters(entry->texture.id, RL_TEXTURE_MAG_FILTER,
+                      filter.mag_filter == CHEESE_TEXTURE_FILTER_LINEAR
+                          ? RL_TEXTURE_FILTER_LINEAR
+                          : RL_TEXTURE_FILTER_NEAREST);
+  rlTextureParameters(entry->texture.id, RL_TEXTURE_MIN_FILTER,
+                      raylib_min_filter(filter));
+  u32 anisotropy = htils_min(filter.anisotropy, 16u);
+  rlTextureParameters(entry->texture.id, RL_TEXTURE_FILTER_ANISOTROPIC,
+                      anisotropy > 1 ? (i32)anisotropy : 1);
+}
+
+//
+//
+//
+
 static i32 raylib_create_texture(void *userdata, u32 width, u32 height,
-                                 cheese_texture_format_t format,
-                                 const u8 *data) {
+                                 cheese_texture_format_t format, const u8 *data,
+                                 b32 mipmaps) {
   raylib_renderer_t *renderer = (raylib_renderer_t *)userdata;
 
   Image image = {
@@ -1120,6 +1161,8 @@ static i32 raylib_create_texture(void *userdata, u32 width, u32 height,
     return 0;
   }
 
+  if (mipmaps)
+    GenTextureMipmaps(&texture);
   SetTextureFilter(texture, TEXTURE_FILTER_POINT);
   if (renderer->texture_count >= renderer->texture_cap) {
     u32 cap = renderer->texture_cap ? renderer->texture_cap * 2 : 16;
@@ -1169,22 +1212,8 @@ static void raylib_update_texture_region(void *userdata, u32 texture_id, i32 x,
 
   UpdateTextureRec(entry->texture, (Rectangle){(f32)x, (f32)y, (f32)w, (f32)h},
                    data);
-}
-
-//
-//
-//
-
-static void raylib_set_texture_filter(void *userdata, u32 texture_id,
-                                      cheese_texture_filter_t filter) {
-  raylib_renderer_t *renderer = (raylib_renderer_t *)userdata;
-  raylib_texture_t *entry = raylib_find_texture(renderer, texture_id);
-  if (!entry)
-    return;
-
-  SetTextureFilter(entry->texture, filter == CHEESE_TEXTURE_FILTER_LINEAR
-                                       ? TEXTURE_FILTER_BILINEAR
-                                       : TEXTURE_FILTER_POINT);
+  if (entry->texture.mipmaps > 1)
+    GenTextureMipmaps(&entry->texture);
 }
 
 //

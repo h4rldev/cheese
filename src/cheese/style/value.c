@@ -824,6 +824,15 @@ void cheese_style_set_shadow_offset(cheese_t *cheese, cheese_style_t *style,
                             y);
 }
 
+void cheese_style_set_shadow_inset(cheese_t *cheese, cheese_style_t *style,
+                                   b32 inset) {
+  if (!cheese || !style)
+    return;
+
+  cheese_style_prop_set_u32(cheese, style, cheese->core_props.shadow_inset,
+                            inset ? 1u : 0u);
+}
+
 void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style) {
   if (!cheese || !style)
     return;
@@ -833,6 +842,7 @@ void cheese_style_set_shadow_inherit(cheese_t *cheese, cheese_style_t *style) {
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_spread);
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_x);
   cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_offset_y);
+  cheese_style_prop_remove(cheese, style, cheese->core_props.shadow_inset);
 }
 
 void cheese_style_set_border_color(cheese_t *cheese, cheese_style_t *style,

@@ -50,6 +50,8 @@ typedef struct {
   cheese_style_t slider;      /**< Text size slider skin. */
   cheese_style_t destructive; /**< Destructive button colors. */
   cheese_style_t scrim;       /**< Modal scrim surface. */
+  cheese_style_t radio;       /**< Density radio class. */
+  cheese_style_t dropdown;    /**< Theme dropdown class. */
 } example_settings_styles_t;
 
 //

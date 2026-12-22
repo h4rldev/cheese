@@ -859,10 +859,12 @@ void cheese_style_set_shadow_blur(cheese_t *cheese, cheese_style_t *style,
 /**
  * @brief Set the style's shadow spread.
  * @details Stored as the inherited core property `"shadow/spread"` in logical
- * pixels. The shadow's box grows by this distance before the falloff, so a
- * positive spread makes the shadow larger than the surface in every direction
- * while staying soft. A backend with a real shadow pass applies it exactly; the
- * layered fallback inflates each layer.
+ * pixels. For an outer shadow the box grows by this distance before the
+ * falloff, so a positive spread makes the shadow larger than the surface in
+ * every direction while staying soft. For an inset shadow the unshadowed inner
+ * hole shrinks by this distance, so the shadow reaches further inward. A
+ * backend with a real shadow pass applies it exactly; the layered fallback
+ * inflates each outer layer or thickens each inset band.
  *
  * @param cheese The cheese context (for the arena and the core id).
  * @param style The style to write.
@@ -878,7 +880,9 @@ void cheese_style_set_shadow_spread(cheese_t *cheese, cheese_style_t *style,
 /**
  * @brief Set the style's shadow offset.
  * @details Stored as the inherited core properties `"shadow/offset_x"` and
- * `"shadow/offset_y"` in logical pixels.
+ * `"shadow/offset_y"` in logical pixels. A positive offset moves an outer
+ * shadow right and down; on an inset shadow it shifts the unshadowed hole the
+ * same way, so the shadow shows on the opposite (top and left) interior edges.
  *
  * @param cheese The cheese context (for the arena and the core ids).
  * @param style The style to write.
@@ -893,9 +897,30 @@ void cheese_style_set_shadow_offset(cheese_t *cheese, cheese_style_t *style,
 //
 
 /**
+ * @brief Make the style's shadow inset or outer.
+ * @details Stored as the inherited core property `"shadow/inset"` (`1` =
+ * inset, `0` = outer). An inset shadow is painted after the fill, inside the
+ * box and clipped to its rounded box, fading from the edges inward; spread
+ * thickens the dark band and offset shifts the unshadowed hole. An outer
+ * shadow is painted behind and outside the box as before.
+ * @ref cheese_draw_bg applies that ordering automatically; a direct
+ * @ref cheese_draw_shadow call owns it (outer before the fill, inset after).
+ *
+ * @param cheese The cheese context (for the arena and the core id).
+ * @param style The style to write.
+ * @param inset True for an inset shadow, False for an outer shadow.
+ */
+void cheese_style_set_shadow_inset(cheese_t *cheese, cheese_style_t *style,
+                                   b32 inset);
+
+//
+//
+//
+
+/**
  * @brief Clear the style's shadow.
- * @details Removes all four shadow core properties, so an outer scope shows
- * through again.
+ * @details Removes every shadow core property (color, blur, spread, offsets,
+ * and inset mode), so an outer scope shows through again.
  *
  * @param cheese The cheese context (for the core ids).
  * @param style The style to write.

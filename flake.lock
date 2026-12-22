@@ -36,11 +36,11 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1797727911,
-        "narHash": "sha256-TzBbknswguY8WJRgq/4UijPqdzCo/LeV5q4XgdO0HP0=",
+        "lastModified": 1797978643,
+        "narHash": "sha256-ORvQqGIX8es6KpEJAz1EfPHcpjH2FBxgg51M6IYJLxk=",
         "ref": "refs/heads/main",
-        "rev": "b3cd67c17ba1d659556da08d3fcaa82682b78fc8",
-        "revCount": 82,
+        "rev": "84388c047c76842571233c40c9426f532a117fe6",
+        "revCount": 84,
         "type": "git",
         "url": "https://codeberg.org/h4rl/butter"
       },

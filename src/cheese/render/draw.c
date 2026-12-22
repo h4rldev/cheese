@@ -1044,99 +1044,6 @@ cheese_draw_text_decorate(cheese_t *cheese, const cheese_style_t *style, f32 x,
 //
 
 /**
- * @brief Draw a style's shadow behind a rect.
- * @details Reads the inherited `"shadow/color"`, `"shadow/blur"`,
- * `"shadow/spread"`, `"shadow/offset_x"` and `"shadow/offset_y"` core
- * properties. When the renderer implements @ref
- * cheese_renderer_effects_t::draw_shadow the shadow is one backend pass: the
- * box grows by `"shadow/spread"`, then the alpha falls off as a Gaussian of
- * `"shadow/blur"` width (half the color's alpha at the edge). Otherwise the
- * draw layer draws up to eight rounded rects, largest/faintest first, each
- * expanded by the spread and a slice of the blur radius so the overlapping
- * alphas approximate a soft falloff; a blur of 0 draws one hard offset rect.
- * The caller draws the widget's own fill afterwards, covering the centre.
- *
- * @param cheese The cheese context.
- * @param style The resolved style carrying the shadow properties.
- * @param x,y The shadowed rect's top-left corner.
- * @param w,h The shadowed rect's size.
- * @param alpha The frame's opacity multiplier.
- */
-static void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style,
-                               f32 x, f32 y, f32 w, f32 h, f32 alpha) {
-  if (!cheese || !style || !cheese->renderer || alpha <= 0.0f)
-    return;
-
-  cheese_color_t color =
-      cheese_style_prop_get_color(style, cheese->core_props.shadow_color, 0);
-  if (((color >> 24) & 0xFF) == 0)
-    return;
-
-  f32 blur =
-      cheese_style_prop_get_f32(style, cheese->core_props.shadow_blur, 0.0f);
-  if (blur < 0.0f)
-    blur = 0.0f;
-
-  f32 spread =
-      cheese_style_prop_get_f32(style, cheese->core_props.shadow_spread, 0.0f);
-  if (spread < 0.0f)
-    spread = 0.0f;
-
-  f32 off_x = cheese_style_prop_get_f32(
-      style, cheese->core_props.shadow_offset_x, 0.0f);
-  f32 off_y = cheese_style_prop_get_f32(
-      style, cheese->core_props.shadow_offset_y, 0.0f);
-
-  if (cheese->renderer->effects.draw_shadow) {
-    f32 s = cheese_draw_scale(cheese);
-    cheese->renderer->effects.draw_shadow(
-        cheese->renderer->userdata, x * s, y * s, w * s, h * s,
-        cheese_draw_scale_corners(cheese_style_get_corner_radii(style), s),
-        cheese_draw_color_scale_alpha(color, alpha), blur * s, spread * s,
-        off_x * s, off_y * s);
-
-    return;
-  }
-
-  u32 layers = blur > 0.0f ? (u32)(blur + 0.5f) : 1;
-  if (layers < 1)
-    layers = 1;
-  if (layers > 8)
-    layers = 8;
-
-  f32 layer_alpha = alpha / (f32)layers;
-  cheese_color_t layer_color =
-      cheese_draw_color_scale_alpha(color, layer_alpha);
-
-  for (u32 i = 0; i < layers; i++) {
-    f32 pad = spread + blur * (f32)(layers - i) / (f32)layers;
-    cheese_corners_t radius = cheese_style_get_corner_radii(style);
-
-    if (radius.top_left < 0.0f)
-      radius.top_left = 0.0f;
-    if (radius.top_right < 0.0f)
-      radius.top_right = 0.0f;
-    if (radius.bottom_left < 0.0f)
-      radius.bottom_left = 0.0f;
-    if (radius.bottom_right < 0.0f)
-      radius.bottom_right = 0.0f;
-
-    radius.top_left += pad;
-    radius.top_right += pad;
-    radius.bottom_left += pad;
-    radius.bottom_right += pad;
-
-    cheese_draw_rect_impl(cheese, style, radius, x + off_x - pad,
-                          y + off_y - pad, w + pad * 2.0f, h + pad * 2.0f,
-                          cheese_gradient_solid(layer_color));
-  }
-}
-
-//
-//
-//
-
-/**
  * @brief The style's per-glyph filter, or an empty filter when absent.
  * @details Reads the inherited `"text/glyph"` core property. @ref
  * cheese_draw_text installs it on the font around the renderer draw call, so
@@ -1280,6 +1187,125 @@ void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
   cheese_draw_rect(cheese, radius, x, y, w, h, cheese_gradient_solid(color));
 }
 
+void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                        f32 y, f32 w, f32 h, f32 alpha) {
+  if (!cheese || !style || !cheese->renderer || alpha <= 0.0f)
+    return;
+
+  cheese_color_t color =
+      cheese_style_prop_get_color(style, cheese->core_props.shadow_color, 0);
+  if (((color >> 24) & 0xFF) == 0)
+    return;
+
+  f32 blur =
+      cheese_style_prop_get_f32(style, cheese->core_props.shadow_blur, 0.0f);
+  if (blur < 0.0f)
+    blur = 0.0f;
+
+  f32 spread =
+      cheese_style_prop_get_f32(style, cheese->core_props.shadow_spread, 0.0f);
+  if (spread < 0.0f)
+    spread = 0.0f;
+
+  f32 off_x = cheese_style_prop_get_f32(
+      style, cheese->core_props.shadow_offset_x, 0.0f);
+  f32 off_y = cheese_style_prop_get_f32(
+      style, cheese->core_props.shadow_offset_y, 0.0f);
+
+  b32 inset =
+      cheese_style_prop_get_u32(style, cheese->core_props.shadow_inset, 0) != 0;
+  cheese_corners_t corners = cheese_style_get_corner_radii(style);
+
+  b32 clipped = false;
+  if (inset &&
+      (cheese->renderer->push_clip_rounded || cheese->renderer->push_clip) &&
+      cheese->renderer->pop_clip) {
+    cheese_push_clip_rounded(cheese, x, y, w, h, corners);
+    clipped = true;
+  }
+
+  if (cheese->renderer->effects.draw_shadow) {
+    f32 s = cheese_draw_scale(cheese);
+    cheese->renderer->effects.draw_shadow(
+        cheese->renderer->userdata, x * s, y * s, w * s, h * s,
+        cheese_draw_scale_corners(corners, s),
+        cheese_draw_color_scale_alpha(color, alpha), blur * s, spread * s,
+        off_x * s, off_y * s,
+        inset ? CHEESE_SHADOW_INSET : CHEESE_SHADOW_OUTER);
+  } else {
+    u32 layers = blur > 0.0f ? (u32)(blur + 0.5f) : 1;
+    if (layers < 1)
+      layers = 1;
+    if (layers > 8)
+      layers = 8;
+
+    f32 layer_alpha = alpha / (f32)layers;
+    cheese_color_t layer_color =
+        cheese_draw_color_scale_alpha(color, layer_alpha);
+
+    if (!inset)
+      for (u32 i = 0; i < layers; i++) {
+        f32 pad = spread + blur * (f32)(layers - i) / (f32)layers;
+        cheese_corners_t radius = corners;
+
+        if (radius.top_left < 0.0f)
+          radius.top_left = 0.0f;
+        if (radius.top_right < 0.0f)
+          radius.top_right = 0.0f;
+        if (radius.bottom_left < 0.0f)
+          radius.bottom_left = 0.0f;
+        if (radius.bottom_right < 0.0f)
+          radius.bottom_right = 0.0f;
+
+        radius.top_left += pad;
+        radius.top_right += pad;
+        radius.bottom_left += pad;
+        radius.bottom_right += pad;
+
+        cheese_draw_rect_impl(cheese, style, radius, x + off_x - pad,
+                              y + off_y - pad, w + pad * 2.0f, h + pad * 2.0f,
+                              cheese_gradient_solid(layer_color));
+      }
+    else {
+      cheese_corners_t square = {0};
+      for (u32 i = 0; i < layers; i++) {
+        f32 fade = blur * (f32)(layers - i) / (f32)layers;
+        f32 top = htils_max(spread + off_y + fade, 0.0f);
+        f32 bottom = htils_max(spread - off_y + fade, 0.0f);
+        f32 left = htils_max(spread + off_x + fade, 0.0f);
+        f32 right = htils_max(spread - off_x + fade, 0.0f);
+
+        if (top > h)
+          top = h;
+        if (bottom > h - top)
+          bottom = h - top;
+        f32 remain_h = h - top - bottom;
+        if (left > w)
+          left = w;
+        if (right > w - left)
+          right = w - left;
+
+        if (top > 0.0f && w > 0.0f)
+          cheese_draw_rect_impl(cheese, style, square, x, y, w, top,
+                                cheese_gradient_solid(layer_color));
+        if (bottom > 0.0f && w > 0.0f)
+          cheese_draw_rect_impl(cheese, style, square, x, y + h - bottom, w,
+                                bottom, cheese_gradient_solid(layer_color));
+        if (left > 0.0f && remain_h > 0.0f)
+          cheese_draw_rect_impl(cheese, style, square, x, y + top, left,
+                                remain_h, cheese_gradient_solid(layer_color));
+        if (right > 0.0f && remain_h > 0.0f)
+          cheese_draw_rect_impl(cheese, style, square, x + w - right, y + top,
+                                right, remain_h,
+                                cheese_gradient_solid(layer_color));
+      }
+    }
+  }
+
+  if (clipped)
+    cheese_pop_clip(cheese);
+}
+
 void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
                     f32 w, f32 h, cheese_color_t flat, u32 state, f32 alpha) {
   if (cheese && style && cheese->core_props.bg_blur) {
@@ -1297,10 +1323,20 @@ void cheese_draw_bg(cheese_t *cheese, const cheese_style_t *style, f32 x, f32 y,
     }
   }
 
-  cheese_draw_shadow(cheese, style, x, y, w, h, alpha);
-  cheese_draw_fill_impl(cheese, style, x, y, w, h, flat,
-                        cheese ? cheese->core_props.bg_gradient : 0, state,
-                        alpha);
+  b32 inset =
+      cheese && style &&
+      cheese_style_prop_get_u32(style, cheese->core_props.shadow_inset, 0) != 0;
+  if (inset) {
+    cheese_draw_fill_impl(cheese, style, x, y, w, h, flat,
+                          cheese ? cheese->core_props.bg_gradient : 0, state,
+                          alpha);
+    cheese_draw_shadow(cheese, style, x, y, w, h, alpha);
+  } else {
+    cheese_draw_shadow(cheese, style, x, y, w, h, alpha);
+    cheese_draw_fill_impl(cheese, style, x, y, w, h, flat,
+                          cheese ? cheese->core_props.bg_gradient : 0, state,
+                          alpha);
+  }
 }
 
 void cheese_draw_fill(cheese_t *cheese, const cheese_style_t *style, f32 x,
@@ -1679,22 +1715,46 @@ cheese_draw_text_box(cheese_t *cheese, const cheese_style_t *style, f32 x,
   return geometry;
 }
 
-cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
-                                       const u8 *rgba8) {
-  cheese_texture_t texture = {0};
+cheese_texture_filter_t cheese_texture_filter_point(void) {
+  return (cheese_texture_filter_t){0};
+}
 
+cheese_texture_filter_t cheese_texture_filter_linear(void) {
+  return (cheese_texture_filter_t){
+      .min_filter = CHEESE_TEXTURE_FILTER_LINEAR,
+      .mag_filter = CHEESE_TEXTURE_FILTER_LINEAR,
+  };
+}
+
+cheese_texture_filter_t cheese_texture_filter_trilinear(void) {
+  return (cheese_texture_filter_t){
+      .min_filter = CHEESE_TEXTURE_FILTER_LINEAR,
+      .mag_filter = CHEESE_TEXTURE_FILTER_LINEAR,
+      .mip_filter = CHEESE_TEXTURE_MIP_LINEAR,
+  };
+}
+
+cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
+                                       const u8 *rgba8,
+                                       cheese_texture_filter_t filter) {
+  cheese_texture_t texture = {0};
   if (!cheese || !cheese->renderer || !cheese->renderer->create_texture ||
       width == 0 || height == 0 || !rgba8)
     return texture;
 
-  i32 id = cheese->renderer->create_texture(
-      cheese->renderer->userdata, width, height, CHEESE_TEXTURE_RGBA8, rgba8);
+  b32 mipmaps = filter.mip_filter != CHEESE_TEXTURE_MIP_NONE;
+  i32 id = cheese->renderer->create_texture(cheese->renderer->userdata, width,
+                                            height, CHEESE_TEXTURE_RGBA8, rgba8,
+                                            mipmaps);
   if (id <= 0)
     return texture;
 
   texture.id = (u32)id;
   texture.width = width;
   texture.height = height;
+  if (cheese->renderer->set_texture_filter)
+    cheese->renderer->set_texture_filter(cheese->renderer->userdata, texture.id,
+                                         filter);
   return texture;
 }
 

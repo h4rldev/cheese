@@ -175,6 +175,8 @@ void cheese_style_prop_register_core(cheese_t *cheese) {
       cheese, CHEESE_PROP_SHADOW_OFFSET_X, CHEESE_PROP_F32);
   cheese->core_props.shadow_offset_y = cheese_style_prop_register(
       cheese, CHEESE_PROP_SHADOW_OFFSET_Y, CHEESE_PROP_F32);
+  cheese->core_props.shadow_inset = cheese_style_prop_register(
+      cheese, CHEESE_PROP_SHADOW_INSET, CHEESE_PROP_U32);
 }
 
 void cheese_style_prop_set(cheese_t *cheese, cheese_style_t *style, u32 prop,

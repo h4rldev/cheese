@@ -371,7 +371,7 @@ i32 cheese_table_header(cheese_t *cheese, const cstr *classes,
     } else {
       cheese_font_t *cell_font = col && col->font ? col->font : font;
       cheese_alignment_t cell_align =
-          col && col->align_x ? col->align_x : align;
+          col && col->align_x.set ? col->align_x.value : align;
       if (cell_font && label && label[0] != '\0') {
         string_slice label_view = HTILS_STR_SLICE(label);
         cheese_table_cell(cheese, &cell_style, col_x, count, i, x, y, h,

@@ -53,12 +53,14 @@ static void stub_text(void *userdata, f32 x, f32 y, const string *text,
 //
 
 static i32 stub_create_texture(void *userdata, u32 width, u32 height,
-                               cheese_texture_format_t format, const u8 *data) {
+                               cheese_texture_format_t format, const u8 *data,
+                               b32 mipmaps) {
   (void)userdata;
   (void)width;
   (void)height;
   (void)format;
   (void)data;
+  (void)mipmaps;
   return 1;
 }
 

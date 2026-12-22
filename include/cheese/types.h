@@ -275,6 +275,39 @@ typedef enum {
 //
 //
 
+/**
+ * @brief An optional horizontal alignment with explicit presence.
+ * @details A zero-initialized value follows the inherited `"text/align"` (for
+ * a table column, the header's resolved alignment). When @c set is True,
+ * @c value is the alignment even when it is @ref CHEESE_ALIGN_START, so an
+ * explicit START is distinct from an absent override.
+ */
+typedef struct {
+  cheese_alignment_t value; /**< The alignment when set. */
+  b32 set;                  /**< True when present; False when inherited. */
+} cheese_align_opt_t;
+
+//
+//
+//
+
+/**
+ * @brief Mark a horizontal alignment as present.
+ * @details Stores @p align with @c set True, so an explicit
+ * @ref CHEESE_ALIGN_START is distinct from an absent override.
+ *
+ * @param align The alignment to store.
+ *
+ * @return The present optional alignment.
+ */
+static inline cheese_align_opt_t cheese_align(cheese_alignment_t align) {
+  return (cheese_align_opt_t){.value = align, .set = true};
+}
+
+//
+//
+//
+
 /** @brief How a size spec resolves. */
 typedef enum {
   CHEESE_SIZE_FIT,     // intrinsic content size
@@ -368,10 +401,33 @@ typedef enum {
 //
 //
 
-/** @brief How a texture is sampled when it is drawn scaled. */
+/** @brief Filtering applied within one texture image when sampling. */
 typedef enum {
   CHEESE_TEXTURE_FILTER_POINT,
   CHEESE_TEXTURE_FILTER_LINEAR,
+} cheese_texture_filter_mode_t;
+
+//
+//
+//
+
+/** @brief How mip levels are selected and blended when sampling. */
+typedef enum {
+  CHEESE_TEXTURE_MIP_NONE,
+  CHEESE_TEXTURE_MIP_POINT,
+  CHEESE_TEXTURE_MIP_LINEAR,
+} cheese_texture_mip_mode_t;
+
+//
+//
+//
+
+/** @brief Sampling configuration for a texture. */
+typedef struct {
+  cheese_texture_filter_mode_t min_filter; /**< Filtering when minifying. */
+  cheese_texture_filter_mode_t mag_filter; /**< Filtering when magnifying. */
+  cheese_texture_mip_mode_t mip_filter; /**< Mip level selection and blend. */
+  u32 anisotropy; /**< Maximum anisotropy factor; 0 or 1 disables it. */
 } cheese_texture_filter_t;
 
 //
@@ -454,6 +510,21 @@ typedef struct {
 //
 
 /**
+ * @brief How a style's shadow is painted relative to its box.
+ * @details @ref CHEESE_SHADOW_OUTER draws the shadow behind the box and outside
+ * its silhouette: @ref CHEESE_SHADOW_INSET draws the shadow inside the box
+ * after the fill, clipped to the rounded box.
+ */
+typedef enum {
+  CHEESE_SHADOW_OUTER,
+  CHEESE_SHADOW_INSET,
+} cheese_shadow_mode_t;
+
+//
+//
+//
+
+/**
  * @brief Renderer post-processing effect hooks.
  * @details Optional per-backend effects that read the frame's color
  * attachment, grouped off the main draw vtable. A backend leaves any slot it
@@ -466,8 +537,9 @@ typedef struct {
                                       fill composites over frosted glass. */
   void (*draw_shadow)(
       void *userdata, f32 x, f32 y, f32 w, f32 h, cheese_corners_t radius,
-      cheese_color_t color, f32 blur, f32 spread, f32 offset_x,
-      f32 offset_y); /** < Draw a soft shadow behind a rect as one pass. */
+      cheese_color_t color, f32 blur, f32 spread, f32 offset_x, f32 offset_y,
+      cheese_shadow_mode_t mode); /** < Draw a soft shadow behind a rect as one
+                                     pass; see @ref cheese_shadow_mode_t */
 
   /**
    * @brief Optional analytic stroke of a uniform rounded-rect border.
@@ -530,7 +602,8 @@ struct cheese_renderer {
   void (*pop_clip)(void *userdata);
 
   i32 (*create_texture)(void *userdata, u32 width, u32 height,
-                        cheese_texture_format_t format, const u8 *data);
+                        cheese_texture_format_t format, const u8 *data,
+                        b32 mipmaps); /**< True requests a full mip chain. */
   void (*set_texture_filter)(
       void *userdata, u32 texture_id,
       cheese_texture_filter_t
@@ -1501,6 +1574,7 @@ typedef struct {
   u32 shadow_spread;   /**< `"shadow/spread"` - growth of the box in pixels. */
   u32 shadow_offset_x; /**< `"shadow/offset_x"` - horizontal offset. */
   u32 shadow_offset_y; /**< `"shadow/offset_y"` - vertical offset. */
+  u32 shadow_inset;    /**< `"shadow/inset"` - 1 = inset, absent = outer. */
 
   u32 border_side_width[4];   /**< Per-side width overrides, `L,T,R,B`. */
   u32 border_side_color[4];   /**< Per-side color overrides, `L,T,R,B`. */
@@ -2387,7 +2461,8 @@ typedef void (*cheese_table_header_cell_fn)(cheese_t *cheese,
  * @details One array entry per column, in the same order as the `col_x`
  * offsets. The entry carries what the header needs to draw and hit-test a
  * column without parallel arrays: its label, an optional font and size, and
- * whether the column behaves as a button or as inert text.
+ * whether the column behaves as a button or as inert text. A column may also
+ * override the header's `"text/align"` with its own horizontal alignment.
  *
  * A pressable column is a button drawn by the pattern: click, hover, focus and
  * Enter/Space all work through the normal widget seam, and its label is not
@@ -2399,8 +2474,8 @@ typedef struct {
   const cstr *label;   /**< Cell text, or null for no text. */
   cheese_font_t *font; /**< Font override, or null for the header font. */
   u32 font_size; /**< Size override in px, or 0 for the resolved style size. */
-  cheese_alignment_t align_x; /**< The column's horizontal alignment; zero
-                               (START) follows the header's `"text/align"`. */
+  cheese_align_opt_t align_x; /**< Horizontal alignment override; absent
+                                   follows the header's `"text/align"`. */
   b32 pressable;              /**< Whether the cell behaves as a button. */
   cheese_table_header_cell_fn content; /**< Custom header cell draw, or null
                                              for the default label. */

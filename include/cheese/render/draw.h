@@ -59,6 +59,41 @@ void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
 //
 
 /**
+ * @brief Draw a style's shadow as its own pass, without its fill.
+ * @details Reads inherited `"shadow/color"`, `"shadow/blur"`,
+ * `"shadow/spread"`, `"shadow/offset_x"`, `"shadow/offset_y"`, and
+ * `"shadow/inset"`. An outer shadow (`"shadow/inset"` absent or `0`) is drawn
+ * behind and outside the box; an inset shadow (`1`) is drawn after the fill,
+ * inside the box and clipped to its rounded corners, fading inward from the
+ * edges. When the renderer implements
+ * @ref cheese_renderer_effects_t::draw_shadow the shadow is one backend pass,
+ * with blur as a Gaussian width and spread growing the outer box or shrinking
+ * the unshadowed inset hole. Without that slot the draw layer layers up to
+ * eight rounded fills: outer layers expand outside the box, inset bands
+ * thicken toward the edges, and a blur of 0 draws one hard shadow.
+ *
+ * @ref cheese_draw_bg calls this automatically in the right order. Call it
+ * directly to compose multiple outer lights: apply one scoped style override
+ * per light and call this for each before drawing the fill. For an inset call
+ * the core pushes and pops the rounded box clip around the shadow when the
+ * renderer supports clipping; otherwise the inset bands stay square.
+ *
+ * @param cheese The cheese context.
+ * @param style The resolved style carrying the shadow properties.
+ * @param x,y The box's top-left corner.
+ * @param w,h The box's size.
+ * @param alpha The frame's opacity multiplier.
+ *
+ * @pre @p cheese has a renderer.
+ */
+void cheese_draw_shadow(cheese_t *cheese, const cheese_style_t *style, f32 x,
+                        f32 y, f32 w, f32 h, f32 alpha);
+
+//
+//
+//
+
+/**
  * @brief Fill a rect with a style's background, gradient-aware.
  * @details Draw color precedence: a non-zero @p flat overrides the style's
  * `bg_color`; `0` uses the resolved `bg_color` (which @ref
@@ -77,7 +112,10 @@ void cheese_draw_rect_solid(cheese_t *cheese, cheese_corners_t radius, f32 x,
  * property is set (a pixel radius) and the renderer implements @c
  * effects.backdrop_blur, the backdrop behind the rect is blurred first, so the
  * fill composites over frosted glass. A renderer without that slot ignores it
- * and the fill alone is the fallback.
+ * and the fill alone is the fallback. The style's shadow is drawn through
+ * @ref cheese_draw_shadow: an outer shadow before the fill, or an inset
+ * shadow after the fill clipped to the rounded box when `"shadow/inset"` is
+ * set.
  *
  * @param cheese The cheese context.
  * @param style The resolved style (read for its gradient and state layer).
@@ -508,21 +546,64 @@ cheese_draw_text_box(cheese_t *cheese, const cheese_style_t *style, f32 x,
 //
 
 /**
+ * @brief A point-sampling texture filter with no mip filtering.
+ * @details All-zero configuration: POINT min and mag filters, no mip chain.
+ *
+ * @return The filter.
+ */
+cheese_texture_filter_t cheese_texture_filter_point(void);
+
+//
+//
+//
+
+/**
+ * @brief A bilinear texture filter with no mip filtering.
+ * @details LINEAR min and mag filters, MIP_NONE, no anisotropy. The upload
+ * asks for no mip chain unless the filter uses mips.
+ *
+ * @return The filter.
+ */
+cheese_texture_filter_t cheese_texture_filter_linear(void);
+
+//
+//
+//
+
+/**
+ * @brief A trilinear texture filter.
+ * @details LINEAR min and mag filters, MIP_LINEAR, no anisotropy. The upload
+ * asks for a mip chain.
+ *
+ * @return The filter.
+ */
+cheese_texture_filter_t cheese_texture_filter_trilinear(void);
+
+//
+//
+//
+
+/**
  * @brief Upload RGBA8 pixels to the renderer and return a texture handle.
  * @details The pixels are non-premultiplied, row-major, top-left origin. This
  * is the seam an external decoder (Wuffs/SDL_image/stb/...) plugs into: it
  * produces an RGBA8 buffer, the consumer uploads once, then draws the handle
- * every frame.
+ * every frame. The upload asks for a full mip chain when @c filter selects
+ * mip filtering, then installs @c filter on the renderer when the backend has
+ * a filter seam. A backend without mip support still returns a one-level
+ * texture.
  *
  * @param cheese The cheese context.
  * @param width The texture width in pixels.
  * @param height The texture height in pixels.
  * @param rgba8 The pixel data, `width * height * 4` bytes.
+ * @param filter The sampling configuration to install.
  *
  * @return The texture handle, or an id of 0 on failure.
  */
 cheese_texture_t cheese_texture_upload(cheese_t *cheese, u32 width, u32 height,
-                                       const u8 *rgba8);
+                                       const u8 *rgba8,
+                                       cheese_texture_filter_t filter);
 
 //
 //
@@ -566,16 +647,18 @@ void cheese_update_texture_region(cheese_t *cheese, cheese_texture_t texture,
 //
 
 /**
- * @brief Choose how a texture is sampled when it is drawn scaled.
+ * @brief Replace how a texture is sampled.
  * @details POINT keeps pixel art crisp; LINEAR smooths a scaled photo or
- * bitmap. A backend without this seam keeps its own default (butter and the
- * SDL backends already sample uploaded textures with POINT). Font atlases are
- * requested as LINEAR by the text path, so text stays smooth on backends that
- * support it.
+ * bitmap. Per-backend limits: butter honors all four fields and clamps
+ * anisotropy to the device maximum; raylib honors min, mag, mip filter and
+ * anisotropy up to 16x; SDL2 and SDL3 implement nearest/linear min sampling
+ * and ignore mip and anisotropy. A mip filter only samples a chain the upload
+ * requested; changing to a mip filter after uploading without one leaves
+ * level 0 in use. A backend without this seam keeps its own default.
  *
  * @param cheese The cheese context.
  * @param texture The texture to retune; an id of 0 is a no-op.
- * @param filter The sampling filter.
+ * @param filter The sampling configuration.
  */
 void cheese_texture_set_filter(cheese_t *cheese, cheese_texture_t texture,
                                cheese_texture_filter_t filter);

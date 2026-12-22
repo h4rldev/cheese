@@ -56,6 +56,7 @@
 #define CHEESE_PROP_SHADOW_SPREAD "shadow/spread"
 #define CHEESE_PROP_SHADOW_OFFSET_X "shadow/offset_x"
 #define CHEESE_PROP_SHADOW_OFFSET_Y "shadow/offset_y"
+#define CHEESE_PROP_SHADOW_INSET "shadow/inset"
 #define CHEESE_PROP_CHECKBOX_CHECK "checkbox/check"
 #define CHEESE_PROP_RADIO_DOT "radio/dot"
 #define CHEESE_PROP_DROPDOWN_CHEVRON "dropdown/chevron"

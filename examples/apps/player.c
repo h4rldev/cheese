@@ -191,12 +191,10 @@ static void player_art_sync(cheese_t *cheese, example_player_t *p, u32 track) {
 
   player_make_art(pixels, PLAYER_ART_SIZE, player_songs[track].seed);
   if (p->art.id == 0) {
-    p->art =
-        cheese_texture_upload(cheese, PLAYER_ART_SIZE, PLAYER_ART_SIZE, pixels);
+    p->art = cheese_texture_upload(cheese, PLAYER_ART_SIZE, PLAYER_ART_SIZE,
+                                   pixels, cheese_texture_filter_linear());
     if (p->art.id == 0)
       return;
-
-    cheese_texture_set_filter(cheese, p->art, CHEESE_TEXTURE_FILTER_LINEAR);
   } else
     cheese_update_texture_region(cheese, p->art, 0, 0, PLAYER_ART_SIZE,
                                  PLAYER_ART_SIZE, pixels,
@@ -373,8 +371,17 @@ static void player_styles_update(cheese_t *cheese, example_player_t *p,
       .bg_color = pal->surface,
       .corner_radius = cheese_style_radii_uniform(pal->radius_md),
   };
+
+  cheese_style_set_shadow_color(cheese, &styles->surface, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->surface, 14.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->surface, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->surface, 2.0f, 4.0f);
   styles->dialog = styles->surface;
   styles->dialog.corner_radius = cheese_style_radii_uniform(12.0f);
+  cheese_style_set_shadow_color(cheese, &styles->dialog, 0x66000000);
+  cheese_style_set_shadow_blur(cheese, &styles->dialog, 24.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->dialog, 2.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->dialog, 0.0f, 8.0f);
   styles->header = (cheese_style_t){0};
   styles->small = (cheese_style_t){.font_size = 13};
   styles->value = (cheese_style_t){.font_size = 15};
@@ -401,30 +408,71 @@ static void player_styles_update(cheese_t *cheese, example_player_t *p,
       cheese, &styles->progress,
       cheese_color_lerp(pal->surface_variant, pal->on_surface, 0.14f));
   cheese_progress_set_fill_color(cheese, &styles->progress, pal->primary);
+  cheese_progress_set_fill_gradient(cheese, &styles->progress,
+                                    (cheese_gradient_t){
+                                        .top_left = pal->primary,
+                                        .top_right = pal->primary_container,
+                                        .bottom_right = pal->primary_container,
+                                        .bottom_left = pal->primary,
+                                    });
+  cheese_progress_set_track_opacity(cheese, &styles->progress, 0.8f);
+  cheese_progress_set_fill_opacity(cheese, &styles->progress, 1.0f);
   styles->scrollbar = (cheese_style_t){0};
   cheese_scrollbar_set_thumb_color(cheese, &styles->scrollbar, pal->primary);
   cheese_scrollbar_set_track_color(
       cheese, &styles->scrollbar,
       cheese_color_lerp(pal->surface, pal->outline, 0.35f));
   cheese_scrollbar_set_thickness(cheese, &styles->scrollbar, 6.0f);
+  cheese_scrollbar_set_thumb_opacity(cheese, &styles->scrollbar, 0.85f);
+  cheese_scrollbar_set_track_opacity(cheese, &styles->scrollbar, 0.55f);
+  cheese_scrollbar_set_min_thumb(cheese, &styles->scrollbar, 36.0f);
+  cheese_scrollbar_set_line_step(cheese, &styles->scrollbar, 28.0f);
   styles->queue_current = (cheese_style_t){
       .bg_color =
           cheese_color_lerp(pal->surface, pal->primary_container, 0.55f),
       .corner_radius = cheese_style_radii_uniform(6.0f),
   };
+
   styles->queue_hover = (cheese_style_t){
       .bg_color = cheese_color_lerp(pal->surface, pal->on_surface, 0.06f),
       .corner_radius = cheese_style_radii_uniform(6.0f),
   };
+
   styles->tip = (cheese_style_t){
       .bg_color = pal->surface_variant,
       .text_color = pal->on_surface,
       .corner_radius = cheese_style_radii_uniform(pal->radius_sm),
-      .padding = cheese_style_edges_uniform(pal->space_sm),
   };
+
+  cheese_tooltip_set_gap(cheese, &styles->tip, 8.0f);
+  cheese_tooltip_set_pad(cheese, &styles->tip, 7.0f);
+  cheese_style_set_shadow_color(cheese, &styles->tip, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->tip, 8.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->tip, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->tip, 0.0f, 3.0f);
   styles->scrim = (cheese_style_t){
       .bg_color = cheese_color_rgba(0, 0, 0, 120),
   };
+
+  styles->tabs = (cheese_style_t){0};
+  cheese_tabs_set_indicator_height(cheese, &styles->tabs, 3.0f);
+  cheese_tabs_set_indicator_color(cheese, &styles->tabs, pal->primary);
+  cheese_tabs_set_indicator_radius(cheese, &styles->tabs, 1.5f);
+  cheese_tabs_set_tab_min_width(cheese, &styles->tabs, 56.0f);
+  cheese_tabs_set_background_opacity(cheese, &styles->tabs, 0.88f);
+  cheese_style_class_register(cheese, "player-tabs", styles->tabs);
+
+  styles->queue_list = (cheese_style_t){0};
+  cheese_list_set_wheel_step(cheese, &styles->queue_list, PLAYER_ROW_H * 4.0f);
+  cheese_style_class_register(cheese, "player-queue", styles->queue_list);
+
+  styles->queue_head = (cheese_style_t){0};
+  cheese_table_set_divider_inset(cheese, &styles->queue_head, 5.0f);
+  cheese_table_set_divider_width(cheese, &styles->queue_head, 1.0f);
+  cheese_table_set_divider_hot_width(cheese, &styles->queue_head, 2.0f);
+  cheese_table_set_resize_grab(cheese, &styles->queue_head, 5.0f);
+  cheese_table_set_min_width(cheese, &styles->queue_head, 52.0f);
+  cheese_style_class_register(cheese, "player-queue-head", styles->queue_head);
 
   cheese_style_class_register(cheese, "player-tip", styles->tip);
   cheese_style_class_register(cheese, "player-scrim", styles->scrim);
@@ -1107,20 +1155,22 @@ static void player_draw_queue(cheese_t *cheese, example_player_t *p,
 
   player_queue_sizes(cheese, p, list_w);
 
-  f32 head_h = cheese_table_header_height(cheese, null, cols, 3, p->font);
+  f32 head_h =
+      cheese_table_header_height(cheese, "player-queue-head", cols, 3, p->font);
   p->queue_col_x[0] = 0.0f;
   p->queue_col_x[1] = p->queue_widths[0];
   p->queue_col_x[2] = p->queue_col_x[1] + p->queue_widths[1];
   p->queue_col_x[3] = p->queue_col_x[2] + p->queue_widths[2];
 
-  cheese_table_header(cheese, null, &p->queue_header, x, y, list_w, head_h,
-                      p->queue_col_x, 3, cols, p->queue_widths, p->font);
+  cheese_table_header(cheese, "player-queue-head", &p->queue_header, x, y,
+                      list_w, head_h, p->queue_col_x, 3, cols, p->queue_widths,
+                      p->font);
   f32 rows_h = htils_max(0.0f, h - head_h);
 
-  i32 clicked =
-      cheese_list(cheese, null, (cheese_semantics_t){.name = "Queue"}, x,
-                  y + head_h, list_w, rows_h, cheese_val_state(p->queue_scroll),
-                  p->queue_count, PLAYER_ROW_H, player_queue_row, p);
+  i32 clicked = cheese_list(
+      cheese, "player-queue", (cheese_semantics_t){.name = "Queue"}, x,
+      y + head_h, list_w, rows_h, cheese_val_state(p->queue_scroll),
+      p->queue_count, PLAYER_ROW_H, player_queue_row, p);
   if (clicked >= 0 && (u32)clicked < p->queue_count)
     player_play(p, p->queue[clicked]);
 
@@ -1331,8 +1381,9 @@ void player_draw(cheese_t *cheese, example_player_t *p) {
 
   static const cstr *const tab_labels[] = {"Queue", "Lyrics", "Info"};
   i32 selected = cheese_tab_bar(
-      cheese, null, (cheese_semantics_t){.name = "Player panels"}, right_x,
-      56.0f, right_w, 40.0f, cheese_val_state(p->tab), tab_labels, 3, p->font);
+      cheese, "player-tabs", (cheese_semantics_t){.name = "Player panels"},
+      right_x, 56.0f, right_w, 40.0f, cheese_val_state(p->tab), tab_labels, 3,
+      p->font);
   if (selected != tab)
     cheese_state_set_i32(p->tab, selected);
   tab = selected;

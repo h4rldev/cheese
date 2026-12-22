@@ -145,13 +145,29 @@ static void dashboard_styles_update(cheese_t *cheese, example_dashboard_t *d,
       .padding = cheese_style_edges_uniform(12.0f),
   };
 
+  styles->card_shadow = (cheese_style_t){
+      .corner_radius = cheese_style_radii_uniform(pal->radius_lg),
+  };
+  cheese_style_set_shadow_color(cheese, &styles->card_shadow, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->card_shadow, 12.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->card_shadow, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->card_shadow, 0.0f, 4.0f);
+
   styles->detail_panel = styles->card;
   cheese_style_set_border_color(cheese, &styles->detail_panel, pal->outline);
   cheese_style_set_border_width(cheese, &styles->detail_panel, 1.0f);
+  cheese_style_set_shadow_color(cheese, &styles->detail_panel, 0x66000000);
+  cheese_style_set_shadow_blur(cheese, &styles->detail_panel, 24.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->detail_panel, 2.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->detail_panel, 0.0f, 8.0f);
 
   styles->gauge_card = styles->card;
   cheese_style_set_focus_ring_color(cheese, &styles->gauge_card, pal->primary);
   cheese_style_set_focus_ring_width(cheese, &styles->gauge_card, 2.0f);
+  cheese_style_set_shadow_color(cheese, &styles->gauge_card, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->gauge_card, 12.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->gauge_card, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->gauge_card, 0.0f, 4.0f);
 
   styles->toast = (cheese_style_t){
       .bg_color = pal->surface,
@@ -161,6 +177,16 @@ static void dashboard_styles_update(cheese_t *cheese, example_dashboard_t *d,
 
   cheese_style_set_border_color(cheese, &styles->toast, pal->outline);
   cheese_style_set_border_width(cheese, &styles->toast, 1.0f);
+  cheese_style_set_shadow_color(cheese, &styles->toast, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->toast, 12.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->toast, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->toast, 0.0f, 4.0f);
+  cheese_toast_set_margin(cheese, &styles->toast, 16.0f);
+  cheese_toast_set_gap(cheese, &styles->toast, 10.0f);
+  cheese_toast_set_pad_x(cheese, &styles->toast, 14.0f);
+  cheese_toast_set_height(cheese, &styles->toast, 40.0f);
+  cheese_toast_set_min_width(cheese, &styles->toast, 180.0f);
+  cheese_toast_set_fade(cheese, &styles->toast, 0.25f);
   styles->scrim = (cheese_style_t){.bg_color = 0x99000000};
   styles->swatch = (cheese_style_t){
       .bg_color = pal->surface_variant,
@@ -189,12 +215,75 @@ static void dashboard_styles_update(cheese_t *cheese, example_dashboard_t *d,
       .text_color = pal->on_surface,
   };
 
-  cheese_style_class_register(cheese, "dash-page", styles->page);
-  cheese_style_class_register(cheese, "dash-card", styles->card);
-  cheese_style_class_register(cheese, "dash-tight", styles->tight);
+  styles->dropdown = (cheese_style_t){0};
+  cheese_dropdown_set_panel_pad(cheese, &styles->dropdown, 6.0f);
+  cheese_dropdown_set_row_pad(cheese, &styles->dropdown, 6.0f);
+  cheese_dropdown_set_panel_max_height(cheese, &styles->dropdown, 180.0f);
+
+  cheese_style_class_register(cheese, "dash-dropdown", styles->dropdown);
   cheese_style_class_register(cheese, "dash-gauge", styles->gauge_card);
   cheese_style_class_register(cheese, "dash-scrim", styles->scrim);
   cheese_style_class_register(cheese, "dash-toast", styles->toast);
+}
+
+//
+//
+//
+
+/**
+ * @brief Begin a dashboard card panel with its own visual style.
+ * @details Draws the panel background and border outside any child style
+ * scope, then clips and lays out the padded content. Keeping these visual
+ * fields out of a container class prevents them from overriding child role
+ * defaults such as a dropdown trigger's fill.
+ *
+ * @param cheese The frame's cheese context.
+ * @param style The resolved panel style.
+ * @param semantics The panel's semantics descriptor.
+ * @param x,y,w,h The panel rect.
+ * @param layout The child layout template, or null for the default.
+ */
+static void dash_begin_panel(cheese_t *cheese, const cheese_style_t *style,
+                             cheese_semantics_t semantics, f32 x, f32 y, f32 w,
+                             f32 h, const cheese_layout_t *layout) {
+  f32 pad_left = cheese_style_get_pad_left(style);
+  f32 pad_bottom = cheese_style_get_pad_bottom(style);
+  f32 pad_top = cheese_style_get_pad_top(style);
+  f32 pad_right = cheese_style_get_pad_right(style);
+  f32 alpha = cheese_style_get_opacity(cheese, style);
+  f32 rw = w < 0.0f ? 0.0f : w;
+  f32 rh = h < 0.0f ? 0.0f : h;
+
+  cheese_semantics_begin_node(
+      cheese, semantics, CHEESE_ROLE_CONTAINER, null,
+      cheese_rect_from_f32(cheese_rect_f(x, y, rw, rh)));
+  cheese_draw_bg(cheese, style, x, y, rw, rh, style->bg_color, 0, alpha);
+  cheese_draw_border(cheese, style, x, y, rw, rh);
+
+  f32 clip_x = x + pad_left - 1.0f;
+  f32 clip_y = y + pad_top - 1.0f;
+  cheese_push_clip(cheese, clip_x, clip_y, rw - pad_left - pad_right + 2.0f,
+                   rh - pad_top - pad_bottom + 2.0f);
+
+  cheese_push_layout(cheese,
+                     cheese_layout_box(layout, x + pad_left, y + pad_top,
+                                       rw - pad_left - pad_right,
+                                       rh - pad_top - pad_bottom));
+}
+
+//
+//
+//
+
+/**
+ * @brief Close the panel opened by @ref dash_begin_panel.
+ *
+ * @param cheese The frame's cheese context.
+ */
+static void dash_end_panel(cheese_t *cheese) {
+  cheese_pop_layout(cheese);
+  cheese_pop_clip(cheese);
+  cheese_semantics_end_node(cheese);
 }
 
 //
@@ -497,9 +586,9 @@ static void dash_stat_card(cheese_t *cheese, example_dashboard_t *d,
                            const cstr *value, f32 load, f32 x, f32 y, f32 w,
                            f32 h) {
   cheese_layout_t inner = cheese_layout_column_fill(3.0f);
-  cheese_begin_container(cheese, "dash-tight",
-                         (cheese_semantics_t){.name = label}, x, y, w, h,
-                         &inner);
+  cheese_draw_shadow(cheese, &d->styles.card_shadow, x, y, w, h, 1.0f);
+  dash_begin_panel(cheese, &d->styles.tight,
+                   (cheese_semantics_t){.name = label}, x, y, w, h, &inner);
 
   dash_line(cheese, &d->styles.small, d->font, label, pal->on_surface_variant);
   dash_line(cheese, &d->styles.size26, d->font, value, pal->on_surface);
@@ -508,7 +597,7 @@ static void dash_stat_card(cheese_t *cheese, example_dashboard_t *d,
     cheese_progress_bar_auto(cheese, null, (cheese_semantics_t){.name = label},
                              cheese_val_f32(load));
 
-  cheese_end_container(cheese);
+  dash_end_panel(cheese);
 }
 
 //
@@ -557,9 +646,10 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
                          const cheese_theme_t *pal, f32 x, f32 y, f32 w, f32 h,
                          i32 accent, const dash_range_data_t *rd) {
   cheese_layout_t inner = cheese_layout_column_fill(8.0f);
-  cheese_begin_container(cheese, "dash-card",
-                         (cheese_semantics_t){.name = "Settings"}, x, y, w, h,
-                         &inner);
+  cheese_draw_shadow(cheese, &d->styles.card_shadow, x, y, w, h, 1.0f);
+  dash_begin_panel(cheese, &d->styles.card,
+                   (cheese_semantics_t){.name = "Settings"}, x, y, w, h,
+                   &inner);
   dash_line(cheese, &d->styles.small, d->font, "UPTIME",
             pal->on_surface_variant);
 
@@ -612,8 +702,8 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   f32 dx, dy;
   cheese_layout_place(cheese, &dw, &dh, &dx, &dy);
   i32 picked = cheese_dropdown(
-      cheese, null, (cheese_semantics_t){.name = "Accent"}, dx, dy, dw, dh,
-      cheese_val_state(d->accent), dash_accent_names, DASHBOARD_ACCENTS,
+      cheese, "dash-dropdown", (cheese_semantics_t){.name = "Accent"}, dx, dy,
+      dw, dh, cheese_val_state(d->accent), dash_accent_names, DASHBOARD_ACCENTS,
       &d->accent_popup, d->font);
   if (picked >= 0)
     cheese_state_set_i32(d->accent, picked);
@@ -651,7 +741,7 @@ static void dash_sidebar(cheese_t *cheese, example_dashboard_t *d,
   dash_line(cheese, &d->styles.small, d->font, "v2.4.0 - local cluster",
             pal->on_surface_variant);
 
-  cheese_end_container(cheese);
+  dash_end_panel(cheese);
 }
 
 //
@@ -671,9 +761,10 @@ static void dash_services(cheese_t *cheese, example_dashboard_t *d,
                           const cheese_theme_t *pal, f32 x, f32 y, f32 w, f32 h,
                           const dash_range_data_t *rd) {
   cheese_layout_t inner = cheese_layout_column_fill(3.0f);
-  cheese_begin_container(cheese, "dash-tight",
-                         (cheese_semantics_t){.name = "Services"}, x, y, w, h,
-                         &inner);
+  cheese_draw_shadow(cheese, &d->styles.card_shadow, x, y, w, h, 1.0f);
+  dash_begin_panel(cheese, &d->styles.tight,
+                   (cheese_semantics_t){.name = "Services"}, x, y, w, h,
+                   &inner);
   dash_line(cheese, &d->styles.small, d->font, "SERVICES",
             pal->on_surface_variant);
 
@@ -710,7 +801,7 @@ static void dash_services(cheese_t *cheese, example_dashboard_t *d,
               pal->on_surface_variant, CHEESE_ALIGN_END);
   }
 
-  cheese_end_container(cheese);
+  dash_end_panel(cheese);
 }
 
 //
@@ -731,9 +822,10 @@ static void dash_activity(cheese_t *cheese, example_dashboard_t *d,
                           const cheese_theme_t *pal, f32 x, f32 y, f32 w, f32 h,
                           const dash_range_data_t *rd, i32 range) {
   cheese_layout_t inner = cheese_layout_column_fill(4.0f);
-  cheese_begin_container(cheese, "dash-tight",
-                         (cheese_semantics_t){.name = "Live traffic"}, x, y, w,
-                         h, &inner);
+  cheese_draw_shadow(cheese, &d->styles.card_shadow, x, y, w, h, 1.0f);
+  dash_begin_panel(cheese, &d->styles.tight,
+                   (cheese_semantics_t){.name = "Live traffic"}, x, y, w, h,
+                   &inner);
   dash_line(cheese, &d->styles.small, d->font,
             range == 0 ? "LIVE REQUESTS / SEC" : "REQUESTS / SEC",
             pal->on_surface_variant);
@@ -752,7 +844,7 @@ static void dash_activity(cheese_t *cheese, example_dashboard_t *d,
 
   dash_line(cheese, &d->styles.small, d->font, rd->caption,
             pal->on_surface_variant);
-  cheese_end_container(cheese);
+  dash_end_panel(cheese);
 }
 
 //
@@ -896,10 +988,11 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   dashboard_styles_update(cheese, s, pal);
 
   cheese_layout_t *root = cheese_current_layout(cheese);
-  cheese_begin_container_auto(
-      cheese, "dash-page", (cheese_semantics_t){.name = "Dashboard"},
-      cheese_size_resolve(cheese_pct(1.0f), root->width, 0.0f),
-      cheese_size_resolve(cheese_pct(1.0f), root->height, 0.0f));
+  f32 win_w = cheese_window_width(cheese);
+  f32 win_h = cheese_window_height(cheese);
+  dash_begin_panel(cheese, &s->styles.page,
+                   (cheese_semantics_t){.name = "Dashboard"}, 0.0f, 0.0f, win_w,
+                   win_h, null);
   cheese_layout_set_horizontal(cheese_current_layout(cheese), false);
   cheese_layout_set_spacing(cheese_current_layout(cheese), DASH_GAP);
 
@@ -1037,7 +1130,7 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   cheese_pop_layout(cheese);
   cheese_advance_cursor(cheese, 0.0f, body_h);
 
-  cheese_end_container(cheese);
+  dash_end_panel(cheese);
 
   if (debug)
     cheese_debug_overlay(cheese, s->font);

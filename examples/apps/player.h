@@ -41,6 +41,9 @@ typedef struct {
   cheese_style_t queue_hover;   /**< Hovered queue row fill. */
   cheese_style_t tip;           /**< Tooltip surface class. */
   cheese_style_t scrim;         /**< Detail modal scrim class. */
+  cheese_style_t tabs;          /**< Tab bar class. */
+  cheese_style_t queue_list;    /**< Queue list class. */
+  cheese_style_t queue_head;    /**< Queue header divider class. */
 } example_player_styles_t;
 
 //

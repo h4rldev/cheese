@@ -125,6 +125,20 @@ static void clicker_styles_update(cheese_t *cheese, example_clicker_t *c,
   c->styles.small = (cheese_style_t){.font_size = 14};
   c->styles.muted = (cheese_style_t){.bg_color = pal->surface_variant,
                                      .text_color = pal->on_surface_variant};
+  cheese_style_set_bg_gradient(
+      cheese, &c->styles.muted,
+      (cheese_gradient_t){
+          .top_left = pal->surface_variant,
+          .top_right =
+              cheese_color_lerp(pal->surface_variant, pal->outline, 0.25f),
+          .bottom_right =
+              cheese_color_lerp(pal->surface_variant, pal->outline, 0.25f),
+          .bottom_left = pal->surface_variant,
+      });
+  cheese_style_set_shadow_color(cheese, &c->styles.muted, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &c->styles.muted, 8.0f);
+  cheese_style_set_shadow_spread(cheese, &c->styles.muted, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &c->styles.muted, 0.0f, 3.0f);
   cheese_style_class_register(cheese, CLICKER_CLASS_MUTED, c->styles.muted);
 }
 
@@ -202,7 +216,9 @@ static b32 clicker_click_button(cheese_t *cheese, example_clicker_t *c, f32 x,
       cheese_widget_style(cheese, &scope, CHEESE_ROLE_BUTTON, null, 0, &style);
   cheese_style_set_paint(cheese, &style,
                          cheese_paint_custom(clicker_click_paint, c));
-
+  cheese_style_set_shadow_color(cheese, &style, 0x66000000);
+  cheese_style_set_shadow_blur(cheese, &style, 14.0f);
+  cheese_style_set_shadow_offset(cheese, &style, 0.0f, 5.0f);
   cheese_widget_cursor(cheese, &scope, &style, CHEESE_CURSOR_POINTER);
 
   cheese_widget_draw_bg(cheese, &scope, &style, style.bg_color, state);

@@ -116,7 +116,8 @@ void cheese_table_cell(cheese_t *cheese, const cheese_style_t *style,
  * draw its own widget in that rect. A column with @ref
  * cheese_table_col_t::content calls that hook with its padded inner cell rect
  * instead of drawing the default label. Every column's label is clipped to that
- * column and aligned by the resolved `"text/align"` property. Columns are the
+ * column and aligned by its @ref cheese_table_col_t::align_x override when
+ * present, otherwise by the resolved `"text/align"` property. Columns are the
  * same x offsets the caller uses for its cells, so the header cannot drift
  * from the rows.
  *

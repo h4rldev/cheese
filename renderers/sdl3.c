@@ -971,8 +971,26 @@ static void sdl3_pop_clip(void *userdata) {
 //
 //
 
+static void sdl3_set_texture_filter(void *userdata, u32 texture_id,
+                                    cheese_texture_filter_t filter) {
+  sdl3_renderer_t *renderer = (sdl3_renderer_t *)userdata;
+  for (u32 i = 0; i < renderer->texture_count; i++) {
+    if ((u32)renderer->textures[i].id != texture_id)
+      continue;
+    b32 linear = filter.min_filter == CHEESE_TEXTURE_FILTER_LINEAR ||
+                 filter.mag_filter == CHEESE_TEXTURE_FILTER_LINEAR;
+    SDL_SetTextureScaleMode(renderer->textures[i].texture,
+                            linear ? SDL_SCALEMODE_LINEAR
+                                   : SDL_SCALEMODE_NEAREST);
+    return;
+  }
+}
+
 static i32 sdl3_create_texture(void *userdata, u32 width, u32 height,
-                               cheese_texture_format_t format, const u8 *data) {
+                               cheese_texture_format_t format, const u8 *data,
+                               b32 mipmaps) {
+  (void)mipmaps;
+
   sdl3_renderer_t *renderer = (sdl3_renderer_t *)userdata;
   if (format != CHEESE_TEXTURE_RGBA8) {
     cheese_log_error("sdl3: only RGBA8 textures are supported");
@@ -1119,6 +1137,7 @@ cheese_renderer_t cheese_create_sdl3_renderer(SDL_Renderer *renderer,
   result.push_clip_rounded = sdl3_push_clip_rounded;
   result.pop_clip = sdl3_pop_clip;
   result.create_texture = sdl3_create_texture;
+  result.set_texture_filter = sdl3_set_texture_filter;
   result.delete_texture = sdl3_delete_texture;
   result.update_texture_region = sdl3_update_texture_region;
 

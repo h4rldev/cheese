@@ -119,12 +119,14 @@ static b32 custom_paint(cheese_t *cheese, const cheese_paint_ctx_t *ctx,
 //
 
 static i32 stub_create_texture(void *userdata, u32 width, u32 height,
-                               cheese_texture_format_t format, const u8 *data) {
+                               cheese_texture_format_t format, const u8 *data,
+                               b32 mipmaps) {
   (void)userdata;
   (void)width;
   (void)height;
   (void)format;
   (void)data;
+  (void)mipmaps;
   return 1;
 }
 

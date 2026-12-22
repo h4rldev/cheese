@@ -33,6 +33,8 @@ typedef struct {
   cheese_style_t page;         /**< Page surface and padding. */
   cheese_style_t card;         /**< Standard card surface. */
   cheese_style_t tight;        /**< Tight-padding card surface. */
+  cheese_style_t card_shadow;  /**< Outer shadow shared by card surfaces. */
+  cheese_style_t dropdown;     /**< Accent dropdown class. */
   cheese_style_t detail_panel; /**< Bordered detail modal surface. */
   cheese_style_t gauge_card;   /**< Focusable gauge card class. */
   cheese_style_t toast;        /**< Toast surface class. */

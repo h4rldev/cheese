@@ -260,7 +260,7 @@ static void files_row(cheese_t *cheese, cheese_list_row_t *row,
     cstr *key = arena_alloc(cheese->frame_arena, cstr, 32);
     snprintf(key, 32, "file-rename-%d", file_index);
     cheese_push_style(cheese, f->styles.file_name);
-    cheese_text_input(cheese, null,
+    cheese_text_input(cheese, FILES_CLASS_FIELD,
                       (cheese_semantics_t){.key = key, .name = "file name"},
                       x + 8.0f, y + 3.0f, size_x - x - 16.0f, h - 6.0f,
                       cheese_val_state(file->name), &f->rename_state,
@@ -380,6 +380,9 @@ static void files_styles_update(cheese_t *cheese, example_files_t *f,
 
   styles->page = (cheese_style_t){.bg_color = pal->background};
   styles->side = (cheese_style_t){.bg_color = pal->surface};
+  cheese_style_set_shadow_color(cheese, &styles->side, 0x40000000);
+  cheese_style_set_shadow_blur(cheese, &styles->side, 12.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->side, 2.0f, 0.0f);
   styles->heading = (cheese_style_t){.font_size = 20};
   styles->crumb = (cheese_style_t){.font_size = 18};
   styles->caption = (cheese_style_t){.font_size = 12};
@@ -389,13 +392,58 @@ static void files_styles_update(cheese_t *cheese, example_files_t *f,
   styles->file_name = (cheese_style_t){.font_size = 15};
   styles->folder_name = (cheese_style_t){.font_size = 16};
   styles->empty = (cheese_style_t){.font_size = 15};
-  styles->row_selected =
-      (cheese_style_t){.bg_color = cheese_color_lerp(
-                           pal->surface, pal->primary_container, 0.55f),
-                       .corner_radius = cheese_style_radii_uniform(4.0f)};
+  styles->row_selected = (cheese_style_t){
+      .bg_color =
+          cheese_color_lerp(pal->surface, pal->primary_container, 0.55f),
+      .corner_radius = cheese_style_radii_uniform(4.0f),
+  };
+
   styles->row_hover = (cheese_style_t){
       .bg_color = cheese_color_lerp(pal->surface, pal->on_surface, 0.06f),
-      .corner_radius = cheese_style_radii_uniform(4.0f)};
+      .corner_radius = cheese_style_radii_uniform(4.0f),
+  };
+
+  styles->field = (cheese_style_t){
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(6.0f),
+  };
+
+  cheese_style_set_border_color(cheese, &styles->field, pal->outline);
+  cheese_style_set_border_width(cheese, &styles->field, 1.0f);
+  cheese_style_set_shadow_color(cheese, &styles->field, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->field, 5.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->field, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->field, 0.0f, 2.0f);
+  cheese_text_set_caret_color(cheese, &styles->field, pal->primary);
+  cheese_text_set_caret_width(cheese, &styles->field, 1.5f);
+  cheese_text_set_placeholder_color(cheese, &styles->field,
+                                    pal->on_surface_variant);
+  cheese_style_class_register(cheese, FILES_CLASS_FIELD, styles->field);
+
+  styles->bar = (cheese_style_t){0};
+  cheese_scrollbar_set_thumb_color(cheese, &styles->bar, pal->primary);
+  cheese_scrollbar_set_track_color(cheese, &styles->bar, pal->surface_variant);
+  cheese_scrollbar_set_thumb_opacity(cheese, &styles->bar, 0.85f);
+  cheese_scrollbar_set_track_opacity(cheese, &styles->bar, 0.5f);
+  cheese_scrollbar_set_min_thumb(cheese, &styles->bar, 32.0f);
+  cheese_scrollbar_set_line_step(cheese, &styles->bar, FILES_LIST_ROW);
+  cheese_style_class_register(cheese, FILES_CLASS_BAR, styles->bar);
+
+  styles->list = (cheese_style_t){0};
+  cheese_list_set_wheel_step(cheese, &styles->list, FILES_LIST_ROW * 3.0f);
+  cheese_style_class_register(cheese, FILES_CLASS_LIST, styles->list);
+
+  styles->menu = (cheese_style_t){
+      .bg_color = pal->surface,
+      .corner_radius = cheese_style_radii_uniform(8.0f),
+  };
+
+  cheese_style_set_border_color(cheese, &styles->menu, pal->outline);
+  cheese_style_set_border_width(cheese, &styles->menu, 1.0f);
+  cheese_context_menu_set_pad(cheese, &styles->menu, 6.0f);
+  cheese_context_menu_set_row_pad(cheese, &styles->menu, 6.0f);
+  cheese_context_menu_set_min_width(cheese, &styles->menu, 148.0f);
+  cheese_style_class_register(cheese, FILES_CLASS_MENU, styles->menu);
 }
 
 //
@@ -483,9 +531,9 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   f32 y = pad + heading_h + caption_h + 12.0f;
   f32 side_w = sidebar - pad * 2.0f;
   i32 clicked = cheese_list_variable(
-      cheese, null, (cheese_semantics_t){.name = "folders"}, pad, y, side_w,
-      win_h - y - pad, cheese_val_state(f->folder_scroll), FILES_FOLDERS + 1,
-      f->folder_offsets, files_folder_row, f);
+      cheese, FILES_CLASS_LIST, (cheese_semantics_t){.name = "folders"}, pad, y,
+      side_w, win_h - y - pad, cheese_val_state(f->folder_scroll),
+      FILES_FOLDERS + 1, f->folder_offsets, files_folder_row, f);
   if (clicked > 0) {
     cheese_state_set_i32(f->folder, clicked - 1);
     cheese_edit_end(cheese);
@@ -514,7 +562,7 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
   cheese_pop_clip(cheese);
 
   cheese_text_input(
-      cheese, null,
+      cheese, FILES_CLASS_FIELD,
       (cheese_semantics_t){.key = "files-filter", .name = "filter"},
       ex + ew - filter_w, 18.0f, filter_w, 34.0f, cheese_val_state(f->filter),
       &f->filter_state, cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, f->font);
@@ -628,10 +676,10 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
         cheese_state_set_i32(f->selected, f->vis[row]);
     }
 
-    clicked =
-        cheese_list(cheese, null, (cheese_semantics_t){.name = "files"}, ex,
-                    list_y, table_w, list_h, cheese_val_state(f->list_scroll),
-                    f->vis_count, FILES_LIST_ROW, files_row, f);
+    clicked = cheese_list(cheese, FILES_CLASS_LIST,
+                          (cheese_semantics_t){.name = "files"}, ex, list_y,
+                          table_w, list_h, cheese_val_state(f->list_scroll),
+                          f->vis_count, FILES_LIST_ROW, files_row, f);
     if (clicked >= 0) {
       cheese_state_set_i32(f->selected, f->vis[clicked]);
       if (f->vis[clicked] != f->renaming)
@@ -639,15 +687,15 @@ void files_draw(cheese_t *cheese, example_files_t *f) {
     }
 
     if ((f32)f->vis_count * FILES_LIST_ROW > list_h + 0.5f)
-      cheese_scrollbar(cheese, null, (cheese_semantics_t){.name = "file bar"},
-                       ex + table_w + 4.0f, list_y + 2.0f, 8.0f, list_h - 4.0f,
-                       cheese_val_state(f->list_scroll), list_h,
-                       (f32)f->vis_count * FILES_LIST_ROW,
-                       CHEESE_SCROLLBAR_VERTICAL);
+      cheese_scrollbar(
+          cheese, FILES_CLASS_BAR, (cheese_semantics_t){.name = "file bar"},
+          ex + table_w + 4.0f, list_y + 2.0f, 8.0f, list_h - 4.0f,
+          cheese_val_state(f->list_scroll), list_h,
+          (f32)f->vis_count * FILES_LIST_ROW, CHEESE_SCROLLBAR_VERTICAL);
   }
 
   i32 picked = cheese_context_menu(
-      cheese, null, &f->menu,
+      cheese, FILES_CLASS_MENU, &f->menu,
       cheese_rect_from_f32(cheese_rect_f(ex, list_y, table_w, list_h)),
       files_menu_items, 3, f->font);
   i32 row = picked >= 0

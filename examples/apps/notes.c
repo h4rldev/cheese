@@ -164,6 +164,9 @@ static void notes_styles_update(cheese_t *cheese, example_notes_t *n,
 
   styles->page = (cheese_style_t){.bg_color = pal->background};
   styles->side = (cheese_style_t){.bg_color = pal->surface};
+  cheese_style_set_shadow_color(cheese, &styles->side, 0x40000000);
+  cheese_style_set_shadow_blur(cheese, &styles->side, 12.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->side, 2.0f, 0.0f);
   styles->row_text = (cheese_style_t){.font_size = 16.0f};
 
   styles->heading = (cheese_style_t){.font_size = 20.0f};
@@ -187,10 +190,22 @@ static void notes_styles_update(cheese_t *cheese, example_notes_t *n,
 
   styles->quiet = (cheese_style_t){.bg_color = pal->background};
   cheese_style_set_border_width(cheese, &styles->quiet, 0.0f);
+  cheese_style_set_shadow_color(cheese, &styles->quiet, 0x55000000);
+  cheese_style_set_shadow_blur(cheese, &styles->quiet, 6.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->quiet, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->quiet, 0.0f, 2.0f);
+  cheese_style_set_shadow_inset(cheese, &styles->quiet, true);
   cheese_text_set_caret_color(cheese, &styles->quiet, pal->primary);
   cheese_text_set_caret_width(cheese, &styles->quiet, 2.0f);
   cheese_text_set_caret_style(cheese, &styles->quiet, CHEESE_TEXT_CARET_BAR);
   cheese_text_set_caret_blink(cheese, &styles->quiet, 0.75f);
+  cheese_text_set_caret_inset(cheese, &styles->quiet, 2.0f);
+  cheese_text_set_caret_min_height(cheese, &styles->quiet, 10.0f);
+  cheese_text_set_scroll_step(cheese, &styles->quiet,
+                              notes_size_px[size] * 2.5f);
+  cheese_text_set_undo_coalesce(cheese, &styles->quiet, 0.35f);
+  cheese_text_set_placeholder_color(cheese, &styles->quiet,
+                                    pal->on_surface_variant);
   cheese_text_set_selection_color(
       cheese, &styles->quiet,
       cheese_color_lerp(pal->background, pal->primary, 0.35f));
@@ -198,7 +213,38 @@ static void notes_styles_update(cheese_t *cheese, example_notes_t *n,
 
   styles->bar = (cheese_style_t){
       .corner_radius = cheese_style_radii_uniform(notes_bar_w * 0.5f)};
+  cheese_scrollbar_set_thumb_color(cheese, &styles->bar, pal->primary);
+  cheese_scrollbar_set_track_color(cheese, &styles->bar, pal->surface_variant);
+  cheese_scrollbar_set_thumb_opacity(cheese, &styles->bar, 0.85f);
+  cheese_scrollbar_set_track_opacity(cheese, &styles->bar, 0.5f);
+  cheese_scrollbar_set_min_thumb(cheese, &styles->bar, 28.0f);
+  cheese_scrollbar_set_line_step(cheese, &styles->bar, 28.0f);
   cheese_style_class_register(cheese, NOTES_CLASS_BAR, styles->bar);
+
+  styles->list = (cheese_style_t){0};
+  cheese_list_set_wheel_step(cheese, &styles->list, NOTES_LIST_ROW * 3.0f);
+  cheese_style_class_register(cheese, NOTES_CLASS_LIST, styles->list);
+
+  styles->dropdown = (cheese_style_t){0};
+  cheese_dropdown_set_panel_pad(cheese, &styles->dropdown, 6.0f);
+  cheese_dropdown_set_row_pad(cheese, &styles->dropdown, 5.0f);
+  cheese_dropdown_set_panel_max_height(cheese, &styles->dropdown, 160.0f);
+  cheese_style_class_register(cheese, NOTES_CLASS_DROPDOWN, styles->dropdown);
+
+  styles->tip = (cheese_style_t){
+      .bg_color = pal->surface_variant,
+      .text_color = pal->on_surface,
+      .corner_radius = cheese_style_radii_uniform(pal->radius_sm),
+  };
+  cheese_tooltip_set_delay(cheese, &styles->tip, 0.25f);
+  cheese_tooltip_set_gap(cheese, &styles->tip, 10.0f);
+  cheese_tooltip_set_pad(cheese, &styles->tip, 7.0f);
+  cheese_tooltip_set_margin(cheese, &styles->tip, 8.0f);
+  cheese_style_set_shadow_color(cheese, &styles->tip, 0x66000000);
+  cheese_style_set_shadow_blur(cheese, &styles->tip, 8.0f);
+  cheese_style_set_shadow_spread(cheese, &styles->tip, 1.0f);
+  cheese_style_set_shadow_offset(cheese, &styles->tip, 0.0f, 3.0f);
+  cheese_style_class_register(cheese, NOTES_CLASS_TIP, styles->tip);
 
   styles->small = (cheese_style_t){.font_size = 14.0f};
 }
@@ -285,10 +331,10 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
   f32 new_y = win_h - pad - 34.0f;
   f32 list_h = new_y - 10.0f - y;
   if (list_h > 0.0f) {
-    i32 clicked =
-        cheese_list(cheese, null, (cheese_semantics_t){.name = "notes"}, pad, y,
-                    side_w, list_h, cheese_val_state(n->list_scroll), n->count,
-                    NOTES_LIST_ROW, notes_row, n);
+    i32 clicked = cheese_list(cheese, NOTES_CLASS_LIST,
+                              (cheese_semantics_t){.name = "notes"}, pad, y,
+                              side_w, list_h, cheese_val_state(n->list_scroll),
+                              n->count, NOTES_LIST_ROW, notes_row, n);
     if (clicked >= 0) {
       cheese_state_set_i32(n->selected, clicked);
       cheese_edit_end(cheese);
@@ -315,8 +361,8 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
     sel = (i32)n->count - 1;
   }
 
-  cheese_tooltip(cheese, null, &n->new_tooltip, new_rect, "New note (Ctrl+N)",
-                 n->font);
+  cheese_tooltip(cheese, NOTES_CLASS_TIP, &n->new_tooltip, new_rect,
+                 "New note (Ctrl+N)", n->font);
 
   cheese_splitter(cheese, null, &n->splitter,
                   (cheese_semantics_t){.name = "sidebar divider"},
@@ -335,10 +381,10 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
     if (size < 0 || size > 2)
       size = 1;
 
-    i32 picked =
-        cheese_dropdown(cheese, null, (cheese_semantics_t){.name = "font size"},
-                        ex, 20.0f, 132.0f, 34.0f, cheese_val_state(n->size),
-                        notes_size_names, 3, &n->size_state, n->font);
+    i32 picked = cheese_dropdown(
+        cheese, NOTES_CLASS_DROPDOWN, (cheese_semantics_t){.name = "font size"},
+        ex, 20.0f, 132.0f, 34.0f, cheese_val_state(n->size), notes_size_names,
+        3, &n->size_state, n->font);
     if (picked != size) {
       cheese_state_set_i32(n->size, picked);
       size = picked;
@@ -410,7 +456,7 @@ void notes_draw(cheese_t *cheese, example_notes_t *n) {
       cheese_state_set_str(note->body, "");
     }
 
-    cheese_tooltip(cheese, null, &n->clear_tooltip, clear_rect,
+    cheese_tooltip(cheese, NOTES_CLASS_TIP, &n->clear_tooltip, clear_rect,
                    "Clear the note (Ctrl+Shift+X)", n->font);
 
     u32 words = 0, chars = 0;

@@ -16,6 +16,7 @@
 #include <cheese/log.h>
 #include <cheese/types.h>
 
+#include <cheese/render/draw.h>
 #include <cheese/render/font.h>
 
 #include <renderers/butter.h>
@@ -389,25 +390,29 @@ static void butter_draw_rect_stroke(void *userdata, f32 x, f32 y, f32 w, f32 h,
 /**
  * @brief Draw a soft shadow as one quad through the shadow shader.
  *
- * @details The quad covers the shadowed box expanded by the blur and spread,
- * and the fragment stage evaluates the inner box's rounded-rect distance to
- * fade the alpha over the blur width with a Gaussian profile, after growing the
- * box by the spread. The transform is applied to the box and folded into the
- * radius/blur scale, matching the rect path.
+ * @details For an outer shadow the quad covers the surface box expanded by
+ * the blur and spread, and the fragment stage evaluates the box's rounded-rect
+ * distance to fade the alpha over the blur width with a Gaussian profile,
+ * discarding the interior. For an inset shadow the quad covers the surface box
+ * itself and the shader's rect is the eroded, offset hole whose interior fades
+ * to clear toward the centre; the core's rounded clip trims the outside. The
+ * transform is applied to the SDF box and folded into the radius/blur scale,
+ * matching the rect path.
  *
  * @param userdata The butter adapter.
- * @param x,y The shadowed rect's top-left corner in device pixels.
- * @param w,h The shadowed rect's size in device pixels.
- * @param radius The inner box's corner radii.
+ * @param x,y The box's top-left corner in device pixels.
+ * @param w,h The box's size in device pixels.
+ * @param radius The box's corner radii.
  * @param color The shadow color, already alpha-scaled by the frame.
  * @param blur The falloff width in device pixels.
- * @param spread The distance the box grows before the falloff, device pixels.
+ * @param spread The outer box growth or inset hole erosion, device pixels.
  * @param offset_x,offset_y The shadow's offset from the box.
+ * @param mode Outer or inset.
  */
 static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
                                cheese_corners_t radius, cheese_color_t color,
-                               f32 blur, f32 spread, f32 offset_x,
-                               f32 offset_y) {
+                               f32 blur, f32 spread, f32 offset_x, f32 offset_y,
+                               cheese_shadow_mode_t mode) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
   butter_t *butter = renderer->butter;
 
@@ -419,34 +424,60 @@ static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
   // from overwriting its push data.
   butter_renderer_submit(renderer);
 
-  f32 ix = x + offset_x;
-  f32 iy = y + offset_y;
-  f32 tx, ty, tw, th;
-
-  // The SDF box is the surface's own rect, so the discard removes the shadow
-  // under the surface; the offset shifts the quad instead, which reads as an
-  // offset shadow without a dead band between the surface and its shadow.
-  butter_rect_transform(renderer, x, y, w, h, &tx, &ty, &tw, &th);
-
   const f32 *m = renderer->active_push.transform.m;
   f32 sx = sqrtf(m[0] * m[0] + m[1] * m[1]);
   f32 sy = sqrtf(m[2] * m[2] + m[3] * m[3]);
   f32 scale = sx < sy ? sx : sy;
 
   butter_shadow_push_t shadow = {0};
-  shadow.rect[0] = tx;
-  shadow.rect[1] = ty;
-  shadow.rect[2] = tw;
-  shadow.rect[3] = th;
-  shadow.radii[0] = htils_max(radius.top_left, 0.0f) * scale;
-  shadow.radii[1] = htils_max(radius.top_right, 0.0f) * scale;
-  shadow.radii[2] = htils_max(radius.bottom_left, 0.0f) * scale;
-  shadow.radii[3] = htils_max(radius.bottom_right, 0.0f) * scale;
-  shadow.blur = blur * scale;
-  shadow.spread = spread * scale;
+  f32 qx, qy, qw, qh;
+
+  if (mode == CHEESE_SHADOW_INSET) {
+    f32 hw = w - spread * 2.0f;
+    f32 hh = h - spread * 2.0f;
+    if (hw > 0.0f && hh > 0.0f) {
+      f32 hx = x + spread + offset_x;
+      f32 hy = y + spread + offset_y;
+      butter_rect_transform(renderer, hx, hy, hw, hh, &shadow.rect[0],
+                            &shadow.rect[1], &shadow.rect[2], &shadow.rect[3]);
+      shadow.radii[0] = htils_max(radius.top_left - spread, 0.0f) * scale;
+      shadow.radii[1] = htils_max(radius.top_right - spread, 0.0f) * scale;
+      shadow.radii[2] = htils_max(radius.bottom_left - spread, 0.0f) * scale;
+      shadow.radii[3] = htils_max(radius.bottom_right - spread, 0.0f) * scale;
+      shadow.mode = 1.0f;
+    } else {
+      // The spread consumed the whole box, so it is shadow edge to edge.
+      butter_rect_transform(renderer, x, y, w, h, &shadow.rect[0],
+                            &shadow.rect[1], &shadow.rect[2], &shadow.rect[3]);
+      shadow.mode = 2.0f;
+    }
+    shadow.blur = blur * scale;
+    shadow.spread = 0.0f;
+    qx = x - 1.0f;
+    qy = y - 1.0f;
+    qw = w + 2.0f;
+    qh = h + 2.0f;
+  } else {
+    // The SDF box is the surface's own rect, so the discard removes the shadow
+    // under the surface; the offset shifts the quad instead, which reads as an
+    // offset shadow without a dead band between the surface and its shadow.
+    butter_rect_transform(renderer, x, y, w, h, &shadow.rect[0],
+                          &shadow.rect[1], &shadow.rect[2], &shadow.rect[3]);
+    shadow.radii[0] = htils_max(radius.top_left, 0.0f) * scale;
+    shadow.radii[1] = htils_max(radius.top_right, 0.0f) * scale;
+    shadow.radii[2] = htils_max(radius.bottom_left, 0.0f) * scale;
+    shadow.radii[3] = htils_max(radius.bottom_right, 0.0f) * scale;
+    shadow.blur = blur * scale;
+    shadow.spread = spread * scale;
+    shadow.mode = 0.0f;
+    f32 pad = blur + (spread > 0.0f ? spread : 0.0f) + 2.0f;
+    qx = x + offset_x - pad;
+    qy = y + offset_y - pad;
+    qw = w + pad * 2.0f;
+    qh = h + pad * 2.0f;
+  }
   renderer->active_push.shadow = shadow;
 
-  f32 pad = blur + (spread > 0.0f ? spread : 0.0f) + 2.0f;
   butter_allocation_t alloc =
       butter_alloc_vertices(butter, 4, sizeof(vertex_t));
   if (!alloc.mapped) {
@@ -455,8 +486,7 @@ static void butter_draw_shadow(void *userdata, f32 x, f32 y, f32 w, f32 h,
   }
 
   f32 x0, y0, x1, y1;
-  screen_to_ndc(butter, ix - pad, iy - pad, w + pad * 2.0f, h + pad * 2.0f, &x0,
-                &y0, &x1, &y1);
+  screen_to_ndc(butter, qx, qy, qw, qh, &x0, &y0, &x1, &y1);
 
   butter_rgba_t c;
   unpack_color(color, &c.r, &c.g, &c.b, &c.a);
@@ -1069,30 +1099,97 @@ static void butter_set_transform(void *userdata, cheese_transform_t transform) {
 //
 //
 
+static butter_sampler_desc_t
+butter__filter_sampler_desc(cheese_texture_filter_t filter) {
+  butter_sampler_desc_t desc = butter_sampler_desc_nearest_clamp();
+  desc.mag_filter = filter.mag_filter == CHEESE_TEXTURE_FILTER_LINEAR
+                        ? VK_FILTER_LINEAR
+                        : VK_FILTER_NEAREST;
+  desc.min_filter = filter.min_filter == CHEESE_TEXTURE_FILTER_LINEAR
+                        ? VK_FILTER_LINEAR
+                        : VK_FILTER_NEAREST;
+  if (filter.mip_filter == CHEESE_TEXTURE_MIP_NONE) {
+    desc.mipmap_mode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    desc.max_lod = 0.0f;
+  } else {
+    desc.mipmap_mode = filter.mip_filter == CHEESE_TEXTURE_MIP_LINEAR
+                           ? VK_SAMPLER_MIPMAP_MODE_LINEAR
+                           : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    desc.max_lod = VK_LOD_CLAMP_NONE;
+  }
+  desc.max_anisotropy = filter.anisotropy > 1 ? (f32)filter.anisotropy : 0.0f;
+  return desc;
+}
+
+static vk_sampler_t
+butter__create_filter_sampler(butter_renderer_t *renderer,
+                              cheese_texture_filter_t filter) {
+  butter_sampler_desc_t desc = butter__filter_sampler_desc(filter);
+  return butter_create_sampler(renderer->butter, &desc);
+}
+
+static void butter__set_texture_filter(void *userdata, u32 texture_id,
+                                       cheese_texture_filter_t filter) {
+  butter_renderer_t *renderer = (butter_renderer_t *)userdata;
+  butter_t *butter = renderer->butter;
+  butter_texture_t *tex = butter_texture_get(butter, (i32)texture_id);
+  if (!tex)
+    return;
+
+  vk_sampler_t sampler = butter__create_filter_sampler(renderer, filter);
+  if (sampler == VK_NULL_HANDLE)
+    return;
+
+  vk_sampler_t old = tex->sampler;
+  if (!butter_texture_set_sampler(butter, tex, sampler)) {
+    butter_destroy_sampler(butter, sampler);
+    return;
+  }
+
+  if (old)
+    butter_destroy_sampler(butter, old);
+}
+
 static i32 butter__create_texture(void *userdata, u32 width, u32 height,
                                   cheese_texture_format_t format,
-                                  const u8 *data) {
+                                  const u8 *data, b32 mipmaps) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
   butter_t *butter = renderer->butter;
 
+  if (!data || width == 0 || height == 0) {
+    cheese_log_error("Invalid texture upload arguments");
+    return 0;
+  }
+
   vk_format_t vk_format = VK_FORMAT_R8G8B8A8_SRGB;
   u64 bytes_per_pixel = 4;
+  cheese_texture_filter_t filter = cheese_texture_filter_point();
   if (format == CHEESE_TEXTURE_R8) {
     vk_format = VK_FORMAT_R8_UNORM;
     bytes_per_pixel = 1;
+    filter = cheese_texture_filter_linear();
   }
 
-  vk_sampler_t sampler = format == CHEESE_TEXTURE_R8
-                             ? renderer->font_sampler
-                             : renderer->default_sampler;
+  vk_sampler_t sampler = butter__create_filter_sampler(renderer, filter);
+  if (sampler == VK_NULL_HANDLE) {
+    cheese_log_error("Failed to create texture sampler");
+    return 0;
+  }
+
   butter_texture_t *tex = butter_submit_texture_upload(
       butter, width, height, vk_format, data,
-      (u64)width * height * bytes_per_pixel, sampler);
+      (u64)width * height * bytes_per_pixel, sampler, mipmaps);
+  if (!tex) {
+    butter_destroy_sampler(butter, sampler);
+    cheese_log_error("Failed to create texture");
+    return 0;
+  }
 
   while (!butter_texture_is_ready(tex))
     ;
 
   if (tex->image == VK_NULL_HANDLE) {
+    butter_destroy_sampler(butter, sampler);
     cheese_log_error("Failed to create texture");
     return 0;
   }
@@ -1490,8 +1587,14 @@ static void butter_flush_deferred(void *userdata) {
   butter_renderer_t *renderer = (butter_renderer_t *)userdata;
   renderer->blur_frame_cached = false;
 
-  for (u32 i = 0; i < renderer->deferred_count; i++)
+  for (u32 i = 0; i < renderer->deferred_count; i++) {
+    butter_texture_t *tex =
+        butter_texture_get(renderer->butter, (i32)renderer->deferred_ids[i]);
+    vk_sampler_t sampler = tex ? tex->sampler : VK_NULL_HANDLE;
     butter_texture_deregister(renderer->butter, renderer->deferred_ids[i]);
+    if (sampler)
+      butter_destroy_sampler(renderer->butter, sampler);
+  }
   renderer->deferred_count = 0;
 
   u32 samples = butter_get_aa_samples(renderer->butter);
@@ -1570,17 +1673,6 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
   if (!butter_renderer_build_pipelines(renderer))
     return (cheese_renderer_t){0};
 
-  cheese_log_debug("Creating samplers");
-  butter_sampler_desc_t sampler_desc = butter_sampler_desc_nearest_clamp();
-  renderer->default_sampler = butter_create_sampler(butter, &sampler_desc);
-  butter_sampler_desc_t font_sampler_desc = butter_sampler_desc_linear_clamp();
-  renderer->font_sampler = butter_create_sampler(butter, &font_sampler_desc);
-  if (renderer->default_sampler == VK_NULL_HANDLE ||
-      renderer->font_sampler == VK_NULL_HANDLE) {
-    cheese_log_fatal("Failed to create sampler");
-    butter_renderer_destroy_pipelines(renderer);
-  }
-
   cheese_log_debug("Creating blur targets");
   butter_target_desc_t blur_quarter_desc = {0};
   blur_quarter_desc.scale = 0.25f;
@@ -1595,12 +1687,6 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
       butter_target_destroy(butter, renderer->blur_b);
 
     butter_renderer_destroy_pipelines(renderer);
-
-    if (renderer->default_sampler)
-      butter_destroy_sampler(butter, renderer->default_sampler);
-    if (renderer->font_sampler)
-      butter_destroy_sampler(butter, renderer->font_sampler);
-
     return (cheese_renderer_t){0};
   }
 
@@ -1609,6 +1695,7 @@ cheese_renderer_t cheese_create_butter_renderer(butter_t *butter,
   cheese_renderer.userdata = renderer;
   cheese_renderer.sdf_text = true;
   cheese_renderer.create_texture = butter__create_texture;
+  cheese_renderer.set_texture_filter = butter__set_texture_filter;
   cheese_renderer.delete_texture = butter__destroy_texture;
   cheese_renderer.update_texture_region = butter__update_texture_region;
 
@@ -1647,14 +1734,5 @@ void cheese_destroy_butter_renderer(cheese_renderer_t *renderer) {
     butter_target_destroy(butter_renderer->butter, butter_renderer->blur_b);
 
   butter_renderer_destroy_pipelines(butter_renderer);
-
-  if (butter_renderer->default_sampler)
-    butter_destroy_sampler(butter_renderer->butter,
-                           butter_renderer->default_sampler);
-
-  if (butter_renderer->font_sampler)
-    butter_destroy_sampler(butter_renderer->butter,
-                           butter_renderer->font_sampler);
-
   renderer->userdata = null;
 }

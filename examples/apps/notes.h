@@ -28,6 +28,12 @@
 #define NOTES_CLASS_FIELD "note-field"
 /** @brief Style class of the body scrollbars. */
 #define NOTES_CLASS_BAR "note-bar"
+/** @brief Style class of the sidebar note list. */
+#define NOTES_CLASS_LIST "note-list"
+/** @brief Style class of the font-size dropdown. */
+#define NOTES_CLASS_DROPDOWN "note-dropdown"
+/** @brief Style class of the tooltip surface. */
+#define NOTES_CLASS_TIP "note-tip"
 
 //
 //
@@ -57,6 +63,9 @@ typedef struct {
   cheese_style_t field;    /**< Note text field metrics. */
   cheese_style_t quiet;    /**< Note field class. */
   cheese_style_t bar;      /**< Scrollbar class. */
+  cheese_style_t list;     /**< Sidebar list class. */
+  cheese_style_t dropdown; /**< Font-size dropdown class. */
+  cheese_style_t tip;      /**< Tooltip surface class. */
   cheese_style_t small;    /**< Word and character count. */
 } example_notes_styles_t;
 

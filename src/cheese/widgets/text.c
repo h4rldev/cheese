@@ -1099,6 +1099,7 @@ static void cheese_text_draw_caret(const cheese_text_draw_t *draw) {
   cheese_text_props(draw->cheese);
 
   cheese_style_t caret_style = *draw->style;
+  cheese_style_set_shadow_inherit(draw->cheese, &caret_style);
   cheese_style_set_corner_radii(&caret_style, 0.0f, 0.0f, 0.0f, 0.0f);
   caret_style.bg_color = 0;
   cheese_style_apply_class(draw->cheese, &caret_style, CHEESE_CLASS_TEXT_CARET);
@@ -1315,6 +1316,7 @@ static void cheese_text_draw_preedit(const cheese_text_draw_t *draw) {
 
   cheese_text_props(draw->cheese);
   cheese_style_t preedit_style = *draw->style;
+  cheese_style_set_shadow_inherit(draw->cheese, &preedit_style);
   cheese_style_set_corner_radii(&preedit_style, 0.0f, 0.0f, 0.0f, 0.0f);
   preedit_style.bg_color = 0;
   cheese_style_apply_class(draw->cheese, &preedit_style,
