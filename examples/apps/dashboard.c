@@ -987,7 +987,6 @@ void dashboard_draw(cheese_t *cheese, example_dashboard_t *s) {
   const dash_range_data_t *rd = dash_range(range);
   dashboard_styles_update(cheese, s, pal);
 
-  cheese_layout_t *root = cheese_current_layout(cheese);
   f32 win_w = cheese_window_width(cheese);
   f32 win_h = cheese_window_height(cheese);
   dash_begin_panel(cheese, &s->styles.page,

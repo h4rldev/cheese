@@ -1117,6 +1117,7 @@ butter__filter_sampler_desc(cheese_texture_filter_t filter) {
                            : VK_SAMPLER_MIPMAP_MODE_NEAREST;
     desc.max_lod = VK_LOD_CLAMP_NONE;
   }
+
   desc.max_anisotropy = filter.anisotropy > 1 ? (f32)filter.anisotropy : 0.0f;
   return desc;
 }

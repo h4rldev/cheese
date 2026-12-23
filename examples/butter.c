@@ -797,6 +797,8 @@ int main(void) {
       .arena = perm_arena,
   };
 
+  bread_window_set_class(&window, "cheese");
+  bread_set_process_name("cheese");
   bread_window_init(&window);
   print_rss("bread window init");
 

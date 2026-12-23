@@ -143,6 +143,9 @@
           vulkan-headers
           vulkan-validation-layers
           vulkan-loader
+          libglvnd
+          libXi
+          libXcursor
           libxcb-wm
           libxcb
           libxcb-cursor
@@ -159,10 +162,13 @@
           sdl3
           sdl2-compat
           sokol
+          wgpu-native
+          cairo
         ];
 
         shellHook = ''
           export VK_LAYER_PATH="${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d''${VK_LAYER_PATH:+:}$VK_LAYER_PATH"
+          export LD_LIBRARY_PATH="${pkgs.vulkan-loader}/lib''${LD_LIBRARY_PATH:+:}$LD_LIBRARY_PATH"
           export LSAN_OPTIONS="$LSAN_OPTIONS:suppressions=asan.supp"
         '';
       };

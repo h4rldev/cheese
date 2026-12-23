@@ -122,6 +122,10 @@ butter-wayland
 sdl2
 sdl3
 raylib
+sokol
+gles3-*
+wgpu-*
+cairo-*
 clicker-*
 notes-*
 settings-*

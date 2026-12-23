@@ -540,6 +540,580 @@ project {
       }
     }
 
+        wgpu-wayland-debug {
+      extends debug
+      c_flags -DCHEESE_WAYLAND
+
+      tests {
+        wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        clicker-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        notes-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        files-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        settings-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        player-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        dashboard-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+      }
+    }
+
+    wgpu-wayland-release {
+      extends release
+      c_flags -DCHEESE_WAYLAND
+
+      tests {
+        wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        clicker-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        notes-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        files-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        settings-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        player-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        dashboard-wgpu-wayland {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lwgpu_native -lbread-wayland -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+      }
+    }
+
+    wgpu-x11-debug {
+      extends debug
+      c_flags -DCHEESE_X11
+
+      tests {
+        wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        clicker-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        notes-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        files-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        settings-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        player-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        dashboard-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+      }
+    }
+
+    wgpu-x11-release {
+      extends release
+      c_flags -DCHEESE_X11
+
+      tests {
+        wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        clicker-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        notes-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        files-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        settings-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        player-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        dashboard-wgpu-x11 {
+          src "examples/wgpu.c" "renderers/wgpu.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lwgpu_native -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+      }
+    }
+
+    cairo-x11-debug {
+      extends debug
+      c_flags -DCHEESE_X11
+
+      tests {
+        cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        clicker-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        notes-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        files-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        settings-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        player-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        dashboard-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+      }
+    }
+
+    cairo-x11-release {
+      extends release
+      c_flags -DCHEESE_X11
+
+      tests {
+        cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        clicker-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        notes-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        files-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        settings-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        player-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        dashboard-cairo-x11 {
+          src "examples/cairo.c" "renderers/cairo.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lcairo -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+      }
+    }
+
+        gles3-wayland-debug {
+      extends debug
+      c_flags -DCHEESE_WAYLAND
+
+      tests {
+        gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        clicker-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        notes-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        files-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        settings-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        player-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        dashboard-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+      }
+    }
+
+    gles3-wayland-release {
+      extends release
+      c_flags -DCHEESE_WAYLAND
+
+      tests {
+        gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        clicker-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        notes-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        files-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        settings-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        player-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+
+        dashboard-gles3-wayland {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lEGL -lGLESv2 -lbread-wayland -lwayland-egl -lwayland-client -lwayland-cursor -lxkbcommon -ldl
+        }
+      }
+    }
+
+    gles3-x11-debug {
+      extends debug
+      c_flags -DCHEESE_X11
+
+      tests {
+        gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        clicker-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        notes-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        files-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        settings-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        player-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        dashboard-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+      }
+    }
+
+    gles3-x11-release {
+      extends release
+      c_flags -DCHEESE_X11
+
+      tests {
+        gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        clicker-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        notes-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        files-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        settings-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        player-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+
+        dashboard-gles3-x11 {
+          src "examples/gles3.c" "renderers/gles3.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lEGL -lGLESv2 -lbread-x11 -lxkbcommon -lxkbcommon-x11 -lxcb -lxcb-icccm -lxcb-cursor -lxcb-randr -ldl
+        }
+      }
+    }
+
+    sokol-debug {
+      extends debug
+
+      tests {
+        sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        clicker-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        notes-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        files-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        settings-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        player-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        dashboard-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+      }
+    }
+
+    sokol-release {
+      extends release
+
+      tests {
+        sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        clicker-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=clicker"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        notes-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=notes"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        files-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=files"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        settings-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=settings"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        player-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=player"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+
+        dashboard-sokol {
+          src "examples/sokol.c" "renderers/sokol.c" "examples/apps"
+          c_flags "-DCHEESE_APP_DEFAULT=dashboard"
+          ld_flags -lEGL -lGLESv2 -lX11 -lXi -lXcursor -ldl -lm -lpthread
+        }
+      }
+    }
+
   }
 
   output {
