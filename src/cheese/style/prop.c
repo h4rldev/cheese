@@ -69,6 +69,11 @@ u32 cheese_style_prop_register_sized(cheese_t *cheese, const cstr *name,
   return cheese_prop_registry_register(name, kind, size);
 }
 
+b32 cheese_style_prop_lookup(const cstr *name, u32 *id,
+                             cheese_prop_kind_t *kind) {
+  return cheese_prop_registry_find(name, id, kind);
+}
+
 b32 cheese_style_prop_is_callback(u32 prop) {
   cheese_prop_kind_t kind;
   return cheese_prop_registry_kind(prop, &kind) && kind == CHEESE_PROP_CALLBACK;

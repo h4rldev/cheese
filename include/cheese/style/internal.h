@@ -62,8 +62,8 @@ void cheese_style_prop_put(arena_t *arena, cheese_style_t *style,
  *
  * @return The property id (1-based), or 0 on conflict or allocation failure.
  */
-u32 cheese_prop_registry_register(const cstr *name,
-                                  cheese_prop_kind_t kind, u32 size);
+u32 cheese_prop_registry_register(const cstr *name, cheese_prop_kind_t kind,
+                                  u32 size);
 
 //
 //
@@ -78,6 +78,23 @@ u32 cheese_prop_registry_register(const cstr *name,
  * @return True when @p prop is registered.
  */
 b32 cheese_prop_registry_kind(u32 prop, cheese_prop_kind_t *kind);
+
+//
+//
+//
+
+/**
+ * @brief Look up a registered property by name under the registry lock.
+ * @details Never registers @p name.
+ *
+ * @param name The property name.
+ * @param id Receives the property id when found; may be null.
+ * @param kind Receives the registered kind when found; may be null.
+ *
+ * @return True when @p name is registered.
+ */
+b32 cheese_prop_registry_find(const cstr *name, u32 *id,
+                              cheese_prop_kind_t *kind);
 
 //
 //

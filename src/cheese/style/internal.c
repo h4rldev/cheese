@@ -133,8 +133,8 @@ void cheese_style_prop_put(arena_t *arena, cheese_style_t *style,
   style->prop_count = out;
 }
 
-u32 cheese_prop_registry_register(const cstr *name,
-                                 cheese_prop_kind_t kind, u32 size) {
+u32 cheese_prop_registry_register(const cstr *name, cheese_prop_kind_t kind,
+                                  u32 size) {
   if (!cheese_prop_registry_init()) {
     cheese_log_error("cheese_style_prop_register: Registry unavailable");
     return 0;
@@ -203,6 +203,25 @@ b32 cheese_prop_registry_kind(u32 prop, cheese_prop_kind_t *kind) {
   if (found && kind)
     *kind = (cheese_prop_kind_t)g_prop_kinds[prop - 1];
 
+  htils_mutex_unlock(&g_prop_registry_mtx);
+  return found;
+}
+
+b32 cheese_prop_registry_find(const cstr *name, u32 *id,
+                              cheese_prop_kind_t *kind) {
+  if (!name || !*name || !cheese_prop_registry_init())
+    return false;
+
+  string key = string_slice_from_cstr((u8 *)name, strlen(name));
+  htils_mutex_lock(&g_prop_registry_mtx);
+  cheese_style_prop_def_t *def = sm_get(g_prop_registry, &key);
+  b32 found = def != null;
+  if (found) {
+    if (id)
+      *id = def->id;
+    if (kind)
+      *kind = (cheese_prop_kind_t)def->kind;
+  }
   htils_mutex_unlock(&g_prop_registry_mtx);
   return found;
 }

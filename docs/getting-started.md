@@ -24,7 +24,9 @@ installed `.pc` file provides the flags. Include the umbrella header:
 
 ## 2. Provide a renderer
 
-cheese ships no backend. You supply one by filling `cheese_renderer_t`. For a
+The cheese core ships no backend dependency. You supply one by filling
+`cheese_renderer_t`, either your own or one of the optional adapters in
+`renderers/` (butter, raylib, SDL3, SDL2, GLES3, Sokol, WGPU, Cairo). For a
 first compile-and-run you can use a no-op renderer. It draws nothing, but the
 program runs and the semantics tree is populated:
 
@@ -293,6 +295,7 @@ navigation. You usually get this for free. Call `cheese_focus_move_dir` or
 
 - README: concepts (state, styling, semantics, renderer contract, memory).
 - Tests under `src/tests/` are small, self-contained examples of every widget.
-- For real pixels, pick a backend. The ready set: GLES3, SDL2, SDL3, raylib,
-  sokol, cairo, web, win32_gdi; Want to use something else? The vtable is small enough that anyone can add
-  one.
+- For real pixels, pick an adapter from `renderers/`: butter (Vulkan), raylib,
+  SDL3, SDL2, GLES3, Sokol, WGPU or Cairo (X11 only). Each has an example under
+  `examples/` and Conjure profiles. Want to use something else? The vtable is
+  small enough that anyone can add one.

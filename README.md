@@ -3,15 +3,17 @@
 An immediate-mode GUI library for C. You rebuild the UI every frame with plain
 function calls, and cheese draws it through a renderer plugin.
 
-cheese is a standalone library. Its only dependency is
+cheese's core is a standalone library built on
 [htils](https://github.com/h4rldev/htils), a general C utility library (arenas,
-strings, threading). cheese contains no windowing code and no graphics backend.
-You give it a `cheese_renderer_t` (a small vtable your chosen backend fills) and
-a `cheese_input_t` each frame; the cursor is the only thing it gives back.
+strings, threading), with FreeType and HarfBuzz for text (FriBidi privately).
+The core contains no windowing code and no graphics backend. You give it a
+`cheese_renderer_t` (a small vtable your chosen backend fills) and a
+`cheese_input_t` each frame; the cursor is the only thing it gives back.
 
-A windowing layer and a renderer are the consumer's choice. bread (windowing) and
-butter (Vulkan) are one example pair, but cheese has no dependency on either and
-works with anything that fills the vtable.
+A windowing layer and a renderer are the consumer's choice. Optional renderer
+adapters ship in `renderers/`, and bread is one windowing layer for the
+examples; the core has no dependency on any of them and works with anything
+that fills the vtable.
 
 ## Philosophy
 
@@ -52,10 +54,11 @@ platform. It compiles wherever C, FreeType and HarfBuzz do, and it renders
 wherever a backend implements the vtable.
 
 What is Unix-like only today is the surrounding setup: the bundled example stack
-and the ready backends currently target Linux (Wayland and X11). macOS and
-Windows backends are planned, and will land once the first real consumer is in a
-working state. Because the backend is the only platform seam, adding them does
-not change cheese's core or the UI code you write.
+and the ready backends currently target Linux (Wayland and X11; Cairo is X11
+only). Web and native Windows backends are deferred indefinitely; Windows
+consumers can still use the cross-platform backends (SDL2, SDL3, raylib, WGPU).
+Because the backend is the only platform seam, adding one does not change
+cheese's core or the UI code you write.
 
 ## Quickstart
 
@@ -371,10 +374,14 @@ The renderer is the only backend boundary. Implement this vtable
 | `sdf_text` | set when `draw_text` supports screen-space SDF |
 
 A backend is a standalone file that fills that vtable; no core change is needed
-to add one, and cheese ships with no backend of its own. The target set of ready
-backends:
+to add one. The core has no backend dependency; optional adapters live in
+`renderers/`, each with an example under `examples/` and Conjure profiles in
+`conjure.kdl`:
 
-    GLES3, SDL2, SDL3, raylib, sokol, cairo, web, win32_gdi
+    butter (Vulkan), raylib, SDL3, SDL2, GLES3, Sokol, WGPU, Cairo (X11 only)
+
+Web and native Windows-specific backends (win32_gdi) are deferred indefinitely;
+WGPU replaces the web target.
 
 A minimal SDL2 backend, for instance, maps `draw_rect` to
 `SDL_RenderFillRect`, `draw_line` to `SDL_RenderLine`, and uploads the glyph
@@ -396,7 +403,7 @@ the context owns its state store. There are no per-widget heap allocations;
 widget persistent state such as text caret, popup open flags and scroll offsets
 is caller-owned. Reclaim with `arena_clear` and `arena_free`.
 
-Measured release budget (butter Wayland gallery, 800x600, SDF on, MSAA and
+Measured release budget (butter Wayland demo, 800x600, SDF on, MSAA and
 validation off):
 
 | figure             | value   | limit   |

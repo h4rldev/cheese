@@ -173,11 +173,26 @@ int main(void) {
          !cheese_style_prop_get(&got, tabs_painter_prop, null) &&
          "a rule carrying a tabs indicator painter is rejected");
 
-  u32 plugin_cb = cheese_style_prop_register(
-      &cheese, "test/plugin/callback", CHEESE_PROP_CALLBACK);
+  u32 plugin_cb = cheese_style_prop_register(&cheese, "test/plugin/callback",
+                                             CHEESE_PROP_CALLBACK);
   assert(cheese_style_prop_is_callback(plugin_cb) &&
          !cheese_style_prop_is_callback(cheese.core_props.bg_gradient) &&
          "callback metadata is generic");
+
+  u32 lookup_id = 0;
+  cheese_prop_kind_t lookup_kind = CHEESE_PROP_COLOR;
+  assert(cheese_style_prop_lookup(CHEESE_PROP_BORDER_WIDTH, &lookup_id,
+                                  &lookup_kind) &&
+         lookup_id == cheese.core_props.border_width &&
+         lookup_kind == CHEESE_PROP_F32 &&
+         "lookup returns a core property's id and kind");
+  assert(cheese_style_prop_lookup("test/plugin/callback", &lookup_id,
+                                  &lookup_kind) &&
+         lookup_id == plugin_cb && lookup_kind == CHEESE_PROP_CALLBACK &&
+         "lookup returns a registered callback kind");
+  assert(!cheese_style_prop_lookup("test/missing/property", null, null) &&
+         "lookup rejects an unknown property name");
+
   cheese_style_t plugin = cheese_style_new();
   cheese_style_set_bg_color(&plugin, 0xFF000005);
   void *payload = &cheese;

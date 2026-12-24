@@ -120,6 +120,25 @@ u32 cheese_style_prop_register_sized(cheese_t *cheese, const cstr *name,
 //
 
 /**
+ * @brief Look up a registered property by name without registering it.
+ * @details Reads the process-wide registry under its lock and never interns
+ * @p name. Resolves a property name to its id and registered kind, including
+ * @c CHEESE_PROP_PTR and @c CHEESE_PROP_CALLBACK, without creating an entry.
+ *
+ * @param name The property name.
+ * @param id Receives the property id when found; may be null.
+ * @param kind Receives the registered kind when found; may be null.
+ *
+ * @return True when @p name is registered.
+ */
+b32 cheese_style_prop_lookup(const cstr *name, u32 *id,
+                             cheese_prop_kind_t *kind);
+
+//
+//
+//
+
+/**
  * @brief Whether a registered property carries callbacks.
  * @details True for a property registered with @c CHEESE_PROP_CALLBACK, such
  * as a border painter, glyph filter, draw filter, paint recipe, or third-party
