@@ -1,5 +1,9 @@
 /***********************************/
 
+#include "cheese/core/state.h"
+#include "cheese/render/font.h"
+#include "cheese/types.h"
+#include "cheese/widgets/text.h"
 #include <assert.h>
 #include <unistd.h>
 
@@ -124,6 +128,19 @@ int main(void) {
            "a following widget draws at its own style's size");
     assert(cheese_font_get_size(font) == 40 &&
            "the following widget restores the ambient size");
+
+    cheese_state_t *field_text =
+        cheese_state_str(cheese.store, "field-text", "AAA");
+    cheese_text_input_t field_state = {0};
+    cheese_font_set_size(font, 40);
+    g_draw_size = 0;
+    cheese_text_input(&cheese, "big-button",
+                      (cheese_semantics_t){.key = "field"}, 0, 0, 120, 36,
+                      cheese_val_state(field_text), &field_state,
+                      cheese_val_f32(0.0f), CHEESE_TEXT_INPUT_LINE, font);
+    assert(g_draw_size == 32 && "a text field draws at its own style's size");
+    assert(cheese_font_get_size(font) == 40 &&
+           "the text field restores the ambient size");
 
     cheese_font_destroy(font);
     cheese_font_system_destroy();

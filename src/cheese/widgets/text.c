@@ -2135,11 +2135,13 @@ b32 cheese_text_input(cheese_t *cheese, const cstr *classes,
       cheese_text_select_draw(cheese, &sel_model, &state->select, sel_color);
     }
 
+    cheese_push_style(cheese, style);
     cheese_text_draw_placeholder(&draw);
     cheese_text_draw_preedit(&draw);
     cheese_text_draw_glyphs(&draw);
     cheese_text_request_ime(&draw);
     cheese_text_draw_caret(&draw);
+    cheese_pop_style(cheese);
 
     if (clip)
       cheese_pop_clip(cheese);
